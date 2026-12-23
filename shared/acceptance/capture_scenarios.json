@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "thresholdsVersion": 2,
   "updatedUtc": "2026-12-22",
-  "rationale": "Pinned rendered-capture scenarios and screening thresholds for #1007 slices 3-4. Seeds/cameras/durations mirror .github/workflows/match-recording.yml exactly (the named acceptance captures, not the recorder contract-smoke recordings). Thresholds are screening bounds for capture integrity, cadence, camera continuity and visibility only; they are versioned here and must never be weakened silently to make a failing build green. The landing-context limits mirror the shipped cameraMotion.spec gates (#491/#672 landing-context switch defect class). Per-sport baseline hashes land with slice 5.",
+  "rationale": "Pinned rendered-capture scenarios and screening thresholds for #1007 slices 3-4. Seeds/cameras/durations mirror .github/workflows/match-recording.yml exactly (the named acceptance captures, not the recorder contract-smoke recordings). Thresholds are screening bounds for capture integrity, cadence, camera continuity and visibility only; they are versioned here and must never be weakened silently to make a failing build green. The landing-context limits mirror the shipped cameraMotion.spec gates (#491/#672 landing-context switch defect class). Per-sport pinned 60s baseline manifests live in shared/acceptance/pinned_baselines/ and are passed via --baseline by the full-recording report steps, which fail unless pinned-scenario + sim-trace-determinism pass. Stage-1 re-pin (2026-12-22, user review): C games record the broadcast camera path (fixed-broadcast-side) instead of legacy-ai-demo-director, and Aussie full recordings are unified to 960x540; screening thresholds are unchanged (thresholdsVersion 2).",
   "defaultChecks": ["camera-jumps", "ball-visibility", "target-loss", "player-visibility"],
   "defaults": {
     "minUniqueFrameRatio": 0.05,
@@ -19,10 +19,10 @@
   },
   "scenarios": [
     {
-      "id": "gaelic-ai-vs-ai-legacy-424242",
+      "id": "gaelic-ai-vs-ai-broadcast-424242",
       "sport": "gaelic-football-3d",
       "scenarioId": "ai-vs-ai-live-match",
-      "cameraPathId": "legacy",
+      "cameraPathId": "fixed-broadcast-side",
       "seed": 424242,
       "checks": ["camera-jumps", "ball-visibility", "target-loss", "player-visibility"],
       "variants": [
@@ -31,10 +31,10 @@
       ]
     },
     {
-      "id": "hurling-ai-vs-ai-legacy-424242",
+      "id": "hurling-ai-vs-ai-broadcast-424242",
       "sport": "hurling-3d",
       "scenarioId": "ai-vs-ai-live-match",
-      "cameraPathId": "legacy",
+      "cameraPathId": "fixed-broadcast-side",
       "seed": 424242,
       "checks": ["camera-jumps", "ball-visibility", "target-loss", "player-visibility"],
       "variants": [
@@ -46,12 +46,12 @@
       "id": "aussie-ai-vs-ai-broadcast-20261030",
       "sport": "aussie-rules-3d",
       "scenarioId": "ai-vs-ai-live-match",
-      "cameraPathId": "broadcast",
+      "cameraPathId": "broadcast-camera-view:broadcast",
       "seed": 20261030,
       "checks": ["camera-jumps", "ball-visibility", "target-loss", "player-visibility", "landing-context"],
       "variants": [
         { "durationSeconds": 3, "fps": 10, "context": "pull_request smoke runA (test_match_recording_aussie.mjs)" },
-        { "durationSeconds": 60, "fps": 15, "width": 640, "height": 360, "context": "workflow_dispatch / weekly schedule (lod performance, post off)" }
+        { "durationSeconds": 60, "fps": 15, "width": 960, "height": 540, "context": "workflow_dispatch / weekly schedule (lod performance, post off)" }
       ]
     }
   ]

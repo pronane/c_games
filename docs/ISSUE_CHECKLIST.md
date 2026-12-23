@@ -168,3 +168,34 @@ event-driven spectator framing is the #1031–#1033 fix. #695 remains **open**
   systematic runner provisioning, not a flake, and needs a workflow fix.
 - #1007 slice 3 (annotated capture regression reports) already landed on
   `main` via PR #1042 during this work.
+
+## 5. #1030 Stage 1 — trustworthy recordings (2026-12-22, user review programme)
+
+Sequence gate: trustworthy capture first, then shared biomechanics (#1045 /
+#1046), then sport skills (#1046 / #1047), then visuals (#691), televised
+presentation validation, then #1007/#698 proof. This slice lands Stage 1 only.
+
+- **Pinned-matrix identity fixed.** `shared/acceptance/capture_scenarios.json`
+  previously pinned shorthand camera IDs (`legacy` / `broadcast`) that never
+  matched recorder-emitted `cameraPathId` values, so every named capture failed
+  `pinned-scenario`. The registry now pins the exact emitted IDs:
+  `fixed-broadcast-side` (Gaelic/Hurling, seed 424242, 960×540) and
+  `broadcast-camera-view:broadcast` (Aussie, seed 20261030, unified to 960×540
+  for full recordings). Recorder `--record-camera broadcast` now drives the
+  C spectator/broadcast path instead of the legacy director for named captures.
+- **Same-seed determinism now gates.** Per-sport 60 s pinned baselines live in
+  `shared/acceptance/pinned_baselines/` (Gaelic/Hurling recorded locally with
+  the rlsw recorder at seed 424242; Aussie via recorder-setup replication —
+  sim hash `debb6769…` cross-checked against the #1030 CI value). Full 60 s
+  report steps pass `--baseline` and fail the job unless `pinned-scenario` and
+  `sim-trace-determinism` both pass; evidence-mode reports (exit 0) remain for
+  PR smokes and off-matrix captures.
+- **Screening verdicts stay evidence, honestly.** On the Stage-1 baseline
+  captures the broadcast camera reports framing snaps (Gaelic ≈226°/s @5 fps /
+  up to ≈966°/s in the 15 fps-adjusted diagnostic; Hurling ≈335°/s) and
+  player-visibility means of 21.8% / 15.3% against an 85% threshold written
+  for a different framing intent. These are Stage-5 camera/threshold
+  recalibration items (#1031/#1032/#1033 + #695), deliberately **not** gated
+  here and thresholds deliberately **not** weakened silently.
+- Human visual review still pending everywhere; green tooling is not approval
+  of movement or camera quality (#1045/#1046/#1047 remain the next priorities).
