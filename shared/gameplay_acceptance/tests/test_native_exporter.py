@@ -112,7 +112,11 @@ class NativeExporterTests(unittest.TestCase):
         commit = self.run_command(["git", "rev-parse", "HEAD"]).stdout.strip()
         thresholds, thresholds_hash = cli.load_thresholds()
         runner = ROOT / "shared/gameplay_acceptance/c_telemetry_runner.c"
+        # The tick on which the scripted runner is whistled for a fifth step. In Gaelic he rides a
+        # tackle on the way since #1050, which slows him, so the same whistle comes five ticks later.
+        whistle_tick = {"gaelic": 39}
         for sport, (directory, macro, library) in SPORTS.items():
+            whistle = whistle_tick.get(sport, 34)
             with self.subTest(sport=sport):
                 source_dir = ROOT / directory
                 binary = self.out / f"{sport}-telemetry-runner"
@@ -125,7 +129,7 @@ class NativeExporterTests(unittest.TestCase):
                     str(source_dir / "build" / library), "-lm", "-o", str(binary),
                 ])
                 self.run_command([
-                    str(binary), "--seed", "11", "--ticks", "34", "--hz", "30",
+                    str(binary), "--seed", "11", "--ticks", str(whistle), "--hz", "30",
                     "--sample-every", "1", "--scenario", "scripted-human",
                     "--commit", commit, "--allow-dirty-diagnostic",
                     "--out", str(trace_path),
@@ -133,15 +137,15 @@ class NativeExporterTests(unittest.TestCase):
                 trace = load_trace(trace_path)
                 self.assertEqual(trace.errors, [])
                 audit = trace.header["ownership_audit"]
-                self.assertEqual(audit["ticks_evaluated"], 34)
-                self.assertEqual(audit["evaluated_player_ticks"], 1020)
+                self.assertEqual(audit["ticks_evaluated"], whistle)
+                self.assertEqual(audit["evaluated_player_ticks"], whistle * 30)
                 self.assertEqual(audit["early_return_owner_samples"], 29)
                 for field in ("missing_owner_samples", "pending_observation_samples",
                               "invalid_observation_status_samples", "multiple_owner_samples",
                               "multiple_decision_samples"):
                     self.assertEqual(audit[field], 0, field)
                 frame = trace.frames[-1]
-                self.assertEqual(frame["tick"], 34)
+                self.assertEqual(frame["tick"], whistle)
                 active = [player for player in frame["players"] if player["active"]]
                 early = [player for player in active
                          if player["movement_observation_status"] == "not_reached_early_return"]
@@ -152,7 +156,7 @@ class NativeExporterTests(unittest.TestCase):
                 self.assertEqual({player["movement_observation_reason"] for player in active}, {
                     "home step_human_move returned early; remaining planners not run",
                 })
-                self.assertTrue(all(player["decision_tick"] == 33 for player in early))
+                self.assertTrue(all(player["decision_tick"] == whistle - 1 for player in early))
                 report = analyze_trace(trace, thresholds, thresholds_sha256=thresholds_hash)
                 ownership = report["metrics"]["movement_ownership"]
                 self.assertEqual(report["metrics"]["telemetry"]["status"], "pass")
