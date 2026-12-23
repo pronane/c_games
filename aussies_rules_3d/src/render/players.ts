@@ -12,7 +12,7 @@ import { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { MatchState, PlayerState, TeamId } from '../rules/types';
 import { MotionBinding, type MotionAssets } from './motionBinding';
-import { basePartName, collectLodKits, pickLodLevel, setLodLevel, LOD_DISTANCES, type LodKit, type LodLevel } from './lod';
+import { basePartName, collectLodKits, lodDistance, pickLodLevel, setLodLevel, LOD_DISTANCES, type LodKit, type LodLevel } from './lod';
 import { ensureJerseyUvs } from './jerseyUvs';
 import { guernseyAtlasTexture, guernseyTexture } from './guernsey';
 import {
@@ -721,7 +721,7 @@ export function syncPlayerViews(
 
     view.root.position.set(p.x, p.y, p.z);
     if (camera && view.lodKits.length) {
-      const dist = camera.position.distanceTo(view.root.position);
+      const dist = lodDistance(camera, view.root.position);
       const level = pickLodLevel(dist, lodDistances);
       if (level !== view.lodLevel) {
         setLodLevel(view.lodKits, level);
@@ -786,7 +786,7 @@ export function syncReplayPlayerViews(
 
     view.root.position.set(p.x, p.y, p.z);
     if (camera && view.lodKits.length) {
-      const dist = camera.position.distanceTo(view.root.position);
+      const dist = lodDistance(camera, view.root.position);
       const level = pickLodLevel(dist, lodDistances);
       if (level !== view.lodLevel) {
         setLodLevel(view.lodKits, level);
