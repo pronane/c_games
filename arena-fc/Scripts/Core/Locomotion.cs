@@ -28,19 +28,38 @@ public struct LocomotionLimits
 
 public static class Locomotion
 {
+    /// <summary>FC 25 pace: top speed while sprinting / pressing, as a share of the player's MaxSpeed.  Measured
+    /// on eFootball 27 and FC 25 radar footage (Tools/footage_movement.py, 20-22 Dec): the top 1% of speeds is
+    /// 7.8 m/s in both; ours was 9.2 with 1.42 / 1.12.</summary>
+    /// <summary>A tackle lunge's acceleration from the first step (m/s^2), whatever the running limits.</summary>
+    public const float LungeAccel = 16f;
+
+    public const float Fc25SprintBoost = 1.25f, Fc25PressBoost = 1.05f;
+
     /// <summary>The limits for a player: pace profile, human or AI, what he is doing, his build.</summary>
-    public static LocomotionLimits For(PaceProfile pace, bool human, bool sprint, bool pressing, bool dribbling, Archetype archetype)
+    public static LocomotionLimits For(PaceProfile pace, bool human, bool sprint, bool pressing, bool dribbling, Archetype archetype,
+                                       bool keeper = false)
     {
         bool fc25 = pace == PaceProfile.Fc25;
+        // Stage 3 measured outfield running on the radar; a keeper's set and spring is footwork, not a run, and keeps the
+        // earlier FC 25 limits (central long shots are saved >= 85% - the #354 shot matrix)
+        if (fc25 && keeper)
+            return Scale(new LocomotionLimits { AccelPeak = 13f, TaperSpeed = 10.5f, AccelMin = 1.6f, Brake = 13f, Grip = 12f },
+                         human, sprint, pressing, dribbling, archetype);
         var l = new LocomotionLimits
         {
             // FC 25: 0-7 m/s in ~1.1 s; real football ~1.6 s (elite 0-10 m in ~1.8 s)
-            AccelPeak = fc25 ? 13f : 8f,
-            TaperSpeed = fc25 ? 10.5f : 10f,
-            AccelMin = fc25 ? 1.6f : 1.1f,
-            Brake = fc25 ? 13f : 10f,
-            Grip = fc25 ? 12f : 9f,
+            AccelPeak = fc25 ? 5.4f : 8f,
+            TaperSpeed = fc25 ? 7.5f : 10f,
+            AccelMin = fc25 ? 2.8f : 1.1f,
+            Brake = fc25 ? 10f : 10f,
+            Grip = fc25 ? 12.5f : 9f,
         };
+        return Scale(l, human, sprint, pressing, dribbling, archetype);
+    }
+
+    static LocomotionLimits Scale(LocomotionLimits l, bool human, bool sprint, bool pressing, bool dribbling, Archetype archetype)
+    {
         if (human) { l.AccelPeak *= 1.15f; l.Brake *= 1.1f; l.Grip *= 1.1f; }   // the pad answers a touch quicker
         // a sprint is all-out from the first step; a run builds up more gently
         if (sprint) { l.AccelPeak *= 1.2f; l.TaperSpeed *= 1.15f; }
