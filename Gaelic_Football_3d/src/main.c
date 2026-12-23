@@ -302,6 +302,7 @@ typedef struct {
     float desiredVx, desiredVz;    /* facing-space desired planar velocity, m/s */
     float turnBank;                /* smoothed lateral torso/pelvis bank angle, rad */
     float contactWeight;           /* smoothed shoulder-barge / stumble brace blend */
+    float leanX, leanZ;            /* GAA-1102: lean into or away from a contest, radians in the body's frame */
     float shieldWeight;            /* smoothed ball-shielding stance blend */
     float fendWeight;              /* smoothed single-hand hold + fend-off arm blend */
     float fendSide;                /* +1 left arm fends, -1 right arm fends */
@@ -984,6 +985,13 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         s->useBounce = 1;
         return;
     }
+    if (p->action == GAME_ACT_TACKLE && p->tackle_style == GAME_TACKLE_CHARGE && s->speed > 2.0f) {
+        /* Shoulder to shoulder on the run: he keeps his stride and leans in (contestLean). */
+        *clip = C_RUN;
+        *t = gaitClipTime(*clip, s->gait);
+        s->runPhase = *t;
+        return;
+    }
     if (p->action != GAME_ACT_NONE) {
         ActionClip *ac = &ACTION_CLIPS[p->action];
         float simContact = game_action_contact(p->action);
@@ -1034,7 +1042,7 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         else        *t = u < 0.5f ? 0.15f + (0.88f - 0.15f) * (u / 0.5f) : 0.88f + (1.45f - 0.88f) * ((u - 0.5f) / 0.5f);
         return;
     }
-    if (p->stumble_time > 0.0f && !carrying) {
+    if (p->stumble_time > 0.0f && !carrying && s->speed < 2.5f) {
         int stClip = (C_STUMBLE < C_COUNT && clipIdx[C_STUMBLE] >= 0) ? C_STUMBLE : C_SIDESTEP;
         float sl = clipLen(stClip);
         *clip = stClip;
@@ -2341,6 +2349,34 @@ static void shapeRunningTorso(AnimState *s, int clip, float dt)
         }
     }
 }
+/* GAA-1102: a man going in with the shoulder leans on his opponent, and a man who is hit rocks away. */
+static void contestLean(AnimState *s, const GamePlayer *p, int team, float dt)
+{
+    float wx = 0.0f, wz = 0.0f, c = cosf(s->bodyYaw), sn = sinf(s->bodyYaw), lx, lz;
+    if (p->action == GAME_ACT_TACKLE && p->tackle_style == GAME_TACKLE_CHARGE) {
+        float best = 2.4f * 2.4f, in = am_smoothstep(p->action_time / 0.16f) * (1.0f - am_smoothstep((p->action_time - 0.32f) / 0.22f));
+        for (int k = 0; k < GAME_TEAM_SIZE; k++) {
+            const GamePlayer *q = &game.players[1 - team][k];
+            float dx = q->x - p->x, dz = q->z - p->z, d2 = dx * dx + dz * dz;
+            if (q->off || d2 >= best || d2 < 1e-4f) continue;
+            best = d2;
+            wx = dx / sqrtf(d2) * 0.30f * in;
+            wz = dz / sqrtf(d2) * 0.30f * in;
+        }
+    } else {
+        wx = Clamp(p->shove_x * 0.15f, -0.34f, 0.34f);
+        wz = Clamp(p->shove_z * 0.15f, -0.34f, 0.34f);
+    }
+    lx = wx * c - wz * sn;
+    lz = wx * sn + wz * c;
+    s->leanX = am_smooth(s->leanX, lx, dt, 0.045f);
+    s->leanZ = am_smooth(s->leanZ, lz, dt, 0.045f);
+    if (fabsf(s->leanX) + fabsf(s->leanZ) < 0.005f || bonePelvis < 0) return;
+    rotateSubtreeAboutBone(s->pose, bonePelvis, QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, -s->leanX * 0.35f));
+    rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, -s->leanX * 0.85f));
+    rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, s->leanZ * 0.60f));
+    rotateSubtreeAboutBone(s->pose, boneHead, QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, s->leanX * 0.55f));
+}
 static void applyContactAndShieldPose(AnimState *s, float dt)
 {
     int idx = (int)(s - as), team, pi;
@@ -2352,6 +2388,7 @@ static void applyContactAndShieldPose(AnimState *s, float dt)
     p = &game.players[team][pi];
     stumbleTarget = (p->stumble_time > 0.0f) ? Clamp(p->stumble_time / 0.30f, 0.25f, 1.0f) : 0.0f;
     s->contactWeight = am_smooth(s->contactWeight, stumbleTarget, dt, 0.055f);
+    contestLean(s, p, team, dt);
     s->shieldWeight = am_smooth(s->shieldWeight, p->shielding ? 1.0f : 0.0f, dt, 0.065f);
     {
         float targetFendSide = 1.0f;
@@ -2362,7 +2399,7 @@ static void applyContactAndShieldPose(AnimState *s, float dt)
     }
     if (s->contactWeight > 0.01f) {
         float sideSign = (s->pairSync.active && wrapAngle(s->pairSync.anchor_yaw_rad - s->bodyYaw) >= 0.0f) ? -1.0f : 1.0f;
-        float roll = sideSign * 0.24f * s->contactWeight;
+        float roll = sideSign * 0.24f * s->contactWeight * (1.0f - Clamp((fabsf(s->leanX) + fabsf(s->leanZ)) / 0.06f, 0.0f, 1.0f));
         float pitch = -0.14f * s->contactWeight;
         float yaw = sideSign * 0.18f * s->contactWeight;
         rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, roll));
@@ -2444,7 +2481,7 @@ static float gaitShare(const AnimState *s, int clip)
     switch (p->action) {
     case GAME_ACT_NONE:
         return p->jump_time > 0.0f || clip == C_STUMBLE || clip == C_CELEBRATE ? 0.0f : w;
-    case GAME_ACT_HANDPASS: case GAME_ACT_SOLO: case GAME_ACT_BOUNCE: return w;
+    case GAME_ACT_HANDPASS: case GAME_ACT_SOLO: case GAME_ACT_BOUNCE: case GAME_ACT_TACKLE: return w;
     case GAME_ACT_CATCH:  return w * am_smoothstep((p->action_time - 0.02f) / 0.16f);
     case GAME_ACT_PICKUP: return w * am_smoothstep((p->action_time - 0.40f) / 0.15f);
     case GAME_ACT_KICK:     /* run up, strike, then run on */
