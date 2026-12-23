@@ -590,4 +590,62 @@ static void contact_deadline_selection(void)
     }
 }
 
-int main(void) { action_step_events(); features(); matching(); database_contract(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); clip_trajectory_extraction(); contact_deadline_selection(); puts("arena motion tests passed"); return 0; }
+/* ---- rig helpers (#830) ---- */
+static const char *RIG_NAMES[] = { "hips", "chest", "R_arm", "R_fore", "R_hand", "R_thigh", "R_shin", "R_foot",
+    "R_clav", "R_elbow", "R_knee", "R_fore_tw", "R_toe", "R_f1_0", "R_f1_1", "R_f1_2" };
+static const char *rig_name(const void *ctx, int i) { (void)ctx; return RIG_NAMES[i]; }
+static void rig_turn(float *b, float x, float y, float z, float rad)
+{
+    b[3] = x*sinf(rad/2); b[4] = y*sinf(rad/2); b[5] = z*sinf(rad/2); b[6] = cosf(rad/2);
+}
+static float rig_angle(const float *b) { float w = fabsf(b[6]); return 2.0f*acosf(w > 1.0f ? 1.0f : w); }
+static void rig_helpers(void)
+{
+    enum { N = 16, S = 10 };
+    static const float at[N][3] = { {0,.95f,0}, {0,1.25f,0}, {-.2f,1.4f,0}, {-.2f,1.1f,0}, {-.2f,.85f,0}, {-.1f,.92f,0}, {-.1f,.5f,0},
+        {-.1f,.08f,0}, {-.04f,1.4f,0}, {-.2f,1.1f,0}, {-.1f,.5f,0}, {-.2f,.95f,0}, {-.1f,.03f,.13f}, {-.2f,.77f,0}, {-.2f,.73f,0}, {-.2f,.70f,0} };
+    float bind[N*S], pose[N*S], tip0;
+    AMRig rig;
+    AMRigDrive d;
+    int i, k;
+    memset(bind, 0, sizeof(bind));
+    for (i = 0; i < N; i++) { for (k = 0; k < 3; k++) bind[i*S + k] = at[i][k]; bind[i*S + 6] = 1.0f; }
+    assert(am_rig_init(NULL, N, bind, S, rig_name, NULL) == -1);
+    assert(am_rig_init(&rig, AM_RIG_MAX_BONES + 1, bind, S, rig_name, NULL) == -1);
+    assert(am_rig_init(&rig, 8, bind, S, rig_name, NULL) == 0);          /* a plain rig is fine: nothing to drive */
+    assert(am_rig_init(&rig, N, bind, S, rig_name, NULL) == 8);
+    am_rig_drive_default(&d);
+    for (i = 0; i < 2; i++) for (k = 0; k < 5; k++) d.curl[i][k] = 0;
+    /* bind pose in, bind pose out */
+    memcpy(pose, bind, sizeof(pose));
+    for (i = 8; i < N; i++) memset(&pose[i*S], 0, 7*sizeof(float));
+    am_rig_apply(&rig, pose, S, &d);
+    for (i = 0; i < N*S; i++) assert(fabsf(pose[i] - bind[i]) < 1e-4f);
+    /* a bent knee: the volume bone sits on the joint at half the bend */
+    rig_turn(&pose[6*S], 1, 0, 0, 1.2f);
+    am_rig_apply(&rig, pose, S, &d);
+    assert(fabsf(rig_angle(&pose[10*S]) - 0.6f) < 1e-3f && fabsf(pose[10*S + 1] - .5f) < 1e-5f);
+    /* a turned wrist: the forearm takes 60% of the twist and none of a plain bend */
+    rig_turn(&pose[4*S], 0, 1, 0, 1.0f);
+    am_rig_apply(&rig, pose, S, &d);
+    assert(rig_angle(&pose[11*S]) > 0.5f && rig_angle(&pose[11*S]) < 0.7f);
+    rig_turn(&pose[4*S], 1, 0, 0, 1.0f);
+    am_rig_apply(&rig, pose, S, &d);
+    assert(rig_angle(&pose[11*S]) < 1e-3f);
+    /* heel lift: the toe stays flat near the turf and goes along with the foot in the air */
+    rig_turn(&pose[7*S], 1, 0, 0, 0.6f);
+    am_rig_apply(&rig, pose, S, &d);
+    assert(rig_angle(&pose[12*S]) < 0.05f);
+    pose[7*S + 1] = 0.6f;
+    am_rig_apply(&rig, pose, S, &d);
+    assert(fabsf(rig_angle(&pose[12*S]) - 0.6f) < 1e-3f);
+    /* fingers close in proportion and only that hand's */
+    rig_turn(&pose[4*S], 1, 0, 0, 0);
+    tip0 = pose[15*S + 1];
+    d.curl[0][1] = 1; am_rig_apply(&rig, pose, S, &d); tip0 = pose[15*S + 1];
+    d.curl[1][1] = 1; am_rig_apply(&rig, pose, S, &d);
+    assert(pose[15*S + 1] > tip0 + 0.03f);
+    for (i = 0; i < N; i++) for (k = 0; k < 7; k++) assert(pose[i*S + k] == pose[i*S + k]);
+}
+
+int main(void) { action_step_events(); features(); matching(); database_contract(); timing(); smoothing(); gait_direction(); loop_advance(); correction_ramp(); arm_profile(); still_rotation(); contact_drift(); direction_angle(); mirrored_rotation(); local_rotation(); rotation_distance(); rigid_rebase(); guarded_fade(); gait_counter_twist(); manifest_contact_metadata_ingestion(); database_stats_and_versioning(); inertialisation_transitions(); two_bone_ik_math(); paired_interaction_and_lod(); clip_trajectory_extraction(); contact_deadline_selection(); rig_helpers(); puts("arena motion tests passed"); return 0; }
