@@ -748,6 +748,7 @@ export function syncPlayerViews(
     // the shipped squad glTF (gaelic_player.glb) faces +Z; sim facing is radians where 0 = +x
     view.root.rotation.y = playerModelYaw(p.facing);
     view.mixer.update(dt);
+    view.motion?.drawLegs();
     // Planted-foot IK (experimental, ?plantik=1) — re-solve legs post-pose.
     view.motion?.plantIk(dt, view.root, Math.cos(p.facing), Math.sin(p.facing));
   }
@@ -811,5 +812,6 @@ export function syncReplayPlayerViews(
     view.shadow.scale.setScalar(1 + jump * 0.35);
     view.root.rotation.y = playerModelYaw(p.facing);
     view.mixer.update(dt);
+    view.motion?.drawLegs();
   }
 }
