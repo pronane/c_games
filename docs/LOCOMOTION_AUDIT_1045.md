@@ -112,3 +112,12 @@ only stretched targets are limited.
   measurement at runtime: not in this slice; the audit tool measures authored
   excursion and coverage, not posed-knee angles in-engine. Foot-probe runtime
   reporting (`probeFoot`) exists for kicks; extending it to gait slip is next.
+
+## Correction (2026-12-23): hurling was measured on the spare model
+
+The hurling rows above came from `hurler_home.glb`. Matches use `hurler_squad.glb`, whose Meshy sprint covered only
+1.48 m per loop, so capping cadence with the 4.84 m figure left a 9 m/s sprint covering 2.7 m/s. Animations were also
+read at 30 frames per second when raylib bakes 60, so loops ran at half speed (`ANIM_FPS` in `Hurling_3d/src/main.c`).
+
+The squad now has captured runs: jog 2.70 m, sprint and solo run 3.54 m of ground per loop. Slip is within 0.1 m/s from
+2 to 6 m/s, 0.6 at 7, 1.1 at 8 and 1.7 at 9. The audit reads the squad file.

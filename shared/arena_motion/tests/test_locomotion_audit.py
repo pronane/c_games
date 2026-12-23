@@ -5,8 +5,8 @@ Asserts (tolerances are deliberate — FK sampling is deterministic for a given
 GLB, so these mainly guard against silent asset/runtime-model drift):
 - authored speeds of the shipped gaits stay in their measured bands;
 - post-fix runtime slip has no backward skating at low speed in any game;
-- Hurling slip stays near zero across the speed range (its sprint clip
-  authors fast; cadence is capped at authored ground speed);
+- Hurling (measured on the squad that plays, not the spare hurler_home model)
+  covers the ground up to 6 m/s; the gap left at a full sprint stays visible;
 - no shipped gait clip authors beyond a 45-degree foot excursion.
 """
 
@@ -40,7 +40,7 @@ class LocomotionAuditTests(unittest.TestCase):
         self.assertAlmostEqual(self.clip("gaelic", "run_ball")["authored_speed_mps"], 2.08, delta=0.25)
 
     def test_hurling_sprint_authors_fast(self):
-        self.assertGreater(self.clip("hurling", "run")["authored_speed_mps"], 6.0)
+        self.assertGreater(self.clip("hurling", "run")["authored_speed_mps"], 5.5)
 
     def test_no_authored_split(self):
         for game in ("gaelic", "hurling", "aussie"):
@@ -55,8 +55,12 @@ class LocomotionAuditTests(unittest.TestCase):
                 self.assertGreaterEqual(self.slip(game, v), -0.05, f"{game} v{v} backward skating")
 
     def test_hurling_slip_near_zero(self):
-        for v in (1.0, 2.0, 3.0, 5.0, 6.0, 7.0, 8.0, 9.0):
+        for v in (1.0, 2.0, 3.0, 4.0, 5.0, 6.0):
             self.assertLessEqual(abs(self.slip("hurling", v)), 0.35, f"hurling v{v}")
+            if v > 1.0:
+                self.assertLessEqual(abs(self.slip("hurling", v, True)), 0.35, f"hurling v{v} on the ball")
+        self.assertLess(self.slip("hurling", 9.0), 2.0)
+        self.assertGreater(self.slip("hurling", 9.0), 1.0)   # honest gap: the captured run is 5.7 m/s
 
     def test_gaelic_sprint_slip_is_asset_bound(self):
         # No shipped Gaelic clip authors above ~2.9 m/s; sprint slip remains.

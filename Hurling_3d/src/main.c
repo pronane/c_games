@@ -707,15 +707,14 @@ static float strideLimit(float speed)
         Clamp((speed - sidecarStrideSpeedMin) / range, 0.0f, 1.0f);
 }
 
-/* #1045: measured per-loop foot travel (m) of the shipped locomotion clips,
- * FK-measured from the GLB by shared/arena_motion/locomotion_audit.py
- * (root-relative forward range x steps/loop). 0 = unmeasured (no cap). */
+/* #1045: ground (m) the runner covered in one loop of the captured take, flight included
+ * (CMU_RUNS in tools/hurling_clips.py; checked by shared/arena_motion/locomotion_audit.py). 0 = unmeasured (no cap). */
 static float locoCycleDist(int clip)
 {
-    if (clip == C_JOG) return 2.12f;
-    if (clip == C_RUN) return 4.84f;
-    if (clip == C_RUN_BALL) return 4.46f;
-    if (clip == C_SIDESTEP) return 4.84f;
+    if (clip == C_JOG) return 2.70f;
+    if (clip == C_RUN) return 3.54f;
+    if (clip == C_RUN_BALL) return 3.54f;
+    if (clip == C_SIDESTEP) return 3.54f;
     return 0.0f;
 }
 static float locomotionRate(const AnimState *s, int clip)
@@ -733,7 +732,7 @@ static float locomotionRate(const AnimState *s, int clip)
          * locomotion_audit.py). The floor keeps slow gait alive. */
         float cd = locoCycleDist(clip);
         if (cd > 0.01f && s->speed > 0.05f)
-            prefer = fminf(prefer, fmaxf(s->speed / cd, 0.45f));
+            prefer = fminf(prefer, fmaxf(s->speed / cd, 0.36f));
     }
     return Clamp(prefer * clipLen(clip), .30f, 1.70f);
 }
@@ -794,9 +793,9 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         return;
     }
     if (s->speed > 0.55f) {
-        /* #1045 measured (locomotion_audit.py): authored loop travel jog 2.12 m,
-         * sprint 4.84 m (the clip loops two gait cycles), solo_run 4.46 m.
-         * The sprint clip is genuinely fast, so locomotionRate now caps cadence
+        /* #1045 ground covered per loop on hurler_squad.glb, the model that plays, flight included
+         * (CMU_RUNS in tools/hurling_clips.py): jog 2.70 m, sprint and solo_run 3.54 m.  Above
+         * about 6 m/s the feet still slide a little.  locomotionRate caps cadence
          * at authored ground speed instead of over-cycling it (backward
          * skating), and stretchLeg caps excursion at 45 deg (no split legs). */
         float authored, prefer, stride, rate;

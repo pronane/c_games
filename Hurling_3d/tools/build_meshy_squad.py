@@ -216,8 +216,8 @@ def main():
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--keep-clips", action="store_true", help="keep the clips of --base")
     ap.add_argument("--takes", action="store_true", help="review file: the raw Meshy takes, each as its own clip")
-    ap.add_argument("--cmu", help="folder of the Carnegie Mellon takes (cmu-mocap/data), to refit the strikes; without it the "
-                    "strikes already in assets/hurler_squad.glb are kept")
+    ap.add_argument("--cmu", help="folder of the Carnegie Mellon takes (cmu-mocap/data), to refit the strikes and runs; without it the "
+                    "ones already in assets/hurler_squad.glb are kept")
     a = ap.parse_args()
     old, bufs = GR.read(a.base)
     heroes = {v: build_hero(v) for v in sorted(set(LOOK_HERO))}
