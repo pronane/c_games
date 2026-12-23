@@ -357,11 +357,12 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         float near = tm_clampf((tzW - 2.0f) / 28.0f, 0.0f, 1.0f);
         posX -= 24.0f * near * near * (3.0f - 2.0f * near) * tanhf(txW / 7.0f);
     }
-    desPos = tcs_v3(posX, yMode, zMode);
-    /* Hard safe box clamp on desired pose: |x|<=48 (<=56 test), y in [14.5,20], z in [47,50.3]. */
+    /* step forward of the roof edge as well, or it comes into the side of the picture */
+    desPos = tcs_v3(posX, yMode, zMode - 5.5f * tm_clampf((tzW - 2.0f) / 28.0f, 0.0f, 1.0f));
+    /* Hard safe box clamp on desired pose: |x|<=48 (<=56 test), y in [14.5,20], z in [44,50.3]. */
     desPos.x = tm_clampf(desPos.x, -48.0f, 48.0f);
     desPos.y = tm_clampf(desPos.y, 14.5f, 20.0f);
-    desPos.z = tm_clampf(desPos.z, 47.0f, 50.3f);
+    desPos.z = tm_clampf(desPos.z, 44.0f, 50.3f);
 
     {
         float dist = tcs_vlen(tcs_vsub(desPos, desTgt));
@@ -423,7 +424,7 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         /* Hard position box convex clamp (no-op on convex damp except after slerp, still inside box). */
         newPos.x = tm_clampf(newPos.x, -48.0f, 48.0f);
         newPos.y = tm_clampf(newPos.y, 14.5f, 20.0f);
-        newPos.z = tm_clampf(newPos.z, 47.0f, 50.3f);
+        newPos.z = tm_clampf(newPos.z, 44.0f, 50.3f);
 
         s->pos = newPos;
         s->tgt = newTgt;
