@@ -120,6 +120,8 @@ interface PossessionMeta {
   shrugOrFend: boolean;
 }
 
+/** Time with the ball that counts as a fair chance to get rid of it. */
+const PRIOR_OPPORTUNITY_S = 0.65;
 /** From a tackle that locks the ball in to the ball-up. */
 const TACKLE_BALL_UP_S = 1.7;
 
@@ -382,12 +384,12 @@ export class RulesEngine {
       s.clock.timeOn += dt;
     }
 
-    // Prior opportunity accrues while holding the ball (0.35 s, or a shrug).
+    // Prior opportunity accrues while holding the ball (PRIOR_OPPORTUNITY_S, or a shrug).
     const b = s.ball;
     if (b.mode === 'held' && b.holderId !== null) {
       if (s.clock.secondsRemaining >= 0 && this.possession.holderSince >= 0) {
         const held = this.elapsedHeld();
-        if (held > 0.35) this.possession.priorOpportunity = true;
+        if (held > PRIOR_OPPORTUNITY_S) this.possession.priorOpportunity = true;
       }
     }
   }
