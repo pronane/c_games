@@ -57,8 +57,8 @@ const DIFF: Record<Difficulty, { reaction: number; accuracy: number; pressure: n
 };
 
 /** Pause over a set shot, a mark or free kick up the ground, and an open-play gather. */
-const SET_SHOT_ROUTINE_S = 5.5;
-const MARK_SETTLE_S = 4.5;
+const SET_SHOT_ROUTINE_S = 3.5;
+const MARK_SETTLE_S = 1.8;
 const GATHER_SETTLE_S = 0.8;
 /** Beyond this a pass is a hopeful bomb. */
 const MAX_PASS_METRES = 52;
@@ -272,7 +272,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     const gap = bestRunGap(p, ctx);
     // Flat out only with someone after him; otherwise he steadies and looks up.
     const chased = isPressured(p, ctx, 8);
-    const pace = chased ? 1 : 0.7;
+    const pace = chased ? 1 : 0.9;
     intent.moveX = gap.x * pace;
     intent.moveZ = gap.z * pace;
     intent.sprint = chased;
