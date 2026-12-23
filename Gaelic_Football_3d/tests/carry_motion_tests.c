@@ -181,6 +181,40 @@ static void cpu_only_home_player_can_pick_up(void)
     check(g.ball_team == 0 && g.ball_player == 9, "selected player lifts a loose ball when no human is playing");
 }
 
+/* #1045: off the ball nobody jumps to a sprint, stops dead or turns about between two ticks. */
+static void runners_have_inertia(void)
+{
+    GameState g;
+    int t, k, sudden = 0, steps = 0, quick = 0;
+    game_set_teams(&g, 0, 1, 9);
+    g.rng = 424242u;
+    g.tactical_ai = g.ai_support = 1;
+    game_start_half(&g, 1);
+    for (t = 0; t < 3600; t++) {
+        float vx[2 * GAME_TEAM_SIZE], vz[2 * GAME_TEAM_SIZE];
+        int free_before[2 * GAME_TEAM_SIZE];
+        for (k = 0; k < 2 * GAME_TEAM_SIZE; k++) {
+            const GamePlayer *p = &g.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+            vx[k] = p->vel_x;
+            vz[k] = p->vel_z;
+            free_before[k] = !p->off && p->action == GAME_ACT_NONE && !g.restart_pending &&
+                             !(g.ball_team == k / GAME_TEAM_SIZE && g.ball_player == k % GAME_TEAM_SIZE);
+        }
+        game_update_two(&g, NULL, NULL, DT);
+        for (k = 0; k < 2 * GAME_TEAM_SIZE; k++) {
+            const GamePlayer *p = &g.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+            float dx = p->vel_x - vx[k], dz = p->vel_z - vz[k];
+            if (!free_before[k] || p->action != GAME_ACT_NONE) continue;
+            steps++;
+            if (p->vel_x * p->vel_x + p->vel_z * p->vel_z > 49.0f) quick++;
+            if (dx * dx + dz * dz > 1.0f) sudden++;     /* 1 m/s in a sixtieth: 60 m/s^2 */
+        }
+    }
+    printf("inertia: %d sudden changes in %d player-ticks, %d of them above 7 m/s\n", sudden, steps, quick);
+    check(steps > 20000 && quick > steps / 50, "the match has running in it");
+    check(sudden * 500 < steps, "players change speed and direction gradually");
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -190,6 +224,7 @@ int main(void)
     set_play_taker_stands_still();
     catches_on_the_run();
     cpu_only_home_player_can_pick_up();
+    runners_have_inertia();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }
     printf("carry_motion_tests: all ok\n");
     return 0;
