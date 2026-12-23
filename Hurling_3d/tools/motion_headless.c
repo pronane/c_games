@@ -468,7 +468,7 @@ static int validate_leg_ik(void)
             p->action = GAME_ACT_NONE;
             s->speed = (clip == C_JOG) ? 3.5f : 6.8f;
             s->strideScale = (clip == C_JOG) ? 1.25f : 1.55f;
-            s->yawInit = 1; s->bodyYaw = s->faceYaw = 0.0f;
+            s->yawInit = 1; s->bodyYaw = s->faceYaw = 0.0f; s->gaitDirZ = 1.0f;
             s->clip = clip; s->prevClip = clip; s->blend = 1.0f;
             for (int step = 0; step < 60; step++) {
                 float t = fmodf((float)step * dt * locomotionRate(s, clip), clipLen(clip));
@@ -477,6 +477,7 @@ static int validate_leg_ik(void)
                 p->z += s->speed * dt;
                 s->lastX = p->x; s->lastZ = p->z;
                 headlessClock += dt;
+                advanceGait(s, 0.0f, s->speed, dt);
                 poseCharacter(s, clip, t, dt);
                 for (int side = 0; side < 2; side++) {
                     int th = side ? boneThighR : boneThighL;
@@ -506,6 +507,58 @@ static int validate_leg_ik(void)
         printf("leg_ik clip=%s samples=%d backward=%d bad_length=%d newly_overextended=%d\n",
                names[ci], samples, backward, badLength, newlyOver);
         if (backward != 0 || badLength != 0 || newlyOver != 0) return 0;
+    }
+    return 1;
+}
+
+/* #1045: on the squad model and through the whole pose pipeline, a foot that carries weight stays
+ * where it landed at every running speed, and nothing splits or jumps. */
+static int validate_run_gait(float dt, int enforce)
+{
+    static const float speeds[] = { 2.0f, 3.5f, 5.0f, 6.0f, 7.0f, 8.2f, 9.0f };
+    int i, step, side;
+    for (i = 0; i < 7; i++) {
+        AnimState *s = &as[9];
+        GamePlayer *p = &game.players[0][9];
+        float prev[2][2] = { { 0 } }, last[2][2] = { { 0 } }, slip = 0, spread = 0, jump = 0, low = 9;
+        double slid = 0, held = 0;
+        int have[2] = { 0, 0 };
+        game_init(&game);
+        memset(as, 0, sizeof as);
+        game.ball_team = game.ball_player = -1;
+        p->action = GAME_ACT_NONE;
+        s->speed = speeds[i]; s->yawInit = 1; s->blend = 1; s->gaitDirZ = 1;
+        s->clip = s->prevClip = speeds[i] < 4.6f ? C_JOG : C_RUN;
+        s->lastX = p->x; s->lastZ = p->z;
+        for (step = 0; step < (int)(4.0f / dt); step++) {
+            int clip; float t, leg;
+            s->lastZ += speeds[i] * dt; p->z = s->lastZ;
+            advanceGait(s, 0, speeds[i], dt);
+            desiredClip(0, 9, p, s, dt, &clip, &t);
+            headlessClock += dt;
+            poseCharacter(s, clip, t, dt);
+            leg = Vector3Distance(s->pose[boneThighL].translation, s->pose[boneCalfL].translation) +
+                  Vector3Distance(s->pose[boneCalfL].translation, s->pose[boneFootL].translation);
+            for (side = 0; side < 2; side++) {
+                Vector3 f = s->pose[side ? boneFootR : boneFootL].translation, o = s->pose[side ? boneFootL : boneFootR].translation;
+                /* the foot the gait has weight on; to compare with the clip's legs, the sole on the grass */
+                ArenaGaitParams g = arena_gait_params(speeds[i], leg);
+                int down = enforce ? arena_gait_foot(&g, s->gait + (side ? 0.5f : 0.0f)).down : f.y < 0.105f && f.y < o.y;
+                if (!finite3(f)) return 0;
+                if (step > 30 && down && have[side]) {
+                    float d = hypotf(f.x - prev[side][0], f.z + s->lastZ - prev[side][1]);
+                    slid += d; held += dt; slip = fmaxf(slip, d / dt);
+                }
+                if (step > 30) jump = fmaxf(jump, hypotf(f.y - last[side][0], f.z - last[side][1]) / dt);
+                prev[side][0] = f.x; prev[side][1] = f.z + s->lastZ; have[side] = down;
+                last[side][0] = f.y; last[side][1] = f.z; low = fminf(low, f.y);
+            }
+            spread = fmaxf(spread, fabsf(s->pose[boneFootL].translation.z - s->pose[boneFootR].translation.z) / leg);
+        }
+        printf("run_gait legs=%s dt=%.4f speed=%.1f slip_mean=%.3f slip_max=%.3f m/s down=%.0f%% spread=%.2f legs foot_max=%.1f m/s low_ankle=%.3f\n",
+               gaitLegs ? "gait" : "clip", dt, speeds[i], held > 0 ? slid / held : 0, slip, 100 * held / 4, spread, jump, low);
+        if (enforce && (held <= 0 || slid / held > 0.15 || slip > 0.8f || spread > 1.35f ||
+                        jump > 3.2f * speeds[i] + 2 || low < 0.05f || low > 0.12f)) return 0;
     }
     return 1;
 }
@@ -967,9 +1020,15 @@ int main(int argc, char **argv)
         fprintf(stderr, "Failed to load hurler model: %s\n", asset);
         return 1;
     }
+    if (argc >= 3 && !strcmp(argv[2], "--gait-ab")) {      /* before and after, nothing enforced */
+        gaitLegs = 0; validate_run_gait(1.0f / 60.0f, 0);
+        gaitLegs = 1; validate_run_gait(1.0f / 60.0f, 0);
+        return 0;
+    }
     if (!validate_pose_bone_space() ||
         !validate_motion_bridge() ||
         !validate_leg_ik() ||
+        !validate_run_gait(1.0f / 60.0f, 1) || !validate_run_gait(1.0f / 30.0f, 1) ||
         !validate_plant_envelope() ||
         !validate_hip_inertial() ||
         !validate_hurley_contact() ||
