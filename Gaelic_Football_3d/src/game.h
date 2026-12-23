@@ -208,6 +208,10 @@ typedef struct GamePlayer {
     float stumble_time;     /* recovery window after a heavy legal shoulder contact */
     int shielding;          /* 1 while shielding possession with body */
     float give_and_go_time; /* >0 while bursting into space on a 1-2 overlap run */
+    /* #1050: how fast the player really moved last tick (m/s), so that a catch, pickup, kick
+     * or hand-pass carries on from it instead of stopping him dead. */
+    float last_x, last_z;
+    float vel_x, vel_z;
     int ai_intent;          /* GameAiIntent: traceable tactical reason */
     const char *ai_reason;  /* human-readable intent description */
     /* #1007 observation only: excluded from hashes; reads only guard observation writes. */
@@ -392,6 +396,8 @@ typedef struct GameState {
     int tactical_ai;
     int tactical_shape[2];  /* GameTacticalShape per team */
     float team_possession_time[2];
+    float tick_seconds;     /* length of the tick being stepped */
+    float carry_budget;     /* #1050: seconds the CPU carrier wants to run with this ball */
     float team_tackle_time[2];
     int team_tackle_plan[2];
     int cpu_wides[2];

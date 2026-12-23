@@ -68,7 +68,15 @@ side with a Linux reference:
 The rules engine is still `src/game.c`. This pass makes a match feel less like ice and less
 like the CPU is glued to your back. It does not change the renderer to another engine.
 
-- **CPU tackling.** A defender waits about 0.7 s inside range before he commits. A tackle
+- **Carrying on the run (#1050).** Catches, pickups, kicks from the hand and hand-passes no longer
+  stop the player: he brakes through them and runs on. Placed kicks, kick-outs and penalties still
+  start from a stand. A chest-high pass is taken in stride, without a leap. A CPU carrier runs
+  with solos and the odd bounce, bends around defenders, and hand-passes when he is closed down
+  or has had his run; he kicks when a long ball is on. `make possession-probe` measures all of
+  this over ten seeded AI matches and fails if carriers go back to standing still.
+- **CPU tackling.** A defender waits about 0.7 s inside range before he commits (0.2 s in the
+  match AI, where the carrier keeps moving). About half of the clean tackles are ridden: the
+  carrier is knocked off his stride but keeps the ball. A tackle
   from behind, or over the shoulder, is a free ("Free - tackle from behind" /
   "Free - over the shoulder"). He usually gets in front before he tackles, and only
   sometimes dives in. Chasing your carrier he closes at 7.25 m/s and, inside 8 m, holds

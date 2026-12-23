@@ -1305,6 +1305,19 @@ static void orientHand(Transform *pose, int hand, float side, Vector3 wrist,
     pose[hand].rotation = QuaternionNormalize(QuaternionMultiply(twist, QuaternionMultiply(q, bindOf(hand).rotation)));
     pose[hand].translation = wrist;
 }
+/* solveArm and orientHand move the hand bone only. Bring its fingers with it, or the mesh between
+ * them stretches into long spikes. Hands that wrap a ball place their fingers themselves. */
+static void fingersFollowHand(Transform *pose, int hand, Transform before)
+{
+    Quaternion turn = QuaternionNormalize(QuaternionMultiply(pose[hand].rotation, QuaternionInvert(before.rotation)));
+    int b;
+    for (b = 0; b < MODEL_BONECOUNT(model); b++) {
+        if (b == hand || !boneUnder(b, hand)) continue;
+        pose[b].translation = Vector3Add(pose[hand].translation,
+            Vector3RotateByQuaternion(Vector3Subtract(pose[b].translation, before.translation), turn));
+        pose[b].rotation = QuaternionNormalize(QuaternionMultiply(turn, pose[b].rotation));
+    }
+}
 /* 1.2 cm off the leather unless a sibling <model>.grip says otherwise.
  * gaelic-fit writes clearance_m so the fingertip mesh, which sticks past the
  * last finger bone, still clears a 0.11 m ball. No file: this stays 0.012. */
@@ -1661,6 +1674,7 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
             solveArm(s->pose, boneArmUR, boneArmLR, boneHandR, boneMidR, fendWrist,
                      (Vector3){ -0.75f, -0.25f, -0.35f }, fendWrist);
             orientHand(s->pose, boneHandR, -1.0f, s->pose[boneHandR].translation, fendFinger, fendOut);
+            fingersFollowHand(s->pose, boneHandR, saved[boneHandR]);
         } else {
             solveArm(s->pose, boneArmUR, boneArmLR, boneHandR, boneMidR, holdWrist,
                      (Vector3){ -0.7f, -0.35f, 0.15f }, fendCurl);
@@ -1671,6 +1685,7 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
             solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, fendWrist,
                      (Vector3){ 0.75f, -0.25f, -0.35f }, fendWrist);
             orientHand(s->pose, boneHandL, 1.0f, s->pose[boneHandL].translation, fendFinger, fendOut);
+            fingersFollowHand(s->pose, boneHandL, saved[boneHandL]);
         }
 
         if (fendBlend < 0.999f) {
@@ -2304,6 +2319,52 @@ static void sampleBlendedPose(AnimState *s, int clip, float t, float w)
 }
 #endif
 
+/* #1050: a player who catches or hand-passes on the run keeps running. The action clips were
+ * captured standing, so take the legs and hips from the run cycle, at the phase the run left
+ * off, and carry the action's upper body on top. Kicks, solos and the toe-lift need their own
+ * legs and are left alone. Presentation only. */
+static void keepLegsRunning(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), clip, b, n, f0, f1;
+    const GamePlayer *p;
+    const Transform *A, *B;
+    ModelAnimation *anim;
+    Vector3 lift;
+    float w, frame, a;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (p->action == GAME_ACT_HANDPASS) w = 1.0f;
+    else if (p->action == GAME_ACT_CATCH) w = am_smoothstep((p->action_time - 0.02f) / 0.16f);
+    else if (p->action == GAME_ACT_PICKUP) w = am_smoothstep((p->action_time - 0.40f) / 0.15f);
+    else return;
+    w *= am_smoothstep((s->speed - 1.2f) / 1.6f);
+    if (w <= 0.001f) return;
+    clip = s->speed < 4.0f ? C_JOG : C_RUN;
+    s->runPhase += dt * locomotionRate(s, clip);
+    anim = &anims[clipIdx[clip]];
+    n = ANIM_FRAMES(*anim);
+    if (n < 2) return;
+    frame = clipPlaybackTime(clip, fmodf(s->runPhase, clipLen(clip))) * ANIM_FPS;
+    f0 = (int)frame;
+    if (f0 < 0) f0 = 0;
+    if (f0 > n - 1) f0 = n - 1;
+    f1 = f0 + 1 < n ? f0 + 1 : f0;
+    a = Clamp(frame - (float)f0, 0.0f, 1.0f);
+    A = ANIM_POSES(*anim)[f0];
+    B = ANIM_POSES(*anim)[f1];
+    lift = Vector3Subtract(Vector3Lerp(s->pose[bonePelvis].translation,
+                                       Vector3Lerp(A[bonePelvis].translation, B[bonePelvis].translation, a), w),
+                           s->pose[bonePelvis].translation);
+    for (b = 0; b < MODEL_BONECOUNT(model); b++) {
+        if (b == bonePelvis || boneUnder(b, boneThighL) || boneUnder(b, boneThighR)) {
+            s->pose[b].translation = Vector3Lerp(s->pose[b].translation,
+                                                 Vector3Lerp(A[b].translation, B[b].translation, a), w);
+            s->pose[b].rotation = QuaternionSlerp(s->pose[b].rotation,
+                                                  QuaternionSlerp(A[b].rotation, B[b].rotation, a), w);
+        } else s->pose[b].translation = Vector3Add(s->pose[b].translation, lift);
+    }
+}
+
 /* Blend and upload the pose for one character, keeping a copy for bone queries. */
 static int poseLodReuse = 0;
 static void measureCarrierFoot(void);
@@ -2355,6 +2416,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
 #else
     sampleBlendedPose(s, clip, t, w);
 #endif
+    keepLegsRunning(s, dt);
     balanceTorso(s, clip);
     if (bonePelvis >= 0) {
         float targetY = s->pose[bonePelvis].translation.y;
