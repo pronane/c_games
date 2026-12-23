@@ -329,9 +329,16 @@ static int load_hurler_model(const char *path)
     {
         int kick_row = sidecar_action_index(GAME_ACT_KICK);
         float expected_contact = kick_row >= 0 && hurlingSidecar.action_contact_frame[kick_row] >= 0
-            ? (float)hurlingSidecar.action_contact_frame[kick_row] / ANIM_FPS : 0.6f;
+            ? (float)hurlingSidecar.action_contact_frame[kick_row] / SIDECAR_FPS : 0.6f;
         if (fabsf(actionContactClip[GAME_ACT_KICK] - expected_contact) > (1.0f / ANIM_FPS)) {
             fprintf(stderr, "Hurling overhead bas contact not aligned to sidecar metadata\n");
+            return 0;
+        }
+    }
+    /* clip seconds must be real seconds: a wrong bake rate once left every strike frozen in its wind-up */
+    for (int act = 1; act < GAME_ACT_COUNT; ++act) {
+        if (fabsf(clipLen(ACTION_CLIPS[act].clip) - ACTION_CLIPS[act].end) > 0.04f) {
+            fprintf(stderr, "action %d plays to %.2f s of a %.2f s clip\n", act, ACTION_CLIPS[act].end, clipLen(ACTION_CLIPS[act].clip));
             return 0;
         }
     }

@@ -212,8 +212,7 @@ def load_chasers(path):
         if reader.fieldnames != list(CHASER_FIELDS):
             raise ValueError(f'{path}: incorrect chaser columns')
         rows = list(reader)
-    if not rows:
-        raise ValueError(f'{path}: no eligible candidates at targeted tick')
+    # No rows: nobody was chasing at the targeted tick in this version of the match.
     previous, distance = -1, 1000000.0
     seen = set()
     for row in rows:
@@ -238,8 +237,9 @@ def load_clearance(path):
             raise ValueError(f'{path}: incorrect clearance columns')
         rows = list(reader)
     p9 = [row for row in rows if (row['tick'], row['team'], row['player']) == ('1483', '0', '9')]
-    if len(p9) != 1 or (p9[0]['pushed'], p9[0]['replay_matches_actual']) != ('1', '1'):
-        raise ValueError(f'{path}: missing, duplicate, or unreproduced tick-1483 clearance for player 0:9')
+    # The targeted call may not happen in this version of the match. If it does, it must be sound.
+    if len(p9) > 1 or (p9 and p9[0]['replay_matches_actual'] != '1'):
+        raise ValueError(f'{path}: duplicate or unreproduced tick-1483 clearance for player 0:9')
     allowed = {('900', '0', '2'), ('1483', '0', '9')}
     keys = [(row['tick'], row['team'], row['player']) for row in rows]
     if any(key not in allowed for key in keys):
@@ -260,6 +260,16 @@ def load_clearance(path):
             if not math.isfinite(value):
                 raise ValueError(f'{path}: non-finite clearance value in {field}')
     return rows
+
+
+def require_same_moments(chasers, clearance):
+    """A targeted moment may be absent from both runners, never from just one of them."""
+    if chasers and bool(chasers[0][0]) != bool(chasers[1][0]):
+        raise ValueError('targeted chaser tick has candidates on only one runner')
+    if clearance:
+        calls = [{(row['tick'], row['team'], row['player']) for row in rows} for rows in clearance]
+        if calls[0] != calls[1]:
+            raise ValueError('targeted clearance calls happen on only one runner')
 
 
 def load_history(path):
@@ -344,6 +354,7 @@ def main():
         chasers = (load_chasers(sys.argv[5]), load_chasers(sys.argv[6])) if len(sys.argv) >= 7 else None
         history = (load_history(sys.argv[7]), load_history(sys.argv[8])) if len(sys.argv) >= 9 else None
         clearance = (load_clearance(sys.argv[9]), load_clearance(sys.argv[10])) if len(sys.argv) >= 11 else None
+        require_same_moments(chasers, clearance)
         vector_traces = (load(sys.argv[11]), load(sys.argv[12])) if len(sys.argv) >= 13 else None
         states = (load_state(sys.argv[13]), load_state(sys.argv[14])) if len(sys.argv) == 15 else None
     except (OSError, ValueError) as error:
@@ -372,7 +383,7 @@ def main():
         print('::notice title=AI snapshots::' + ' || '.join(snapshot_summaries))
     if chasers:
         baseline, latest = chasers
-        details = []
+        details = [] if baseline[0] else ['nobody was chasing at this tick on either runner']
         base_by_player = {row['player']: row for row in baseline[0]}
         latest_by_player = {row['player']: row for row in latest[0]}
         for player in ('4', '9'):

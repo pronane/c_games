@@ -149,7 +149,7 @@ static void test_idle(const AiMlModel *model, AiMlMode mode, int poss)
     g.team_selected[1] = 8;
     park(&g);
     g.players[0][8].x = 65.0f; g.players[0][8].z = 30.0f;
-    g.players[1][8].x = 65.0f; g.players[1][8].z = 30.0f;
+    g.players[1][8].x = 65.0f; g.players[1][8].z = 33.0f;   /* bodies are solid: not on the same spot */
     g.players[poss][9].x = 80.0f; g.players[poss][9].z = 42.0f;
     give_ball(&g, poss, 9);
     memset(&idle, 0, sizeof idle);
@@ -157,7 +157,7 @@ static void test_idle(const AiMlModel *model, AiMlMode mode, int poss)
     snprintf(label, sizeof label, "mode %d poss %d home selected stays", (int)mode, poss);
     check_pose(&g.players[0][8], 65.0f, 30.0f, 1.0f, 0.0f, 0.0f, label);
     snprintf(label, sizeof label, "mode %d poss %d away selected stays", (int)mode, poss);
-    check_pose(&g.players[1][8], 65.0f, 30.0f, 1.0f, 0.0f, 0.0f, label);
+    check_pose(&g.players[1][8], 65.0f, 33.0f, 1.0f, 0.0f, 0.0f, label);
     snprintf(label, sizeof label, "mode %d poss %d human carrier stays", (int)mode, poss);
     check_pose(&g.players[poss][9], 80.0f, 42.0f, 1.0f, 0.0f, 0.0f, label);
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   boundaryCrossing,
+  boundaryCurvePoint,
   boundaryRadiusAt,
   betweenArcs,
   clampInside,
@@ -86,5 +87,40 @@ describe('field geometry (MCG-scale oval)', () => {
   it('clampInside keeps restart spots on the field', () => {
     const c = clampInside(200, 0);
     expect(isOutOfBounds(c.x, c.z)).toBe(false);
+  });
+
+  // #1051: the old radius read the superellipse parameter as a polar angle, so
+  // 36.7% of directions "clamped" to a spot that was still out of bounds.
+  it('clampInside returns an in-bounds spot in every direction', () => {
+    for (let deg = 0; deg < 360; deg++) {
+      const t = (deg * Math.PI) / 180;
+      for (const margin of [1, 2, 2.5, 4, 5, 6, 9]) {
+        const c = clampInside(Math.cos(t) * 200, Math.sin(t) * 200, margin);
+        expect(isOutOfBounds(c.x, c.z), `${deg} deg, margin ${margin}`).toBe(false);
+        // ...with the whole ball in, not merely touching the line
+        expect(isOutOfBounds(c.x, c.z, 0), `${deg} deg, margin ${margin}`).toBe(false);
+        // the clamp moves a point along its own direction, and only once
+        expect(Math.atan2(c.z, c.x)).toBeCloseTo(Math.atan2(Math.sin(t), Math.cos(t)), 9);
+        const again = clampInside(c.x, c.z, margin);
+        expect(Math.hypot(again.x - c.x, again.z - c.z)).toBeLessThan(1e-9);
+      }
+    }
+  });
+
+  it('boundaryRadiusAt lands on the rules boundary for every polar angle', () => {
+    for (let deg = 0; deg < 360; deg++) {
+      const t = (deg * Math.PI) / 180;
+      const r = boundaryRadiusAt(t);
+      expect(isOutOfBounds(Math.cos(t) * (r - 1e-6), Math.sin(t) * (r - 1e-6), 0)).toBe(false);
+      expect(isOutOfBounds(Math.cos(t) * (r + 1e-6), Math.sin(t) * (r + 1e-6), 0)).toBe(true);
+    }
+  });
+
+  it('the drawn boundary line is the rules boundary', () => {
+    // The pitch texture and both minimaps draw boundaryCurvePoint.
+    for (let i = 0; i < 256; i++) {
+      const p = boundaryCurvePoint((i / 256) * Math.PI * 2);
+      expect(Math.hypot(p.x, p.z)).toBeCloseTo(boundaryRadiusAt(Math.atan2(p.z, p.x)), 6);
+    }
   });
 });

@@ -92,6 +92,29 @@ def turned(t: Take, yaw):
     return Take(t.fps, t.names, t.rest, (t.P - c) @ R.T, R @ t.G)
 
 
+_CMU = {"LowerBack": "Spine1", "Spine1": "Chest", "Neck1": "Neck2"}
+for _S in ("Left", "Right"):
+    _CMU.update({_S + "UpLeg": _S + "Leg", _S + "Leg": _S + "Shin", _S + "HandIndex1": _S + "HandMiddle1"})
+
+
+def load_cmu(path, yaw=0.0) -> Take:
+    """A Carnegie Mellon take (cgspeed BVH) with the joint names and size used here, turned by `yaw` degrees.
+    The files themselves must stay out of the repository; games may ship what is fitted from them."""
+    t = load_take(path)
+    k = 1.55 / (t.rest[t.names.index("Head"), 1] - t.rest[t.names.index("LeftFoot"), 1])
+    rest = t.rest * k
+    Y = Rotation.from_euler("Y", yaw, degrees=True).as_matrix()
+    return Take(t.fps, [_CMU.get(n, n) for n in t.names], rest - [0, rest[:, 1].min(), 0], (t.P * k) @ Y.T, Y @ t.G)
+
+
+def fit_facing(t: Take, bind, frames, fps, window, **kw):
+    """fit(), but the take keeps its own heading (a side-on swing must not be turned to face the target)."""
+    Q, H = fit(t, bind, frames, fps, window=window, **kw)
+    Y = Rotation.from_euler("Y", facing(t, window[0]))
+    Q[:, 0] = (Y * Rotation.from_quat(Q[:, 0])).as_quat()
+    return Q, H @ Y.as_matrix().T
+
+
 def mirrored(t: Take):
     """Left and right swapped, for a take that uses the other hand."""
     M = np.diag([-1.0, 1.0, 1.0])
@@ -124,11 +147,11 @@ def _resample(t: Take, x):
 
 
 def fit(t: Take, bind, frames, fps=30.0, window=None, contact=None, take_contact=None, loop=False, travel=0.0, smooth=0.0,
-        wrist_limit=38.0, carry=0.0):
+        wrist_limit=38.0, carry=0.0, snap=0.0):
     """-> (local quaternions (n, 18, 4) xyzw, hips translation (n, 3)) for the game's 18 main joints.
 
     bind: joint -> bind position (unrotated bind frames).  window: (first, last) take frames.  contact seconds in the clip lands
-    on take frame `take_contact`.  carry: 0..1, hold the hurley forward and down in one hand (running).  travel: share of the take's own ground movement kept (the game moves the player itself)."""
+    on take frame `take_contact`.  snap: how much quicker the take plays through the contact (0 = even).  carry: 0..1, hold the hurley forward and down in one hand (running).  travel: share of the take's own ground movement kept (the game moves the player itself)."""
     a, b = window or (0, len(t.P) - 1)
     t = turned(t, facing(t, a))
     n = frames
@@ -137,6 +160,10 @@ def fit(t: Take, bind, frames, fps=30.0, window=None, contact=None, take_contact
         x = a + (b - a) * s / s[-1]
     else:
         x = np.interp(s, [0, contact, s[-1]], [a, take_contact, b])
+        if snap:                                              # quicker through the hit, slower either side; ends stay put
+            f = np.linspace(0, s[-1], 2001)
+            w = np.cumsum(1 + snap * np.exp(-((f - contact) / 0.06) ** 2))
+            x = np.interp(np.interp(s, f, w), [w[0], np.interp(contact, f, w), w[-1]], [a, take_contact, b])
     r = _resample(t, x)
     ix = {k: i for i, k in enumerate(t.names)}
     W = np.zeros((n, len(ORDER), 3, 3))
@@ -196,6 +223,45 @@ def fit(t: Take, bind, frames, fps=30.0, window=None, contact=None, take_contact
     # (clips that go to ground are placed by their standing part)
     hips[:, 1] += bind["L_foot"][1] - np.percentile(y.min(1), 12)
     return Q, hips
+
+
+def reach_down(Q, hips, bind, fps, contact, drop, lean, before=0.16, after=0.14):
+    """Bend the knees (drop, metres) and back (lean, degrees) round `contact` so a swing taken from a longer club or a higher
+    ball meets one near the turf.  The feet stay where they are; the clip's ends are untouched."""
+    s = np.arange(len(Q)) / fps - contact
+    w = np.exp(-(s / np.where(s < 0, before, after)) ** 2)
+    P, G = world(Q, hips, bind)
+    J = ORDER.index
+    out, hips = G.copy(), hips - np.outer(w * drop, [0, 1, 0])
+    k = int(round(contact * fps))
+    aim = (P[k, J("R_hand")] - P[k, J("hips")]) * [1, 0, 1]
+    axis = np.cross([0, 1, 0], aim / np.linalg.norm(aim))
+    upper = [j for j in ORDER if j not in ("hips", "spine") and not j.endswith(("thigh", "shin", "foot"))]
+    for i in range(len(Q)):
+        full = Rotation.from_rotvec(axis * np.radians(lean) * w[i]).as_matrix()
+        half = Rotation.from_rotvec(axis * np.radians(lean) * w[i] / 2).as_matrix()
+        out[i, J("spine")] = half @ G[i, J("spine")]
+        for j in upper:
+            out[i, J(j)] = full @ G[i, J(j)]
+        for sd in ("L_", "R_"):
+            T, S, F = J(sd + "thigh"), J(sd + "shin"), J(sd + "foot")
+            h, a = P[i, T] - [0, w[i] * drop, 0], P[i, F]
+            l1, l2 = np.linalg.norm(P[i, S] - P[i, T]), np.linalg.norm(P[i, F] - P[i, S])
+            e = np.linalg.norm(a - h)
+            u = (a - h) / e
+            e = min(e, (l1 + l2) * 0.999)
+            pole = P[i, S] - (P[i, T] + P[i, F]) / 2 + G[i, J("hips")] @ [0, 0, 0.05]
+            pole = pole - u * (pole @ u)
+            c = (l1 * l1 + e * e - l2 * l2) / (2 * l1 * e)
+            knee = h + l1 * (u * c + pole / np.linalg.norm(pole) * np.sqrt(max(0.0, 1 - c * c)))
+            for j, was, now in ((T, P[i, S] - P[i, T], knee - h), (S, P[i, F] - P[i, S], a - knee)):
+                out[i, j] = minrot(was / np.linalg.norm(was), now / np.linalg.norm(now)) @ G[i, j]
+    q = np.zeros_like(Q)
+    for j, g in enumerate(ORDER):
+        L = out[:, j] if PARENT[g] is None else np.transpose(out[:, J(PARENT[g])], (0, 2, 1)) @ out[:, j]
+        q[:, j] = Rotation.from_matrix(L).as_quat()
+    q *= np.where((q * Q).sum(2, keepdims=True) < 0, -1, 1)
+    return q, hips
 
 
 def _close(Q, hips):
