@@ -238,19 +238,20 @@ static inline void tcs_mode_params(int m, float *yOut, float *zOut, float *fracO
 {
     /* A TV gantry on the front edge of the near stand's roof (roof edge: z 50.5, y 13.5).  The camera used to stand
      * on the sideline 23 m up, which tipped it to 49 degrees at the median and 75 at worst; players read as helmets
-     * from above.  Fractions are the target player height on screen: TV match footage is about 8 to 12%. */
+     * from above.  Fractions are the target player height on screen: TV match footage is about 8 to 12%.
+     * The modes stay close together: a calm picture that shows the play around the ball, not one that keeps zooming. */
     switch (m) {
     case TCS_TACTICAL_WIDE:
-        *yOut = 18.6f; *zOut = 50.0f; *fracOut = 0.085f; *wCtxOut = 0.44f; break;
+        *yOut = 18.6f; *zOut = 50.0f; *fracOut = 0.075f; *wCtxOut = 0.44f; break;
     case TCS_CLOSE_CONTEST:
-        *yOut = 15.0f; *zOut = 50.0f; *fracOut = 0.150f; *wCtxOut = 0.24f; break;
+        *yOut = 15.0f; *zOut = 50.0f; *fracOut = 0.105f; *wCtxOut = 0.24f; break;
     case TCS_GOAL_RESTART:
-        *yOut = 16.6f; *zOut = 50.0f; *fracOut = 0.120f; *wCtxOut = 0.30f; break;
+        *yOut = 16.6f; *zOut = 50.0f; *fracOut = 0.095f; *wCtxOut = 0.30f; break;
     case TCS_REPLAY_CUTAWAY:
-        *yOut = 16.0f; *zOut = 50.0f; *fracOut = 0.130f; *wCtxOut = 0.35f; break;
+        *yOut = 16.0f; *zOut = 50.0f; *fracOut = 0.115f; *wCtxOut = 0.35f; break;
     case TCS_BROADCAST_FOLLOW:
     default:
-        *yOut = 16.2f; *zOut = 50.0f; *fracOut = 0.115f; *wCtxOut = 0.30f; break;
+        *yOut = 16.2f; *zOut = 50.0f; *fracOut = 0.088f; *wCtxOut = 0.30f; break;
     }
 }
 
@@ -378,7 +379,8 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         float dist = tcs_vlen(tcs_vsub(desPos, desTgt));
         const float PI_F2 = 3.14159265358979323846f;
         float halfH = 0.925f / frac;
-        wantFv = 2.0f * atanf(halfH / (dist > 8.0f ? dist : 8.0f)) * (180.0f / PI_F2);
+        dist = 0.45f * dist + 0.55f * 58.0f;    /* a real lens is not re-zoomed for every metre: far play looks a bit smaller */
+        wantFv = 2.0f * atanf(halfH / dist) * (180.0f / PI_F2);
         wantFv = tm_clampf(wantFv, 11.0f, 46.0f);
     }
 
@@ -393,7 +395,7 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     } else {
         float aPos = 1.0f - expf(-2.8f * dt);
         float aTgt = 1.0f - expf(-4.2f * dt);
-        float aFv = 1.0f - expf(-2.2f * dt);
+        float aFv = 1.0f - expf(-1.1f * dt);
         TcsVec3 newPos = tcs_vlerp(s->pos, desPos, aPos);
         TcsVec3 newTgt = tcs_vlerp(s->tgt, desTgt, aTgt);
 
