@@ -856,7 +856,7 @@ export class RulesEngine {
   private celebrate(wasGoal: boolean, defendingTeam: TeamId): void {
     const s = this.state;
     s.phase = 'scoreCelebration';
-    this.phaseTimer = 3.2;
+    this.phaseTimer = wasGoal ? 2.6 : 1.4;
     this.celebrationIsGoal = wasGoal;
     this.celebrationDefendingTeam = defendingTeam;
     s.clock.running = false;
