@@ -26,6 +26,7 @@
 #define CPU_CARRY_SPEED 7.6f
 #define HANDPASS_SPEED 9.0f     /* m/s off the fist, plus a little with distance */
 #define CUT_OFF_TIME 0.5f
+#define CARRY_HAND_STEPS 2      /* running, he has it on the hurley well before the four-step limit */
 #define CARRY_MIN_TIME 1.05f    /* get the ball in, look up, then choose */
 #define TACTICAL_TACKLE_COMMIT 0.20f
 #define TACKLE_STRIP_SHARE 0.5f         /* half the clean tackles win the ball, half are ridden */
@@ -3590,7 +3591,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
                 award_free(game, 1 - team, carrier->x, carrier->z, GAME_EVENT_FOUR_STEPS);
                 return;
             }
-            if (hands_free(carrier) && !game->ball_on_hurley && game->steps_carried >= GAME_CARRY_STEPS - 1) {
+            if (hands_free(carrier) && !game->ball_on_hurley && game->steps_carried >= (game->tactical_ai ? CARRY_HAND_STEPS : GAME_CARRY_STEPS - 1)) {
                 start_solo(game, carrier);
                 hurling_observe_decision(game, carrier, "solo",
                                          "carry toward scoring zone; balance sliotar on hurley to reset steps",
