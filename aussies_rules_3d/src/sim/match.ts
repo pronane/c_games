@@ -498,8 +498,14 @@ export class MatchSim {
       mz /= mag;
     }
     stepLocomotion(p, mx, mz, maxSpeed, dt);
-    p.x += p.vx * dt;
-    p.z += p.vz * dt;
+    // sin, cos and atan2 differ in the last bit between JavaScript engines, and
+    // those bits grow into a different match. Holding state in single precision,
+    // as the ball already does, drops them every tick.
+    p.facing = Math.fround(p.facing);
+    p.vx = Math.fround(p.vx);
+    p.vz = Math.fround(p.vz);
+    p.x = Math.fround(p.x + p.vx * dt);
+    p.z = Math.fround(p.z + p.vz * dt);
 
     // keep everyone on the field
     if (isOutOfBounds(p.x, p.z, 0.35)) {
