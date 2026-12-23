@@ -15,7 +15,7 @@ images that are already PNG are copied byte for byte.
     python3 tools/glb_skin_png.py --check         # exit 1 if any embedded image is not PNG
 
 Run it again after rebuilding the squad with aussies_rules_3d/tools/build_aaa_players.py,
-which writes JPEG skins. It also refreshes source_sha256 in the .motion.json beside the GLB;
+which writes JPEG skins. It also refreshes the hashes in the .motion.json beside the GLB;
 shared/arena_motion/runtime_inventory.json pins the same hash and must be updated with it.
 """
 from __future__ import annotations
@@ -24,7 +24,6 @@ import argparse
 import hashlib
 import io
 import json
-import re
 import struct
 import sys
 from pathlib import Path
@@ -110,6 +109,16 @@ def to_png(raw: bytes, size: int, colours: int, used=None) -> bytes:
     return out.getvalue()
 
 
+def repin_sidecar(sidecar: Path, glb_sha256: str) -> None:
+    """Record the new GLB hash, and the content hash the game checks before it trusts the file."""
+    payload = json.loads(sidecar.read_text(encoding="utf-8"))
+    payload.pop("content_sha256")
+    payload["provenance"]["source_sha256"] = glb_sha256
+    body = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    payload["content_sha256"] = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    sidecar.write_text(json.dumps(payload, indent=1, sort_keys=True), encoding="utf-8", newline="\n")
+
+
 def jpeg_size(raw: bytes) -> tuple[int, int]:
     from PIL import Image
     return Image.open(io.BytesIO(raw)).size
@@ -144,10 +153,7 @@ def convert(path: Path, size: int, colours: int) -> int:
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     sidecar = path.with_suffix(".motion.json")
     if sidecar.is_file():
-        text, count = re.subn(r'("source_sha256": ")[0-9a-f]{64}"', rf'\g<1>{digest}"', sidecar.read_text(encoding="utf-8"))
-        if count != 1:
-            raise ValueError(f"{sidecar}: expected one source_sha256, found {count}")
-        sidecar.write_text(text, encoding="utf-8", newline="\n")
+        repin_sidecar(sidecar, digest)
     print(f"{path.name}: {len(replaced)} images converted, {path.stat().st_size / 2**20:.2f} MiB, sha256 {digest}")
     return len(replaced)
 
