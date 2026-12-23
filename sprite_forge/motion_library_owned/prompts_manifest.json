@@ -2473,6 +2473,70 @@
    "prompt": "A hurler holding a hurley (a short stick with a flat curved end) in the right hand stands and catches a high dropping ball: both arms go up above the head together, the open left hand takes the ball one-handed with the stick held up right beside it as a shield, then brings the ball down to the chest.",
    "source_url": "https://www.meshy.ai (Text to Motion)",
    "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_strikes_big_drive.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hurling_strikes_big_drive",
+   "prompt_file": "game_packs/meshy/hurling_strikes.json",
+   "prompt": "A man tosses a ball up with the left hand, takes one big step forward, and swings a long bat with both hands as hard as he can from behind the right shoulder, striking at knee height with the hands low and arms straight, following through high above the left shoulder.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_strikes_fungo_hit.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hurling_strikes_fungo_hit",
+   "prompt_file": "game_packs/meshy/hurling_strikes.json",
+   "prompt": "A baseball coach hits a fungo: tosses a ball up in front with the left hand, puts the left hand back on the bat beside the right hand, steps forward with the left foot and swings the bat hard at waist height with both hands, following through over the left shoulder. One swing.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_strikes_golf_drive.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hurling_strikes_golf_drive",
+   "prompt_file": "game_packs/meshy/hurling_strikes.json",
+   "prompt": "A man stands side-on and hits a golf ball off the ground with a golf club: both hands together on the grip, arms straight, full backswing over the shoulder, then a fast downswing with the hands low beside the knees at impact, hips turning through, and a high follow-through. One swing.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_strikes_high_catch.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hurling_strikes_high_catch",
+   "prompt_file": "game_packs/meshy/hurling_strikes.json",
+   "prompt": "A basketball player runs two steps, jumps high off one foot and catches a ball far above his head with a fully stretched left arm, right arm raised beside it, then lands on both feet and pulls the ball down to his chest.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_strikes_one_hand_slap.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hurling_strikes_one_hand_slap",
+   "prompt_file": "game_packs/meshy/hurling_strikes.json",
+   "prompt": "A man standing side-on holds a ball in his open left hand at waist height, then slaps it forward out of the hand with his open right palm in one short quick swing across the body.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_strikes_running_ground_hit.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hurling_strikes_running_ground_hit",
+   "prompt_file": "game_packs/meshy/hurling_strikes.json",
+   "prompt": "A field hockey player runs forward three steps, bends low and hits a ball on the ground with a two-handed swing, hands low near the knees at impact, then keeps running forward.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_strikes_scoop_up.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hurling_strikes_scoop_up",
+   "prompt_file": "game_packs/meshy/hurling_strikes.json",
+   "prompt": "A man jogging forward bends down low at the waist and knees, reaches a stick in his right hand to the ground in front of his feet, scoops a ball up off the grass and catches it in his left hand at chest height, then stands up and keeps jogging.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_hurling_strikes_slapshot.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "hurling_strikes_slapshot",
+   "prompt_file": "game_packs/meshy/hurling_strikes.json",
+   "prompt": "An ice hockey player takes a slap shot: both hands on the stick, knees bent, bends forward from the waist, swings the stick back to hip height and then hard down and forward along the ground, hands low in front of the thighs at impact, following through low. One shot.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
   }
  },
  "updated_by": "tools/check_library_provenance.py --write-manifest"
