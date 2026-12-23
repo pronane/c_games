@@ -53,6 +53,15 @@ export function defendGoalX(team: 0 | 1): number {
   return -attackGoalX(team);
 }
 
+/**
+ * Keep a target spot in front of both goal lines. The oval runs on 16 m behind
+ * them, so an unclamped team shape parks its deepest players behind the goals.
+ */
+export function inFrontOfGoals(x: number, margin = 4): number {
+  const limit = FIELD.goalLineX - margin;
+  return Math.max(-limit, Math.min(limit, x));
+}
+
 /** Inside the 50 m arc of the goal a team attacks (or defends). */
 export function insideAttackArc(x: number, z: number, team: 0 | 1): boolean {
   const gx = attackGoalX(team);
