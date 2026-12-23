@@ -1,3 +1,4 @@
+import { createCrowd } from './crowd';
 import { initialViewport } from './viewport';
 import { createPostStack, type PostStack } from './post';
 /**
@@ -8,7 +9,6 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { FIELD } from '../rules/types';
-import { createCrowd } from './crowd';
 
 export interface World {
   renderer: THREE.WebGLRenderer;
