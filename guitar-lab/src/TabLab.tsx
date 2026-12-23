@@ -25,10 +25,27 @@ import TakeReport from "./TakeReport";
 import { rememberTake, shownReport, type Comparison } from "./compare";
 import { resolveInstrument, instruments, type InstrumentSettings } from "./instruments";
 import { names } from "./analysis";
+import { practiceSections, type Grade, type Lesson } from "./arrangement";
+import { buildLessonView, lessonsFor } from "./lessonView";
+import { exportGuitarPro, gpDownloadName } from "./guitarPro";
+import LessonControls from "./LessonControls";
 import PlayAlong, { type PlayAlongAudio } from "./PlayAlong";
 import Progress from "./Progress";
 import { addEntry, clearProgress, loadProgress, saveProgress, songKey, type ProgressEntry } from "./progress";
 import type { BoardNote } from "./Fretboard";
+import BarStrip from "./BarStrip";
+import SmartLoopControls from "./SmartLoopControls";
+import {
+  DEFAULT_SMART_LOOP,
+  emptyProgress,
+  judgePass,
+  loadLoopProgress,
+  saveLoopProgress,
+  scheduleCountIn,
+  selectBars,
+  type SmartLoop,
+} from "./smartLoop";
+import { eventsFromReport, planForSong, rememberSongTake, type PracticePlan } from "./coach";
 const Notation = lazy(() => import("./Notation"));
 
 type Clip = { name: string; buffer: AudioBuffer };
@@ -51,7 +68,7 @@ type Props = {
 type Take = { buffer: AudioBuffer; from: number; to: number; speed: number; detail: string };
 type TakeCheck = { id: string; label: string; comparison: Comparison };
 
-const SPEEDS = [1, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5];
+const SPEEDS = [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5];
 const GP = ".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl,.txt,.tab";
 
 export default function TabLab({ settings, onSettings, incoming, onCompare, onPracticeProject }: Props) {
@@ -87,8 +104,21 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
     [rendering, setRendering] = useState(false),
     [textTab, setTextTab] = useState(false),
     [sound, setSound] = useGuitarSound(),
+    [grade, setGrade] = useState<Grade>("full"),
+    [lessonId, setLessonId] = useState("all"),
+    [lessons, setLessons] = useState<Lesson[]>([]),
     [playAlong, setPlayAlong] = useState(false),
-    [history, setHistory] = useState<ProgressEntry[]>([]);
+    [history, setHistory] = useState<ProgressEntry[]>([]),
+    [smart, setSmartState] = useState<SmartLoop>(DEFAULT_SMART_LOOP),
+    [smartStatus, setSmartStatus] = useState(""),
+    [plan, setPlan] = useState<PracticePlan | null>(null);
+  const original = useRef<{
+    source: TabSource;
+    score: alphaTab.model.Score;
+    piece: TabPiece;
+    track: number;
+    textTab: boolean;
+  } | null>(null);
   const ctx = useRef<AudioContext | null>(null),
     rec = useRef<Recorder | null>(null),
     current = useRef<AudioBufferSourceNode | null>(null),
@@ -122,17 +152,15 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
       const bytes = src.bytes ?? new TextEncoder().encode(src.musicxml ?? "");
       const s = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, new alphaTab.Settings());
       const t = pickTrack(s, profile.openStrings.length || 6);
-      setSource({ name: src.name, bytes });
-      setScore(s);
-      setTrack(t);
       const p = scoreToPiece(s, t);
-      setPiece(p);
+      original.current = { source: { name: src.name, bytes }, score: s, piece: p, track: t, textTab: false };
+      setGrade("full");
+      setLessonId("all");
+      showVersion("full", "all");
       setVoice("file");
       setTextTab(false);
       const drive = driveForProgram(p.program);
       if (drive) setSound({ ...sound, drive });
-      setFromBar(1);
-      setToBar(Math.min(4, p.bars.length));
     } catch (e) {
       setError(
         "That file could not be read as a tab or score. Guitar Pro (.gp, .gp3–.gp5, .gpx), MusicXML and plain-text tab work. " +
@@ -159,13 +187,10 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
       // Show the engine's notation; play and compare from the parsed notes.
       const bytes = new TextEncoder().encode(r.musicxml);
       const s = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, new alphaTab.Settings());
-      setSource({ name, bytes });
-      setScore(s);
-      setTrack(0);
       const barTimes = r.bars;
       const barOf = (t: number) => Math.max(1, barTimes.filter((b) => b <= t + 1e-6).length);
       const last = r.beats[r.beats.length - 1] ?? 0;
-      setPiece({
+      const p: TabPiece = {
         title: name.replace(/\.[^.]+$/, ""),
         artist: "",
         track: 0,
@@ -178,12 +203,14 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
         capo: settings.capo,
         duration: last,
         warnings: r.warnings,
-      });
+      };
+      original.current = { source: { name, bytes }, score: s, piece: p, track: 0, textTab: true };
+      setGrade("full");
+      setLessonId("all");
+      showVersion("full", "all");
       setText(raw);
       setVoice("app");
       setTextTab(true);
-      setFromBar(1);
-      setToBar(Math.min(4, barTimes.length));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -196,16 +223,47 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
     load({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
   }
 
-  function chooseTrack(t: number) {
-    if (!score) return;
-    setTrack(t);
+  function showVersion(nextGrade: Grade, nextLesson: string) {
+    const base = original.current;
+    if (!base) return;
     setTake(null);
     setChecks([]);
-    const p = scoreToPiece(score, t);
-    setPiece(p);
+    stop();
+    const found = lessonsFor(base.piece);
+    setLessons(found);
+    setGrade(nextGrade);
+    setLessonId(nextLesson);
+    if (nextGrade === "full" && nextLesson === "all") {
+      setSource(base.source);
+      setScore(base.score);
+      setTrack(base.track);
+      setPiece(base.piece);
+      setTextTab(base.textTab);
+      setFromBar(1);
+      setToBar(Math.min(4, base.piece.bars.length));
+      return;
+    }
+    const view = buildLessonView(base.piece, nextGrade, nextLesson, { title: base.piece.title });
+    setSource({ name: base.source.name, bytes: view.bytes });
+    setScore(view.score);
+    setTrack(0);
+    setPiece(view.piece);
+    setTextTab(false);
+    setVoice("app");
+    setFromBar(1);
+    setToBar(Math.min(4, view.piece.bars.length));
+  }
+
+  function chooseTrack(t: number) {
+    const base = original.current;
+    if (!base) return;
+    setTake(null);
+    setChecks([]);
+    const p = scoreToPiece(base.score, t);
+    original.current = { ...base, piece: p, track: t };
     const drive = driveForProgram(p.program);
     if (drive) setSound({ ...sound, drive });
-    setToBar(Math.min(toBar, p.bars.length));
+    showVersion(grade, "all");
   }
 
   // ---------------------------------------------------------------- tuning from the file
@@ -326,7 +384,9 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
     const from = loopOn ? range.start : position >= duration - 0.2 ? 0 : position,
       to = loopOn ? range.end : duration;
     const audio = await render(from, to, { click: clickOn });
-    start(toBuffer(audio), c.currentTime + 0.05, from, speed, loopOn ? range : null);
+    let when = c.currentTime + 0.05;
+    if (loopOn && smart.on && smart.countIn && piece) when = scheduleCountIn(c, piece.bpm, speed, when);
+    start(toBuffer(audio), when, from, speed, loopOn ? range : null);
     setPlaying(true);
     tick();
   }
@@ -440,6 +500,45 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
       const entry = { id: `${Date.now()}`, label: `Take ${checks.length + 1}`, comparison };
       setChecks((prev) => rememberTake(prev, entry));
       setCheckAt(Math.min(checks.length, 4));
+      const report = shownReport(comparison);
+      const score = report?.summary.overall ?? null;
+      const from = barAt(take.from + 1e-3);
+      const to = Math.max(from, barAt(take.to - 0.05));
+      if (progressKey && report) {
+        rememberSongTake({
+          at: Date.now(),
+          song: progressKey,
+          from,
+          to,
+          speed: take.speed,
+          score,
+          grade,
+          events: eventsFromReport(report, {
+            song: progressKey,
+            speed: take.speed,
+            sectionBars: lessons.map((l) => l.startBar),
+          }),
+        });
+        setPlan(planForSong(progressKey, piece.title || source?.name || "Tab", grade));
+        window.dispatchEvent(new Event("guitar-lab-coach"));
+        const next = addEntry(history, {
+          at: Date.now(),
+          from,
+          to,
+          speed: take.speed,
+          score,
+          against: "tab: " + (piece.title || "chart"),
+        });
+        setHistory(next);
+        saveProgress(progressKey, next);
+      }
+      if (smart.on && progressKey) {
+        const prev = loadLoopProgress(progressKey, from, to) ?? emptyProgress(from, to, take.speed);
+        const judged = judgePass(smart, { ...prev, from, to, speed: take.speed }, score);
+        saveLoopProgress(progressKey, judged.progress);
+        setSpeed(judged.speed);
+        setSmartStatus(judged.status);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -462,14 +561,35 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
 
   // ---------------------------------------------------------------- export
   const gpUrl = useMemo(() => {
-    if (!score) return "";
+    if (!score || !piece) return "";
     try {
-      const data = new alphaTab.exporter.Gp7Exporter().export(score, new alphaTab.Settings());
+      if (grade === "full" && lessonId === "all" && original.current) {
+        const data = new alphaTab.exporter.Gp7Exporter().export(original.current.score, new alphaTab.Settings());
+        return URL.createObjectURL(new Blob([new Uint8Array(data)], { type: "application/octet-stream" }));
+      }
+      const data = exportGuitarPro({
+        title: piece.title,
+        artist: piece.artist,
+        bpm: piece.bpm,
+        duration: piece.duration,
+        bars: piece.bars,
+        sections: (piece.sections ?? lessons).map((s) => ({ name: s.name, start: "start" in s ? s.start : 0 })),
+        tempoChanges: piece.tempoChanges,
+        tracks: [
+          {
+            name: piece.tracks.find((t) => t.index === piece.track)?.name ?? "Guitar",
+            notes: piece.notes,
+            tuning: piece.tuning,
+            capo: piece.capo,
+            program: piece.program,
+          },
+        ],
+      });
       return URL.createObjectURL(new Blob([new Uint8Array(data)], { type: "application/octet-stream" }));
     } catch {
       return "";
     }
-  }, [score]);
+  }, [score, piece, grade, lessonId, lessons]);
   useEffect(() => () => {
     if (gpUrl) URL.revokeObjectURL(gpUrl);
   }, [gpUrl]);
@@ -479,7 +599,60 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
   const progressKey = piece ? songKey(piece.title || source?.name || "tab", duration) : "";
   useEffect(() => {
     setHistory(progressKey ? loadProgress(progressKey) : []);
+    setPlan(progressKey && piece ? planForSong(progressKey, piece.title || source?.name || "Tab", grade) : null);
   }, [progressKey]);
+
+  function setSmart(next: SmartLoop) {
+    if (next.on && !smart.on) {
+      setSpeed(next.start);
+      setLoopOn(true);
+      setSmartStatus(`Smart loop from ${Math.round(next.start * 100)}%. Record bars ${fromBar}–${toBar}.`);
+    }
+    if (!next.on) setSmartStatus("");
+    setSmartState(next);
+  }
+
+  function pickBars(bar: number, extend: boolean) {
+    const next = selectBars({ from: fromBar, to: toBar }, bar, extend);
+    setFromBar(next.from);
+    setToBar(next.to);
+    setLoopOn(true);
+  }
+
+  function practiseBars(first: number, last = first, at?: number, nextGrade?: PracticePlan["steps"][0]["grade"]) {
+    stop();
+    setFromBar(Math.max(1, first));
+    setToBar(Math.max(first, last));
+    setLoopOn(true);
+    if (at != null) setSpeed(at);
+    else if (smart.on) setSpeed(smart.start);
+    else if (speed > 0.75) setSpeed(0.75);
+    if (nextGrade) {
+      setGrade(nextGrade);
+    }
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (!piece || recording) return;
+      if (e.key === "l" || e.key === "L") setLoopOn((v) => !v);
+      if (e.key === "[") {
+        setFromBar(barAt(position));
+        setLoopOn(true);
+      }
+      if (e.key === "]") {
+        setToBar(Math.max(fromBar, barAt(position)));
+        setLoopOn(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [piece, recording, position, fromBar]);
+  useEffect(() => {
+    if (take && smart.on && settings.instrument === "guitar") checkChart();
+  }, [take]);
   const playSources: PlayAlongAudio[] = piece
     ? [
         {
@@ -588,14 +761,35 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
                 track={track}
                 tab={profile.openStrings.length > 0}
                 marks={checks[checkAt] ? shownReport(checks[checkAt].comparison)?.notes : undefined}
+                onBarSelect={pickBars}
               />
             )}
           </Suspense>
+          <BarStrip
+            count={bars.length}
+            from={fromBar}
+            to={toBar}
+            loopOn={loopOn}
+            disabled={recording}
+            onRange={(from, to) => {
+              setFromBar(from);
+              setToBar(to);
+              setLoopOn(true);
+            }}
+          />
           {gpUrl && (
-            <a className="download" href={gpUrl} download={`${piece.title}.gp`}>
+            <a className="download" href={gpUrl} download={gpDownloadName(piece.title)}>
               <Download size={14} /> Download as Guitar Pro (opens in Guitar Pro, TuxGuitar, MuseScore)
             </a>
           )}
+          <LessonControls
+            grade={grade}
+            lessonId={lessonId}
+            lessons={lessons}
+            disabled={recording}
+            onGrade={(g) => showVersion(g, lessonId)}
+            onLesson={(id) => showVersion(grade, id)}
+          />
 
           <div className="play-along-launch">
             <button
@@ -683,9 +877,24 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
             <input aria-label="Loop to bar" type="number" min={fromBar} max={bars.length} value={toBar} onChange={(e) => setToBar(Math.max(fromBar, Number(e.target.value)))} />
             <span className="helper">{fmt(range.start)}–{fmt(range.end)}</span>
           </div>
+          <SmartLoopControls loop={smart} onChange={setSmart} status={smartStatus} disabled={recording} />
 
           {onPracticeProject && <button disabled={recording || duration > 600 || !piece.notes.length} onClick={() => {
-            stop(); onPracticeProject({ title: piece.title, part: piece.tracks.find(t => t.index === piece.track)?.name ?? "Selected chart track", tuning: piece.tuning.map(noteName).join(" "), capo: piece.capo, bpm: piece.bpm, duration, notes: piece.notes, origin: "chart" });
+            stop();
+            const base = original.current?.piece ?? piece;
+            const allLessons = lessonsFor(base);
+            const chosen = lessonId === "all" ? allLessons : allLessons.filter((l) => l.id === lessonId);
+            onPracticeProject({
+              title: `${piece.title} · ${grade}`,
+              part: piece.tracks.find(t => t.index === piece.track)?.name ?? "Selected chart track",
+              tuning: piece.tuning.map(noteName).join(" "),
+              capo: piece.capo,
+              bpm: piece.bpm,
+              duration,
+              notes: piece.notes,
+              origin: "chart",
+              sections: practiceSections(chosen.length ? chosen.map((l) => lessonId === "all" ? l : { ...l, start: 0, end: duration }) : [], duration),
+            });
           }}>Review → practise → retry this chart</button>}
           <LatencyCheck recorder={recorder} latency={latency} disabled={recording} onBefore={stop} onMeasured={setLatency} />
           <label className="consent">
@@ -731,6 +940,9 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
               latency={latency}
               onLatency={setLatency}
               midiMin={profile.midi_min}
+              songKey={progressKey}
+              bpm={piece.bpm}
+              initialSmart={smart}
               onClose={() => setPlayAlong(false)}
               onFinished={(summary, playedSpeed, from, to) => {
                 if (!progressKey) return;
@@ -771,7 +983,14 @@ export default function TabLab({ settings, onSettings, incoming, onCompare, onPr
                   ))}
                 </div>
               )}
-              {checks[checkAt] && <TakeReport comparison={checks[checkAt].comparison} />}
+              {checks[checkAt] && (
+                <TakeReport
+                  comparison={checks[checkAt].comparison}
+                  onPractise={practiseBars}
+                  plan={plan}
+                  onPlanLoop={(from, to, at, nextGrade) => practiseBars(from, to, at, nextGrade)}
+                />
+              )}
               {mixUrl && (
                 <a className="download" href={mixUrl} download={`${piece.title} - with me.wav`}>
                   <Download size={14} /> Download (WAV)

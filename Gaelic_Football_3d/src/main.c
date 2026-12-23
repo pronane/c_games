@@ -961,6 +961,14 @@ static float gaitClipTime(int clip, float phase)
     return fmodf(landing[clip] - 1.0f + phase * len, len);
 }
 
+static int worryingHeldMan(const GamePlayer *p, int team)
+{
+    const GamePlayer *c;
+    if (game.ball_team != 1 - team || game.ball_player < 0) return 0;
+    c = &game.players[1 - team][game.ball_player];
+    return c->held_time > 0.0f && (c->x - p->x) * (c->x - p->x) + (c->z - p->z) * (c->z - p->z) < 1.7f * 1.7f;
+}
+
 /* ---- choose clip for a player from the game state ---------------------- */
 static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, float dt, int *clip, float *t)
 {
@@ -1040,6 +1048,14 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         *clip = keeper ? C_KEEPER_HIGH_CATCH : C_CATCH;
         if (keeper) *t = u < 0.5f ? 0.15f + (0.79f - 0.15f) * (u / 0.5f) : 0.79f + (1.35f - 0.79f) * ((u - 0.5f) / 0.5f);
         else        *t = u < 0.5f ? 0.15f + (0.88f - 0.15f) * (u / 0.5f) : 0.88f + (1.45f - 0.88f) * ((u - 0.5f) / 0.5f);
+        return;
+    }
+    if (!carrying && !keeper && s->speed < 2.8f && p->stumble_time <= 0.0f && worryingHeldMan(p, team)) {
+        /* In on a held man: low, hands working at the ball. Shirt numbers keep them out of step. */
+        ActionClip *ac = &ACTION_CLIPS[GAME_ACT_TACKLE];
+        float mid = 0.5f * (ac->start + ac->end);
+        *clip = ac->clip;
+        *t = mid + 0.16f * sinf(5.0f * game.players[1 - team][game.ball_player].held_time + 1.9f * (float)idx);
         return;
     }
     if (p->stumble_time > 0.0f && !carrying && s->speed < 2.5f) {
@@ -2389,7 +2405,7 @@ static void applyContactAndShieldPose(AnimState *s, float dt)
     stumbleTarget = (p->stumble_time > 0.0f) ? Clamp(p->stumble_time / 0.30f, 0.25f, 1.0f) : 0.0f;
     s->contactWeight = am_smooth(s->contactWeight, stumbleTarget, dt, 0.055f);
     contestLean(s, p, team, dt);
-    s->shieldWeight = am_smooth(s->shieldWeight, p->shielding ? 1.0f : 0.0f, dt, 0.065f);
+    s->shieldWeight = am_smooth(s->shieldWeight, p->shielding || p->held_time > 0.0f ? 1.0f : 0.0f, dt, 0.065f);
     {
         float targetFendSide = 1.0f;
         float targetFend = carrierFendTarget(s, &targetFendSide);
@@ -2407,6 +2423,8 @@ static void applyContactAndShieldPose(AnimState *s, float dt)
         rotateSubtreeAboutBone(s->pose, boneSpine, QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, yaw));
         rotateSubtreeAboutBone(s->pose, boneHead, QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, -roll * 0.55f));
     }
+    if (s->shieldWeight > 0.01f && p->held_time > 0.0f)     /* held up: down over the ball */
+        rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, 0.34f * s->shieldWeight));
     if (s->shieldWeight > 0.01f) {
         rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, 0.28f * s->shieldWeight));
         rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, 0.14f * s->shieldWeight));

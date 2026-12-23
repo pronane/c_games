@@ -36,7 +36,9 @@ export function goalWindow(x: number, z: number, team: TeamId): { dirX: number; 
 export function kickSpread(p: PlayerState, difficulty: Difficulty, opts: { setShot: boolean; pressured: boolean }): number {
   const skill = 1.35 - 0.5 * p.stats.kicking;
   const level = difficulty === 'afl' ? 1 : difficulty === 'club' ? 1.15 : 1.35;
-  const run = opts.setShot ? 1 : 1.25;
+  // The faster he is moving, the harder it is to kick straight.
+  const pace = Math.hypot(p.vx, p.vz);
+  const run = opts.setShot ? 1 : 1.25 + 0.4 * Math.min(1, Math.max(0, (pace - 3) / 5));
   const pressure = !opts.setShot && opts.pressured ? 1.5 : 1;
   return 0.09 * skill * level * run * pressure;
 }

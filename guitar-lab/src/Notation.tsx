@@ -70,6 +70,7 @@ export default function Notation({
   track = 0,
   tab,
   marks,
+  onBarSelect,
 }: {
   musicxml?: string;
   bytes?: Uint8Array;
@@ -77,9 +78,14 @@ export default function Notation({
   tab: boolean;
   /** Wrong, missing, early/late and short/long notes to color on the staff and tab. */
   marks?: NoteMark[];
+  /** Click a bar on the staff or tab to loop it. Shift-click stretches the range. */
+  onBarSelect?: (bar: number, extend: boolean) => void;
 }) {
   const host = useRef<HTMLDivElement>(null),
     [error, setError] = useState("");
+  const onBar = useRef(onBarSelect);
+  onBar.current = onBarSelect;
+  const shift = useRef(false);
   useEffect(() => {
     if (!host.current) return;
     setError("");
@@ -116,10 +122,23 @@ export default function Notation({
         }
       }
       api.renderScore(score, [Math.min(track, score.tracks.length - 1)]);
+      api.beatMouseDown.on((beat) => {
+        const bar = (beat.voice?.bar?.index ?? 0) + 1;
+        onBar.current?.(bar, shift.current);
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-    return () => api?.destroy();
+    const el = host.current;
+    const down = (e: MouseEvent) => {
+      shift.current = e.shiftKey;
+    };
+    // Capture so Shift is known before alphaTab fires beatMouseDown.
+    el.addEventListener("mousedown", down, true);
+    return () => {
+      el.removeEventListener("mousedown", down, true);
+      api?.destroy();
+    };
   }, [musicxml, bytes, track, tab, JSON.stringify(marks ?? [])]);
   return (
     <div className="notation">

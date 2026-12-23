@@ -365,9 +365,12 @@ export class MatchSim {
           assignmentStatus: assistedTarget >= 0 ? 'observed' : 'not_applicable',
         });
       } else if (p.disposalWindup) {
+        // A disposal on the run keeps most of its pace; from a stand he only steps into it.
+        const pace = Math.hypot(p.vx, p.vz);
+        const onTheRun = s.phase === 'live' && pace > 2.5;
         intent = {
-          moveX: p.disposalWindup.aimX * 0.25,
-          moveZ: p.disposalWindup.aimZ * 0.25,
+          moveX: onTheRun ? (p.vx / pace) * 0.85 : p.disposalWindup.aimX * 0.25,
+          moveZ: onTheRun ? (p.vz / pace) * 0.85 : p.disposalWindup.aimZ * 0.25,
           sprint: false,
           wantKick: false,
           wantHandball: false,
@@ -972,6 +975,10 @@ export class MatchSim {
     const b = s.ball;
     const isCarrier = b.mode === 'held' && b.holderId === p.id;
     if (!isCarrier) return;
+    if (intent.playOn && s.phase === 'freeKick') {
+      this.engine.callPlayOn();
+      return;
+    }
 
     if (intent.wantHandball) {
       p.disposalWindup = {

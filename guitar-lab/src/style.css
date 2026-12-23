@@ -1705,6 +1705,15 @@ footer span:first-child {
   font-size: 12px;
   color: #2f5a26;
 }
+.lesson-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.lesson-controls .part-picker {
+  max-width: 360px;
+}
 .record-row {
   display: flex;
   gap: 12px;
@@ -1926,6 +1935,61 @@ footer span:first-child {
 }
 .score-listen {
   margin: 10px 0 14px;
+}
+.tone-match {
+  margin: 12px 0 18px;
+  padding: 12px;
+  border: 1px solid #e0e5dc;
+  border-radius: 8px;
+  background: #fbfcf9;
+}
+.tone-match-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+  margin: 8px 0;
+}
+.tone-match-grid dt {
+  font-size: 12px;
+  color: #5b675f;
+}
+.tone-match-grid dd {
+  margin: 2px 0 0;
+}
+.tone-match-grid small,
+.tone-match-fx small {
+  display: block;
+  color: #5b675f;
+  font-weight: 400;
+}
+.tone-match-fx {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+.tone-match-knobs ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+}
+.tone-match-knobs li {
+  min-width: 72px;
+  padding: 6px 8px;
+  border: 1px solid #ccd7be;
+  border-radius: 6px;
+  background: #fff;
+}
+.tone-match-knobs span {
+  display: block;
+  font-size: 12px;
+  color: #5b675f;
+}
+@media (max-width: 640px) {
+  .tone-match-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Take vs target: scores, colored notes, bar-by-bar notes. */
@@ -2544,6 +2608,8 @@ footer span:first-child {
   top: 50%;
   transform: translate(-50%, -50%);
   width: min(720px, 92vw);
+  max-height: 92vh;
+  overflow: auto;
   padding: 28px 32px;
   border-radius: 18px;
   background: rgba(8, 12, 20, 0.94);
@@ -2611,4 +2677,65 @@ footer span:first-child {
 }
 .play-along-launch {
   margin: 12px 0;
+}
+.bar-strip {
+  margin: 10px 0 14px;
+}
+.bar-strip small {
+  display: block;
+  margin-bottom: 6px;
+  opacity: 0.8;
+}
+.bar-strip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.bar-strip-row button {
+  min-width: 2em;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.bar-strip-row button.on {
+  background: #1f8a4c;
+  color: #fff;
+  border-color: #7cff6b;
+}
+.smart-loop,
+.coach-plan,
+.todays-practice {
+  margin: 12px 0;
+}
+.coach-plan h4,
+.todays-practice h2 {
+  margin: 0 0 6px;
+}
+.coach-plan ol,
+.coach-patterns {
+  margin: 8px 0;
+  padding-left: 1.2em;
+}
+.play-along-menu .bar-strip-row button {
+  background: #1b2433;
+  color: #fff;
+}
+.play-along-menu .consent,
+.play-along-menu .consent span,
+.play-along-menu .bar-strip,
+.play-along-menu .bar-strip small,
+.song-lab .play-along-menu .primary,
+.play-along-menu button.primary {
+  font-size: inherit;
+  color: #fff;
+}
+.play-along-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(72px, 16vw, 180px);
+  font-weight: 900;
+  color: #ffe14a;
+  text-shadow: 0 4px 18px #000;
+  pointer-events: none;
 }

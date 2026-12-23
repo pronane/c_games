@@ -250,6 +250,7 @@ static void reset_positions(GameState *game)
             member->tackle_style = GAME_TACKLE_HAND;
             member->tackle_due = 0;
             member->shove_x = member->shove_z = 0.0f;
+            member->held_time = 0.0f;
             member->stamina = 1.0f;
             member->stumble_time = 0.0f;
             member->shielding = 0;
@@ -2417,6 +2418,8 @@ static void spread_target(const GameState *game, const GamePlayer *m, int team, 
 {
     float ax = 0.0f, az = 0.0f;
     int i;
+    if (game->ball_team == 1 - team && game->ball_player >= 0 &&
+        game->players[1 - team][game->ball_player].held_time > 0.0f) return;       /* closing in on a held man */
     for (i = 1; i < GAME_TEAM_SIZE; i++) {
         const GamePlayer *o = &game->players[team][i];
         float dx = m->x - o->x, dz = m->z - o->z, d = sqrtf(dx * dx + dz * dz);
@@ -2859,6 +2862,11 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
                 int best = -1; float bd = 24.0f * 24.0f;
                 float cx = c->x + gx / gl * cover_depth[k] - gz / gl * side * dir * cover_across[k];
                 float cz = c->z + gz / gl * cover_depth[k] + gx / gl * side * dir * cover_across[k];
+                if (c->held_time > 0.0f) {      /* he is stopped: in from both sides */
+                    float wing = k == 0 ? side * dir : -side * dir;
+                    cx = c->x + gx / gl * 0.45f - gz / gl * wing * 0.95f;
+                    cz = c->z + gz / gl * 0.45f + gx / gl * wing * 0.95f;
+                }
                 for (player = 1; player < GAME_TEAM_SIZE; player++) {
                     const GamePlayer *m = &game->players[def][player];
                     float d;
@@ -2870,6 +2878,11 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
                 if (best < 0) break;
                 ai_handled[def][best] = 1;
                 ai_move_to(game, &game->players[def][best], def, best, cx, cz, delta_time);
+                if (c->held_time > 0.0f && bd < 1.5f * 1.5f) {      /* there: square up to him */
+                    GamePlayer *m = &game->players[def][best];
+                    float fx = c->x - m->x, fz = c->z - m->z, fl = sqrtf(fx * fx + fz * fz);
+                    if (fl > 0.05f) { m->facing_x = fx / fl; m->facing_z = fz / fl; }
+                }
                 set_ai_intent(game, &game->players[def][best], GAME_AI_MARK_GOALSIDE,
                               k == 0 ? "cover behind the presser" : "shut the inside pass");
             }
@@ -2987,6 +3000,13 @@ static int meet_flight(const GameState *game, const GamePlayer *runner, float sp
 #define TACKLE_FOUL_SHARE 0.10f
 #define TACKLE_WON_SHARE 0.6f       /* of the good ones; the rest are ridden */
 #define TACKLE_KNOCK_BACK 0.7f
+#define HELD_SHARE 0.75f            /* ridden hand tackles that stop the man all the same */
+#define HELD_TIME 2.6f              /* s he has to get it away */
+#define HELD_GATHER 0.75f           /* s before he can look up */
+#define HELD_LOOK 1.0f              /* chances a second to get the ball away while he is held */
+#define HELD_RING 1.8f              /* metres: a defender this close is in on him */
+#define HELD_SPEED 1.3f
+#define HELD_BRAKE 13.0f
 #define SHOVE_DECAY 7.0f            /* m/s each second */
 
 static int tackle_style_for(const GamePlayer *who, const GamePlayer *carrier)
@@ -3087,6 +3107,8 @@ static void land_tackle(GameState *game, int def, int tackler)
         shove(carrier, nx, nz, charge ? 1.8f : 0.7f);
         shove(who, -nx, -nz, charge ? 1.2f : 0.5f);
         if (roll <= miss_at || charge) carrier->stumble_time = charge ? 0.45f : 0.30f;
+        if (!charge && !human_controls(game, att, game->ball_player) && frand01(game) < HELD_SHARE)
+            carrier->held_time = HELD_TIME;
         return;
     }
     if (charge) {
@@ -3143,6 +3165,17 @@ static void run_tackle(GameState *game, int def, GamePlayer *who, float delta_ti
             who->facing_x = -bx / bl;
             who->facing_z = -bz / bl;
         }
+    } else if (game->ball_team == 1 - def && game->ball_player >= 0 &&
+               game->players[1 - def][game->ball_player].held_time > 0.0f) {       /* stay on him */
+        const GamePlayer *c = &game->players[1 - def][game->ball_player];
+        float bx = who->x - c->x, bz = who->z - c->z, bl = fmaxf(sqrtf(bx * bx + bz * bz), 0.05f), sp;
+        wx = c->vel_x + (c->x + bx / bl * TACKLE_BODY_GAP - who->x) * 5.0f;
+        wz = c->vel_z + (c->z + bz / bl * TACKLE_BODY_GAP - who->z) * 5.0f;
+        sp = sqrtf(wx * wx + wz * wz);
+        if (sp > 5.0f) { wx *= 5.0f / sp; wz *= 5.0f / sp; }
+        who->facing_x = -bx / bl;
+        who->facing_z = -bz / bl;
+        most = 14.0f * delta_time;
     } else {
         float sp = sqrtf(vx * vx + vz * vz), to = fminf(sp, 3.4f);
         if (sp > 0.05f) { wx = vx / sp * to; wz = vz / sp * to; }
@@ -3172,6 +3205,7 @@ static void update_tackles(GameState *game, float delta_time)
         for (i = 0; i < GAME_TEAM_SIZE; i++) {
             GamePlayer *p = &game->players[team][i];
             if (p->off || game->restart_pending || p->action != GAME_ACT_TACKLE) p->tackle_due = 0;
+            if (game->restart_pending || game->ball_team != team || game->ball_player != i) p->held_time = 0.0f;
             if (p->off || game->restart_pending) continue;
             if (p->action != GAME_ACT_TACKLE || human_controls(game, team, i)) continue;
             run_tackle(game, team, p, delta_time);
@@ -3500,7 +3534,7 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
         if (nearest_distance <= CPU_TACKLE_RANGE * CPU_TACKLE_RANGE || now_or_never(game, def, carrier)) {
             *t_time += delta_time;
             if ((*t_time >= (game->tactical_ai ? TACTICAL_TACKLE_COMMIT : CPU_TACKLE_COMMIT_TIME) * cpu_tune(game, def)->tackle_commit ||
-                 now_or_never(game, def, carrier)) &&
+                 now_or_never(game, def, carrier)) && carrier->held_time <= 0.0f &&
                 game->protect_time <= 0.0f && !game->restart_pending &&
                 !player_busy(carrier)) {
                 int tackler = 0;
@@ -4083,6 +4117,61 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
     return 0;       /* nothing on: keep the ball and keep running */
 }
 
+/* Held up (GAA-1102): he slows, turns his body between ball and tackler and looks for a man. With no pass
+ * on before the others are in, it comes loose, goes to ground or is whistled. Returns 1 while he is held. */
+static int held_carrier(GameState *game, int team, GamePlayer *carrier, float dir, float pressure, float delta_time)
+{
+    int def = 1 - team, i, ring = 0, nearest = -1;
+    float best = 1.0e9f, now = player_speed_now(carrier), step, ux, uz, away_x = -dir, away_z = 0.0f, d;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *m = &game->players[def][i];
+        float d2 = distance_squared(m->x, m->z, carrier->x, carrier->z);
+        if (m->off) continue;
+        if (d2 < HELD_RING * HELD_RING) ring++;
+        if (d2 < best) { best = d2; nearest = i; }
+    }
+    carrier->held_time -= delta_time;
+    if (nearest < 0 || best > 3.0f * 3.0f) { carrier->held_time = 0.0f; return 0; }     /* they let him go */
+    d = fmaxf(sqrtf(best), 0.05f);
+    away_x = (carrier->x - game->players[def][nearest].x) / d;
+    away_z = (carrier->z - game->players[def][nearest].z) / d;
+    if (carrier->held_time < HELD_TIME - HELD_GATHER && frand01(game) < HELD_LOOK * (ring > 1 ? 0.5f : 1.0f) * delta_time &&
+        cpu_carrier_pass(game, team, fmaxf(game->team_possession_time[team], 0.9f), pressure, dir, 0)) {
+        carrier->held_time = 0.0f;
+        return 1;
+    }
+    if (carrier->held_time <= 0.0f) {
+        float roll = frand01(game);
+        carrier->held_time = 0.0f;
+        if (ring < 2 || roll > 0.80f) return 0;                     /* he wriggles out */
+        if (roll < 0.40f) {                                         /* down he goes, and it spills */
+            begin_action(carrier, GAME_ACT_FALL);
+            knock_ball_loose(game, def, away_x * 0.7f + away_z * 0.7f, away_z * 0.7f - away_x * 0.7f, 2.2f, 1.0f);
+            set_event(game, GAME_EVENT_TACKLE);
+        } else if (roll < 0.62f)                                    /* held on to it too long */
+            award_free(game, def, carrier->x, carrier->z, GAME_EVENT_FREE);
+        else                                                        /* pulled down */
+            commit_foul(game, def, nearest, game->ball_player, GAME_FOUL_TECHNICAL, carrier->x, carrier->z,
+                        GAME_EVENT_FOUL_TACKLE);
+        return 1;
+    }
+    step = fmaxf(now - HELD_BRAKE * delta_time, HELD_SPEED);
+    if (now > 1.6f) { ux = carrier->vel_x / now; uz = carrier->vel_z / now; }
+    else { ux = away_x; uz = away_z; }
+    /* body between them: he turns from the tackler as he slows */
+    carrier->facing_x += (away_x - carrier->facing_x) * fminf(6.0f * delta_time, 1.0f);
+    carrier->facing_z += (away_z - carrier->facing_z) * fminf(6.0f * delta_time, 1.0f);
+    d = sqrtf(carrier->facing_x * carrier->facing_x + carrier->facing_z * carrier->facing_z);
+    if (d > 0.05f) { carrier->facing_x /= d; carrier->facing_z /= d; }
+    carrier->x = clampf(carrier->x + ux * step * delta_time, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+    carrier->z = clampf(carrier->z + uz * step * delta_time, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+    carrier->movement = clampf(step / PLAYER_SPEED, 0.0f, 1.0f);
+    tactical_observe_target(&carrier->tactical_observation, game->tactical_tick,
+                            carrier->x + ux, carrier->z + uz, -1, -1);
+    set_ai_intent(game, carrier, GAME_AI_CARRY_ADVANCE, "held up: shield it and look for a man");
+    return 1;
+}
+
 static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
 {
     GamePlayer *carrier = &game->players[team][game->ball_player];
@@ -4112,6 +4201,9 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
                                         TACTICAL_OWNER_RESTART);
         return;
     }
+
+    if (game->tactical_ai && carrier->held_time > 0.0f &&
+        held_carrier(game, team, carrier, dir, pressure, delta_time)) return;
 
     /* The run goes on through the wind-up, so aim and weight every release from where the
      * ball will leave. A kick takes up to two more steps: solo first if they are not there. */
