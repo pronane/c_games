@@ -689,6 +689,45 @@ static void separate_contact_pair(GamePlayer *a, GamePlayer *b, float min_dist, 
     }
 }
 
+/* Players are solid.  Everyone closer than a shoulder's width eases apart, half each, at walking pace at most so nobody
+ * pops sideways.  All pushes are worked out before any is applied, so neither side nor shirt number gains. */
+#define BODY_WIDTH 0.70f
+#define BODY_EASE_SPEED 5.0f
+static int body_is_solid(const GamePlayer *p)
+{
+    return p->off == 0 && p->action != GAME_ACT_FALL && p->action != GAME_ACT_DIVE;
+}
+
+static void keep_bodies_apart(GameState *game, float delta_time)
+{
+    float push_x[GAME_MATCH_SIDE_COUNT * GAME_TEAM_SIZE] = { 0 }, push_z[GAME_MATCH_SIDE_COUNT * GAME_TEAM_SIZE] = { 0 };
+    int i, j, n = GAME_MATCH_SIDE_COUNT * GAME_TEAM_SIZE;
+    if (game->restart_pending || game->shootout_active) return;
+    for (i = 0; i < n; i++) {
+        const GamePlayer *a = &game->players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
+        if (!body_is_solid(a)) continue;
+        for (j = i + 1; j < n; j++) {
+            const GamePlayer *b = &game->players[j / GAME_TEAM_SIZE][j % GAME_TEAM_SIZE];
+            float dx = b->x - a->x, dz = b->z - a->z, d2 = dx * dx + dz * dz, d, half;
+            if (d2 >= BODY_WIDTH * BODY_WIDTH || !body_is_solid(b)) continue;
+            d = sqrtf(d2);
+            if (d < 0.02f) { dx = 0.0f; dz = 1.0f; d = 1.0f; half = BODY_WIDTH * 0.5f; }   /* on the same spot: across the pitch */
+            else half = (BODY_WIDTH - d) * 0.5f;
+            push_x[i] -= dx / d * half; push_z[i] -= dz / d * half;
+            push_x[j] += dx / d * half; push_z[j] += dz / d * half;
+        }
+    }
+    for (i = 0; i < n; i++) {
+        GamePlayer *p = &game->players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
+        float length = sqrtf(push_x[i] * push_x[i] + push_z[i] * push_z[i]), most = BODY_EASE_SPEED * delta_time, k;
+        if (length <= 0.0f) continue;
+        k = length > most ? most / length : 1.0f;
+        p->x = clampf(p->x + push_x[i] * k, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+        p->z = clampf(p->z + push_z[i] * k, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+        tactical_observe_physics(&p->tactical_observation, TACTICAL_PHYSICS_CONTACT);
+    }
+}
+
 /* #1050: actions a player performs on the move. Tackles, dives, falls, strikes and every
  * placed or dead-ball kick keep their stop. */
 static int runs_through(int action)
@@ -4255,6 +4294,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
             update_cpu_carrier_team(game, game->ball_team, delta_time);
     }
 
+    keep_bodies_apart(game, delta_time);
     any_pickup = home.pickup || (away_in && away.pickup);
     update_ball(game, delta_time, any_pickup);
     if (game->advantage_enabled) update_advantage(game, delta_time);
