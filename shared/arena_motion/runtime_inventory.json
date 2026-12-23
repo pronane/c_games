@@ -32,7 +32,7 @@
    "new_derived_use": "blocked",
    "rig": null,
    "role": "Motion sidecar: measured stride/contact/grip data generated from the shipped rig (#829)",
-   "sha256": "48b2561808b258f1b9345563c9449ccd29a1aec869324089e7b20eb51f979d16",
+   "sha256": "9dc63cae82a34fa8b831e2b37611602064155afc7377e7e129198d634aecfe7f",
    "status": "evidence-recorded"
   },
   "Gaelic_Football_3d/assets/models/gaelic_player.parts": {
