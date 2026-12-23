@@ -7,8 +7,8 @@ See [`REVIEW_TRACKER.md`](REVIEW_TRACKER.md) for open human and environment gate
 - Command: `make test-full-match`
 - Seed: `20261204`
 - Simulation: 252,000 fixed 60 Hz ticks, 70 regulation-minute checkpoints, two repeated runs compared for deterministic equality
-- Result: simulation gate passed twice with byte-identical traces; final state hash `68db1d83`
-- Final score in this simulation: 6-66 to 6-99 over 70 minutes of unbroken play. A match in the game is two five-minute halves on a sped-up clock. Puck-outs now find a man and shots are chosen better.
+- Result: simulation gate passed twice with byte-identical traces; final state hash `279dcf0c`
+- Final score in this simulation: 15-78 to 6-68 over 70 minutes of unbroken play. A match in the game is two five-minute halves on a sped-up clock. Players go for goal from slightly wider.
 - Raw 72-record JSONL trace: `evidence/full_match_simulation_seed_20261204.jsonl`
 - Trace consistency check: 70 checkpoints with per-minute score snapshots; final checkpoint hash and score equal the final result record. `tools/validate_full_match_trace.py` checks ordering, monotonic scores, hashes, and that the human visual gate remains pending.
 
