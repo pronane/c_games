@@ -465,7 +465,7 @@ static void test_match_framing(void)
 {
     enum { SEEDS = 5, TICKS = 3600 };
     static float tilt[SEEDS * TICKS], height[SEEDS * TICKS], seen[SEEDS * TICKS];
-    int n = 0, all = 0, ball_out = 0, seed, tick, enough = 0;
+    int n = 0, all = 0, ball_out = 0, seed, tick, enough = 0, cuts = 0;
     float zoom_worst = 0.0f;
     for (seed = 0; seed < SEEDS; seed++) {
         static GameState g;
@@ -481,7 +481,8 @@ static void test_match_framing(void)
             tcs_step_camera(&cam, &g, TCS_PREF_AUTO, 1.0f / 60.0f);
             project_ndc(cam.pos, cam.tgt, cam.fovy, tcs_ball_world(&g), &nx, &ny, &zc);
             ball_out += !(fabsf(nx) < 0.98f && fabsf(ny) < 0.98f);
-            if (tick > 0) {
+            cuts += cam.cut;
+            if (tick > 0 && !cam.cut) {     /* a cut is a new picture, not a zoom */
                 float rate = fabsf(cam.fovy - prev) / prev * 60.0f;     /* share of the lens per second */
                 if (rate > zoom_worst) zoom_worst = rate;
             }
@@ -513,14 +514,15 @@ static void test_match_framing(void)
     qsort(seen, (size_t)n, sizeof seen[0], cmp_float);
     printf("match framing (%d held frames): tilt median %.1f, p10 %.1f, p90 %.1f, max %.1f deg; "
            "player height median %.1f%%; players in shot median %.0f, eight or more %.0f%% of the time; "
-           "ball out of shot %d of %d; fastest zoom %.2f of the lens per second\n",
+           "ball out of shot %d of %d; fastest zoom %.2f of the lens per second; %d cuts\n",
            n, tilt[n / 2], tilt[n / 10], tilt[n * 9 / 10], tilt[n - 1], 100.0f * height[n / 2], seen[n / 2],
-           100.0f * (float)enough / (float)n, ball_out, all, zoom_worst);
+           100.0f * (float)enough / (float)n, ball_out, all, zoom_worst, cuts);
     fflush(stdout);
     assert(ball_out == 0);
     assert(tilt[n / 10] >= 10.0f && tilt[n * 9 / 10] <= 28.0f);
-    assert(height[n / 2] >= 0.07f && height[n / 2] <= 0.12f);
+    assert(height[n / 2] >= 0.09f && height[n / 2] <= 0.12f);
     assert(zoom_worst < 3.0f);
+    assert(cuts <= SEEDS * 6);      /* only when the ball is placed for a restart: a few a minute at most */
 }
 
 /* ---------- 5. sim invariance over 3600 ticks ---------- */

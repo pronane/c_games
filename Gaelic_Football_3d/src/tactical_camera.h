@@ -46,6 +46,8 @@ typedef struct TcsCamState {
     int inited;             /* 1 once initialised; never reset to 0 mid-match */
     int mode;               /* current TcsContext */
     float modeAge;          /* seconds spent in current mode */
+    float ballX, ballZ;     /* where the ball was last step, to notice it being placed */
+    int cut;                /* 1 on the step the picture cut instead of moving */
 } TcsCamState;
 
 static inline TcsVec3 tcs_v3(float x, float y, float z) { TcsVec3 v = { x, y, z }; return v; }
@@ -250,16 +252,16 @@ static inline void tcs_mode_params(int m, float *yOut, float *zOut, float *fracO
      * The fraction is a player's height on screen; TV sits at about 8-12%. */
     switch (m) {
     case TCS_TACTICAL_WIDE:
-        *yOut = 16.4f; *zOut = 49.5f; *fracOut = 0.066f; *wCtxOut = 0.44f; break;
+        *yOut = 16.4f; *zOut = 49.5f; *fracOut = 0.082f; *wCtxOut = 0.44f; break;
     case TCS_CLOSE_CONTEST:
-        *yOut = 15.6f; *zOut = 49.0f; *fracOut = 0.098f; *wCtxOut = 0.24f; break;
+        *yOut = 15.6f; *zOut = 49.0f; *fracOut = 0.128f; *wCtxOut = 0.24f; break;
     case TCS_GOAL_RESTART:
-        *yOut = 16.0f; *zOut = 49.5f; *fracOut = 0.074f; *wCtxOut = 0.30f; break;
+        *yOut = 16.0f; *zOut = 49.5f; *fracOut = 0.095f; *wCtxOut = 0.30f; break;
     case TCS_REPLAY_CUTAWAY:
-        *yOut = 16.0f; *zOut = 49.0f; *fracOut = 0.100f; *wCtxOut = 0.35f; break;
+        *yOut = 16.0f; *zOut = 49.0f; *fracOut = 0.130f; *wCtxOut = 0.35f; break;
     case TCS_BROADCAST_FOLLOW:
     default:
-        *yOut = 16.0f; *zOut = 49.5f; *fracOut = 0.088f; *wCtxOut = 0.30f; break;
+        *yOut = 16.0f; *zOut = 49.5f; *fracOut = 0.112f; *wCtxOut = 0.30f; break;
     }
 }
 
@@ -308,6 +310,8 @@ static inline float tcs_fit_fovy(TcsVec3 pos, TcsVec3 tgt, const TcsVec3 *pts, i
 /* Pure camera integrator: advances smooth damped spectator camera by dt seconds.
  * pref is TcsPref (auto selects among named states; manual prefs force their named geometry).
  * Never writes to g. */
+#define TCS_CUT_JUMP 6.0f    /* metres in one step: far more than any kick */
+#define TCS_ZOOM_OUT 1.6f    /* fastest easing of the lens, share of itself per second */
 static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref, float dt)
 {
     int mode;
@@ -330,6 +334,11 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     }
     s->mode = mode;
     tcs_mode_params(mode, &yMode, &zMode, &frac, &wCtx);
+
+    /* The referee moving the ball across the pitch is a cut on television, not a whip pan and a zoom. */
+    s->cut = s->inited && hypotf(bx - s->ballX, bz - s->ballZ) > TCS_CUT_JUMP;
+    s->ballX = bx;
+    s->ballZ = bz;
 
     ctxW = tcs_context_point(g);
     ballW = tcs_ball_world(g);
@@ -379,16 +388,23 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         const float PI_F2 = 3.14159265358979323846f;
         float halfH = 0.925f / frac;
         wantFv = 2.0f * atanf(halfH / (dist > 8.0f ? dist : 8.0f)) * (180.0f / PI_F2);
-        wantFv = tm_clampf(wantFv, 12.0f, 46.0f);
+        wantFv = tm_clampf(wantFv, 9.0f, 46.0f);
         /* Open the lens for the landing spot over the flight, not in one frame at the kick. */
         ptsFit[0] = ctxW;
-        fHard = tcs_fit_fovy(s->inited ? s->pos : desPos, s->inited ? s->tgt : desTgt, ptsFit, 1, 0.80f, 0.80f);
-        if (fHard > 40.0f) fHard = 40.0f;
+        fHard = tcs_fit_fovy(s->inited && !s->cut ? s->pos : desPos, s->inited && !s->cut ? s->tgt : desTgt, ptsFit, 1, 0.80f, 0.80f);
+        if (fHard > 34.0f) fHard = 34.0f;
         if (wantFv < fHard) wantFv = fHard;
+        /* See a hard-struck ball coming to the edge of a tight picture and open up before it gets there. */
+        ptsFit[0] = tcs_v3(ballW.x + g->ball.velocity_x * 0.45f, ballW.y, ballW.z + g->ball.velocity_z * 0.45f);
+        if (g->ball.in_flight && s->inited) {
+            fHard = tcs_fit_fovy(s->pos, s->tgt, ptsFit, 1, 0.70f, 0.70f);
+            if (fHard > 40.0f) fHard = 40.0f;
+            if (wantFv < fHard) wantFv = fHard;
+        }
     }
 
-    if (!s->inited) {
-        /* One-time initialisation on very first frame (before anything is drawn), already in safe box. */
+    if (!s->inited || s->cut) {
+        /* The first frame, or a cut: go straight to the wanted picture, already in the safe box. */
         s->pos = desPos;
         s->tgt = desTgt;
         s->softFovy = wantFv;
@@ -397,8 +413,8 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         s->modeAge = 0.0f;
     } else {
         float aPos = 1.0f - expf(-1.8f * dt);
-        float aTgt = 1.0f - expf(-3.6f * dt);
-        float aFv = 1.0f - expf((wantFv > s->softFovy ? -1.7f : -0.8f) * dt);  /* out quicker than in */
+        float aTgt = 1.0f - expf(-(g->ball.in_flight ? 5.0f : 3.6f) * dt);    /* pan harder with a kick */
+        float aFv = 1.0f - expf((wantFv > s->softFovy ? -4.0f : -0.8f) * dt);  /* out quicker than in */
         TcsVec3 newPos = tcs_vlerp(s->pos, desPos, aPos);
         TcsVec3 newTgt = tcs_vlerp(s->tgt, desTgt, aTgt);
 
@@ -443,8 +459,8 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
 
         s->pos = newPos;
         s->tgt = newTgt;
-        s->softFovy += (wantFv - s->softFovy) * aFv;
-        s->softFovy = tm_clampf(s->softFovy, 12.0f, 46.0f);
+        s->softFovy += fminf((wantFv - s->softFovy) * aFv, s->softFovy * TCS_ZOOM_OUT * dt);
+        s->softFovy = tm_clampf(s->softFovy, 9.0f, 46.0f);
     }
 
     /* The ball itself must never leave the picture, so this one is not eased. */
