@@ -42,7 +42,7 @@ import {
   type Target,
 } from "./songAudio";
 import { encodeWav, api, type Health } from "./engineApi";
-import { backingDownloadName, backingWav, loadBackingTrack } from "./backingTrack";
+import { backingDownloadName, backingWav, loadBackingTrack, stretchBacking } from "./backingTrack";
 import { synthesize } from "./tabScore";
 import { soundFromEstimate, useGuitarSound } from "./guitarTone";
 import GuitarSoundPicker from "./GuitarSoundPicker";
@@ -296,6 +296,9 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
           decoded[id] = await context().decodeAudioData(await response.arrayBuffer());
         }),
       );
+      // The dedicated song-minus-guitar track. Older sessions may not have it.
+      const backing = await fetch(trackUrl(s.id, "backing"));
+      if (backing.ok) decoded.backing = await context().decodeAudioData(await backing.arrayBuffer());
       setBuffers(decoded);
     } finally {
       setLoading(false);
@@ -1025,7 +1028,24 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     {
       id: "backing",
       label: "Backing without guitar",
-      render: async (from, to, sp) => toBuffer(render("without", from, to, context().sampleRate, { speed: sp, click: clickOn }), context().sampleRate),
+      render: async (from, to, sp) => {
+        const dedicated = buffers.backing;
+        if (!dedicated) {
+          return toBuffer(render("without", from, to, context().sampleRate, { speed: sp, click: clickOn }), context().sampleRate);
+        }
+        const rate = dedicated.sampleRate;
+        const start = Math.max(0, Math.round(from * rate));
+        const frames = Math.max(1, Math.ceil((to - from) * rate));
+        const channels = [0, 1].map((c) => {
+          const src = dedicated.getChannelData(Math.min(c, dedicated.numberOfChannels - 1));
+          const slice = new Float32Array(frames);
+          slice.set(src.subarray(start, Math.min(src.length, start + frames)));
+          return slice;
+        });
+        const stretched = stretchBacking(channels, rate, sp) as [Float32Array, Float32Array];
+        if (clickOn) addClicks(stretched, rate, clickTimes(result_beats(), from, to), from, sp);
+        return toBuffer(stretched, rate);
+      },
     },
   ];
 
