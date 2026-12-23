@@ -7,12 +7,12 @@ meets the Sherrin (or, for bounces/pickups, the ball is touched)."""
 # id: (category, ballState, contactFraction, preferredSpeed m/s, preferredTurnRate rad/s, loop)
 CLIP_META = {
     "idle":             ("Idle",       "None",        -1,    0.0, 0.0, True),
-    "jog":              ("Locomotion", "None",         -1,    1.6, 0.0, True),
-    "run":              ("Locomotion", "None",         -1,    4.9, 0.0, True),
+    "jog":              ("Locomotion", "None",         -1,    1.92, 0.0, True),  # #1045 measured authored speed (locomotion_audit.py FK)
+    "run":              ("Locomotion", "None",         -1,    2.94, 0.0, True),  # #1045 measured (was 4.9 estimate; engine under-cycled)
     "solo":             ("Locomotion", "Possessed",    0.42,  3.4, 0.0, True),
     "solo_left":        ("Locomotion", "Possessed",    0.42,  3.4, 0.0, True),
     "toe_lift":         ("Locomotion", "Possessed",    0.45,  4.0, 0.0, True),
-    "run_ball":         ("Locomotion", "Possessed",    -1,    4.4, 0.0, True),
+    "run_ball":         ("Locomotion", "Possessed",    -1,    2.08, 0.0, True),  # #1045 measured (was 4.4 estimate)
     "kick_run":         ("Locomotion", "Possessed",    0.55,  4.6, 0.0, True),
     "sidestep":         ("Cut",        "None",         -1,    2.5, 2.2, False),
     "drop_kick":        ("Kick",       "Possessed",    0.52,  0.0, 0.0, False),
@@ -61,7 +61,7 @@ OWNED_META = {
         ('smother', 'Skill', 'Contested', 0, 0, False),
         ('snap', 'Kick', 'Possessed', 0, 0, False),
         ('speccy', 'Approach', 'Aerial', 0, 0, False),
-        ('sprint', 'Locomotion', 'None', 6.5, 0, True),
+        ('sprint', 'Locomotion', 'None', 2.82, 0, True),  # #1045 measured authored speed (was 6.5 estimate)
         ('tackle', 'Tackle', 'Contested', 0, 0, False),
     ]
 }
