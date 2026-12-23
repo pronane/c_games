@@ -147,6 +147,8 @@ export class Hud {
     lowerThird: { badge: string; title: string; subtitle: string; accent: string } | null;
     quarterSummary: { title: string; homeLine: string; awayLine: string } | null;
   }): void {
+    // A replay is the picture and its label: no map, player card or key hints.
+    document.getElementById('hud')?.classList.toggle('replaying', opts.replayLabel !== null);
     const rb = document.getElementById('replayBanner');
     if (rb) {
       rb.classList.toggle('hidden', !opts.replayLabel);
