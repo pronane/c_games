@@ -25,7 +25,7 @@ import {
 } from './spectatorCamera';
 
 /** Metres of ground shown when playing, against the same view when watching. */
-const PLAY_WIDEN = 1.2;
+const PLAY_WIDEN = 1.05;
 
 export type CameraMode = 'broadcast' | 'setShot' | 'celebration' | 'menu';
 export type ViewName = 'broadcast' | 'wing' | 'behind' | 'aerial' | 'tactical';
@@ -273,6 +273,8 @@ export class BroadcastCamera {
   }
 
   private spectatorCam: SpectatorCamState | null = null;
+  /** Who the player's kick would go to, -1 when he has no ball or no one to find. */
+  kickTargetId = -1;
 
   /**
    * #1032/#1033 spectator camera: smooth context-following pose inside the
@@ -323,11 +325,12 @@ export class BroadcastCamera {
    * is somewhere to pass, and keeping the player on the stick in the picture near the ball.
    */
   private updatePlay(dt: number, state: MatchState, controlled: { x: number; y: number; z: number } | null): void {
+    const t = this.kickTargetId >= 0 ? state.players.find((p) => p.id === this.kickTargetId) : undefined;
     this.zoomIdleT += dt;
     if (this.zoomIdleT > 3) this.zoomOffset *= Math.exp(-dt * 1.5);
     // Coming from the menu or another view: cut straight to the play.
     if (!this.spectatorCam) this.spectatorCam = createSpectatorCamState();
-    this.updateSpectator(dt, state, 'auto', { controlled, strict: true, widen: PLAY_WIDEN * (1 + this.zoomOffset) });
+    this.updateSpectator(dt, state, 'auto', { controlled, strict: true, target: t ? { x: t.x, z: t.z } : null, widen: PLAY_WIDEN * (1 + this.zoomOffset) });
     this.diagnostics.playerExcluded = !!controlled
       && Math.hypot(controlled.x - state.ball.x, controlled.z - state.ball.z) >= CONTROLLED_REACH;
     this.lookAt.copy(this.renderedAim);

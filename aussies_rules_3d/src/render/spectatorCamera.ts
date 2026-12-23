@@ -47,6 +47,8 @@ export interface SpectatorCamState {
   inited: boolean;
   /** Ball position last frame, to notice a restart elsewhere on the ground. */
   ball?: { x: number; z: number };
+  /** How far the picture is leaning from the ball, for a match with a human in it. */
+  lean?: { x: number; z: number };
 }
 
 export function createSpectatorCamState(seed?: { pos: SpectatorVec3; aim: SpectatorVec3; fov: number }): SpectatorCamState {
@@ -171,7 +173,13 @@ export interface PlayView {
   strict?: boolean;
   /** Multiplies the metres of ground shown. */
   widen?: number;
+  /** Where his kick would go: with the ball in hand the picture leans that way. */
+  target?: { x: number; z: number } | null;
 }
+/** The same for a player, who has to run to it: the landing spot joins the picture sooner. */
+export const PLAY_DROP_DISTANCE = 24;
+/** Furthest the picture leans towards the man he would kick to, metres. */
+const TARGET_LEAN = 11;
 /** Beyond this many metres from the ball the off-screen arrow stands in for the controlled player. */
 export const CONTROLLED_REACH = 22;
 
@@ -198,7 +206,7 @@ export function stepSpectatorCamera(
     : chooseSpectatorContext(state);
   // The ball is carried back to the middle after a goal: cut to it, as television does, instead
   // of throwing the lens open to hold both places.
-  if (s.ball && Math.hypot(b.x - s.ball.x, b.z - s.ball.z) > BALL_CUT_DISTANCE) s.inited = false;
+  if (s.ball && Math.hypot(b.x - s.ball.x, b.z - s.ball.z) > BALL_CUT_DISTANCE) { s.inited = false; s.lean = undefined; }
   s.ball = { x: b.x, z: b.z };
   let ctx: SpectatorContextName;
   if (!s.inited) ctx = want;
@@ -214,8 +222,29 @@ export function stepSpectatorCamera(
   // Look ahead of the ball, but never so far that the lens has to jump open to keep it.
   let aheadX = (anchor.x - b.x) * w + leadX * 0.5;
   let aheadZ = (anchor.z - b.z) * w + leadZ * 0.5;
+  if (play.target) {
+    const tx = play.target.x - b.x;
+    const tz = play.target.z - b.z;
+    const far = Math.hypot(tx, tz) || 1;
+    const lean = Math.min(TARGET_LEAN, far * 0.45);
+    aheadX = (tx / far) * lean;
+    aheadZ = (tz / far) * lean;
+  } else if (play.controlled) {
+    // Without it, he needs to see the ball and himself: settle between the two.
+    const mx = play.controlled.x - b.x;
+    const mz = play.controlled.z - b.z;
+    const far = Math.hypot(mx, mz);
+    if (far > 6 && far < CONTROLLED_REACH + 8) { aheadX = mx * 0.4; aheadZ = mz * 0.4; }
+  }
+  // Eased, so the picture does not swing each time he looks at someone else.
+  s.lean ??= { x: aheadX, z: aheadZ };
+  const ease = 1 - Math.exp(-3 * dt);
+  s.lean.x += (aheadX - s.lean.x) * ease;
+  s.lean.z += (aheadZ - s.lean.z) * ease;
+  if (play.strict) { aheadX = s.lean.x; aheadZ = s.lean.z; }
   const ahead = Math.hypot(aheadX, aheadZ);
-  if (ahead > MAX_LOOK_AHEAD) { aheadX *= MAX_LOOK_AHEAD / ahead; aheadZ *= MAX_LOOK_AHEAD / ahead; }
+  const most = play.strict ? TARGET_LEAN : MAX_LOOK_AHEAD;
+  if (ahead > most) { aheadX *= most / ahead; aheadZ *= most / ahead; }
   const tgt2 = clampInside(clamp(b.x + aheadX, -80, 80), clamp(b.z + aheadZ, -68, 68), 2);
   // Near the camera-side wing, aim a little infield: more ground, less dugout roof.
   const nearWing = clamp((tgt2.z - 45) / 25, 0, 1);
@@ -271,14 +300,14 @@ export function stepSpectatorCamera(
   ];
   // A long kick is followed on the ball, with the picture leading towards the drop. Fitting both
   // ends of a 50 m kick at once turned every player into a speck and then zoomed back in.
-  const contestNear = play.strict || Math.hypot(b.x - anchor.x, b.z - anchor.z) <= FRAMED_DROP_DISTANCE;
+  const contestNear = Math.hypot(b.x - anchor.x, b.z - anchor.z) <= (play.strict ? PLAY_DROP_DISTANCE : FRAMED_DROP_DISTANCE);
   if (contestNear) pts.push({ x: anchor.x, y: 0.5, z: anchor.z });
   // Only the players in the contest itself hold the lens open. Holding it open for anyone within
   // 18 m made every player small and the zoom hunt as men drifted in and out of range.
   if (contestNear) for (const p of contestContext(state).players) {
-    if (play.strict || Math.hypot(p.x - anchor.x, p.z - anchor.z) <= FRAMED_CONTEST_RADIUS) pts.push({ x: p.x, y: 1, z: p.z });
+    if (Math.hypot(p.x - anchor.x, p.z - anchor.z) <= FRAMED_CONTEST_RADIUS) pts.push({ x: p.x, y: 1, z: p.z });
   }
-  if (play.strict) pts.push({ x: b.x, y: 0.15, z: b.z }); // the ground under a high ball
+  if (play.strict && b.y < 6) pts.push({ x: b.x, y: 0.15, z: b.z }); // the ground under a high ball
   const mine = play.controlled;
   if (mine && Math.hypot(mine.x - b.x, mine.z - b.z) < CONTROLLED_REACH) pts.push({ x: mine.x, y: mine.y, z: mine.z });
   // Ease out early, towards a looser fit, so the hard limit below rarely bites.
