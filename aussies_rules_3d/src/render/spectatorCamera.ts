@@ -163,6 +163,18 @@ export function fitSpectatorFov(
   return clamp((2 * Math.atan(needTan) * 180) / Math.PI, 5, 105);
 }
 
+/** Extras for a match with a human in it. */
+export interface PlayView {
+  /** The player on the stick. Kept in the picture while he is within reach of the ball. */
+  controlled?: { x: number; y: number; z: number } | null;
+  /** Someone has to act on this picture: hold the landing spot and every man near it, always. */
+  strict?: boolean;
+  /** Multiplies the metres of ground shown. */
+  widen?: number;
+}
+/** Beyond this many metres from the ball the off-screen arrow stands in for the controlled player. */
+export const CONTROLLED_REACH = 22;
+
 /**
  * Advance the damped spectator camera one frame. Presentation-only state `s`
  * is updated in place and returned. Goal-restart entry/exit is immediate;
@@ -175,6 +187,7 @@ export function stepSpectatorCamera(
   dtIn: number,
   pref: SpectatorPref = 'auto',
   aspect = 16 / 9,
+  play: PlayView = {},
 ): SpectatorCamState {
   const dt = clamp(dtIn, 0, 0.25);
   const b = state.ball;
@@ -194,11 +207,10 @@ export function stepSpectatorCamera(
   else ctx = want;
   if (ctx !== s.context) { s.context = ctx; s.dwell = 0; } else { s.dwell += dt; }
 
-  const params = MODE_PARAMS[s.context];
   const anchor = spectatorAnchor(state);
   const leadX = clamp(b.vx * 0.6, -18, 18);
   const leadZ = clamp(b.vz * 0.6, -18, 18);
-  const w = params.wAnchor;
+  const w = MODE_PARAMS[s.context].wAnchor;
   // Look ahead of the ball, but never so far that the lens has to jump open to keep it.
   let aheadX = (anchor.x - b.x) * w + leadX * 0.5;
   let aheadZ = (anchor.z - b.z) * w + leadZ * 0.5;
@@ -207,6 +219,9 @@ export function stepSpectatorCamera(
   const tgt2 = clampInside(clamp(b.x + aheadX, -80, 80), clamp(b.z + aheadZ, -68, 68), 2);
   // Near the camera-side wing, aim a little infield: more ground, less dugout roof.
   const nearWing = clamp((tgt2.z - 45) / 25, 0, 1);
+  const base = MODE_PARAMS[s.context];
+  // The extra width when playing shrinks away on the near wing, where it would only add dugout roof.
+  const params = { ...base, width: base.width * (1 + ((play.widen ?? 1) - 1) * (1 - nearWing)) };
   const desAim: V3 = { x: tgt2.x, y: clamp(0.9 + b.y * 0.45, 0.9, 7), z: tgt2.z - 6 * nearWing };
   const desPos: V3 = {
     // Ride along with play, so the ground stays square to the picture from end to end.
@@ -256,20 +271,23 @@ export function stepSpectatorCamera(
   ];
   // A long kick is followed on the ball, with the picture leading towards the drop. Fitting both
   // ends of a 50 m kick at once turned every player into a speck and then zoomed back in.
-  const contestNear = Math.hypot(b.x - anchor.x, b.z - anchor.z) <= FRAMED_DROP_DISTANCE;
+  const contestNear = play.strict || Math.hypot(b.x - anchor.x, b.z - anchor.z) <= FRAMED_DROP_DISTANCE;
   if (contestNear) pts.push({ x: anchor.x, y: 0.5, z: anchor.z });
   // Only the players in the contest itself hold the lens open. Holding it open for anyone within
   // 18 m made every player small and the zoom hunt as men drifted in and out of range.
   if (contestNear) for (const p of contestContext(state).players) {
-    if (Math.hypot(p.x - anchor.x, p.z - anchor.z) <= FRAMED_CONTEST_RADIUS) pts.push({ x: p.x, y: 1, z: p.z });
+    if (play.strict || Math.hypot(p.x - anchor.x, p.z - anchor.z) <= FRAMED_CONTEST_RADIUS) pts.push({ x: p.x, y: 1, z: p.z });
   }
+  if (play.strict) pts.push({ x: b.x, y: 0.15, z: b.z }); // the ground under a high ball
+  const mine = play.controlled;
+  if (mine && Math.hypot(mine.x - b.x, mine.z - b.z) < CONTROLLED_REACH) pts.push({ x: mine.x, y: mine.y, z: mine.z });
   // Ease out early, towards a looser fit, so the hard limit below rarely bites.
   // Tighten slowly: a lens that hunts in and out is worse than a wide one.
-  const want2 = Math.max(lensFor(s.pos, s.aim), fitSpectatorFov(s.pos, s.aim, pts, aspect, 0.62, 0.6));
+  const want2 = Math.max(lensFor(s.pos, s.aim), fitSpectatorFov(s.pos, s.aim, pts, aspect, 0.62, play.strict ? 0.72 : 0.6));
   // A small slack before tightening, so the lens rests between moves instead of always creeping.
   if (want2 > s.fov) s.fov += (want2 - s.fov) * (1 - Math.exp(-5 * dt));
-  else if (want2 < s.fov * 0.965) s.fov += (want2 / 0.965 - s.fov) * (1 - Math.exp(-1.1 * dt));
+  else if (want2 < s.fov * 0.965) s.fov += (want2 / 0.965 - s.fov) * (1 - Math.exp(-(play.strict ? 0.7 : 1.1) * dt));
   // Only the ball is a hard limit; the contest is brought in by the easing above.
-  s.fov = Math.max(s.fov, fitSpectatorFov(s.pos, s.aim, pts.slice(0, 1), aspect, 0.78, 0.76));
+  s.fov = Math.max(s.fov, fitSpectatorFov(s.pos, s.aim, play.strict ? pts : pts.slice(0, 1), aspect, play.strict ? 0.77 : 0.78, 0.76));
   return s;
 }

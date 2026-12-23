@@ -20,9 +20,12 @@ import { contestContext } from './contestContext';
 import { attackGoalX } from '../rules/field';
 import { enforceFraming, SAFE_MARGIN, type FitSubject } from './framing';
 import {
-  createSpectatorCamState, stepSpectatorCamera, SPECTATOR_LANE,
-  type SpectatorCamState, type SpectatorPref,
+  createSpectatorCamState, stepSpectatorCamera, CONTROLLED_REACH, SPECTATOR_LANE,
+  type PlayView, type SpectatorCamState, type SpectatorPref,
 } from './spectatorCamera';
+
+/** Metres of ground shown when playing, against the same view when watching. */
+const PLAY_WIDEN = 1.2;
 
 export type CameraMode = 'broadcast' | 'setShot' | 'celebration' | 'menu';
 export type ViewName = 'broadcast' | 'wing' | 'behind' | 'aerial' | 'tactical';
@@ -41,7 +44,6 @@ export class BroadcastCamera {
   camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'broadcast';
   view: ViewName = 'broadcast';
-  private target = new THREE.Vector3();
   private desired = new THREE.Vector3();
   private lookAt = new THREE.Vector3();
   private celebrationT = 0;
@@ -54,7 +56,6 @@ export class BroadcastCamera {
   readonly diagnostics = { emergencyCorrections: 0, playerExcluded: false, contextPlayers: 0, contextVisible: 0, landingVisible: false };
   private zoomOffset = 0;
   private zoomIdleT = 0;
-  private entryBiasSeconds = 0;
 
   constructor(camera: THREE.PerspectiveCamera) {
     this.camera = camera;
@@ -64,8 +65,6 @@ export class BroadcastCamera {
 
   /** Restore gameplay controls after the automatic menu director. */
   beginMatch(): void {
-    // Temporary look-target bias only; no pose/lens snap or simulation warmup.
-    this.entryBiasSeconds = 2;
     this.view = 'broadcast';
     this.setMode('broadcast');
     this.zoomOffset = 0;
@@ -112,11 +111,11 @@ export class BroadcastCamera {
     controlled: { x: number; y: number; z: number } | null = null
   ): void {
     const b = state.ball;
-    this.entryBiasSeconds = Math.max(0, this.entryBiasSeconds - dt);
-    this.target.set(b.x, Math.max(0, b.y), b.z);
-    // Tighten only as play approaches the camera-side wing. Stay outside
-    // the boundary while avoiding a long view across the foreground benches.
-    const nearWing = THREE.MathUtils.clamp((b.z - 40) / 30, 0, 1);
+    if (this.mode === 'broadcast' && this.view === 'broadcast') {
+      this.updatePlay(dt, state, controlled);
+      return;
+    }
+    this.spectatorCam = null;
     const ballSpeed = Math.hypot(b.vx ?? 0, b.vz ?? 0);
     if (ballSpeed > 2) {
       this.chaseDir.set(b.vx, b.vz).normalize();
@@ -202,29 +201,12 @@ export class BroadcastCamera {
         b.z - dirZ * (26 + this.openness * 8)
       );
       this.lookAt.lerp(new THREE.Vector3(b.x, 0.5, b.z), Math.min(1, dt * 2.6));
-    } else if (this.view === 'tactical') {
-      // near top-down — the whole shape at once
+    } else {
+      // tactical, near top-down — the whole shape at once
       const cx = b.x * 0.55;
       const cz = b.z * 0.55;
       this.desired.set(cx, 88, cz + 3);
       this.lookAt.lerp(new THREE.Vector3(cx, 0, cz), Math.min(1, dt * 3.4));
-    } else {
-      // broadcast (default): tight TV shot — widens when the play is spread
-      const leadX = (b.vx ?? 0) * 0.55;
-      const leadZ = (b.vz ?? 0) * 0.55;
-      const o = this.openness;
-      this.desired.set(
-        b.x * (0.86 + nearWing * 0.14) + leadX * 0.6 - 4,
-        13.5 + o * 17 + Math.abs(b.z) * 0.045 - nearWing * 6,
-        Math.max(FIELD.boundaryB + 12 - nearWing * 4, b.z + 24 - nearWing * 12)
-      );
-      // Aim slightly infield on the near wing: move foreground bench roofs
-      // toward the lower edge, rather than zooming them up with the action.
-      // Subject fitting below retains priority over this composition bias.
-      this.lookAt.lerp(
-        new THREE.Vector3(b.x + leadX, 1.4, b.z + leadZ - nearWing * (6 + 8 * this.entryBiasSeconds / 2)),
-        Math.min(1, dt * 2.8)
-      );
     }
 
     // Plan a conservative fit BEFORE easing. The live ball has priority;
@@ -245,14 +227,7 @@ export class BroadcastCamera {
     const nearby = controlled && Math.hypot(controlled.x - b.x, controlled.z - b.z) < 22;
     this.diagnostics.playerExcluded = !!controlled && !nearby;
     if (nearby && controlled) subjects.push(controlled);
-    // Remain on the TV side of the touchline, using a damped lens to retain
-    // action scale at the far side rather than driving inside the near wing.
-    const range = Math.max(1, this.desired.distanceTo(this.target));
-    // Far-wing play needs a narrower lens while remaining outside the near
-    // touchline. Subject fitting still opens the shot when context requires it.
-    const lens = this.mode === 'broadcast' && this.view === 'broadcast'
-      ? THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((16 - nearWing * 8 + this.openness * (8 - nearWing * 4)) / range)), 12, 52)
-      : 46;
+    const lens = 46;
     if (Math.abs(lens - this.camera.fov) > 0.35) {
       this.camera.fov += (lens - this.camera.fov) * (1 - Math.exp(-dt * 1.6));
       this.camera.updateProjectionMatrix();
@@ -274,9 +249,6 @@ export class BroadcastCamera {
     const alpha = 1 - Math.exp(-dt * 3.2);
     this.camera.position.lerp(this.desired, alpha);
     this.renderedAim.lerp(this.lookAt, alpha);
-    // Menu aerial poses may start inside the ground: broadcast owns its side.
-    if (this.mode === 'broadcast' && this.view === 'broadcast')
-      this.camera.position.z = Math.max(this.camera.position.z, FIELD.boundaryB + 8);
     // Recover the same immediate context as the planner after easing;
     // otherwise a moving landing point can leave the rendered frame.
     // Ordinary travel uses the wider predictive planning region above.
@@ -308,7 +280,7 @@ export class BroadcastCamera {
    * enforceFraming post-ease snapping, so no emergency corrections and no
    * hard cuts; the lens fit at the final pose keeps ball + anchor framed.
    */
-  updateSpectator(dt: number, state: MatchState, pref: SpectatorPref = 'auto'): void {
+  updateSpectator(dt: number, state: MatchState, pref: SpectatorPref = 'auto', play: PlayView = {}): void {
     if (!this.spectatorCam) {
       const p = this.camera.position;
       const clampN = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -326,7 +298,7 @@ export class BroadcastCamera {
         fov: this.camera.fov > 5 ? this.camera.fov : 24,
       });
     }
-    const pose = stepSpectatorCamera(this.spectatorCam, state, dt, pref, this.camera.aspect);
+    const pose = stepSpectatorCamera(this.spectatorCam, state, dt, pref, this.camera.aspect, play);
     this.camera.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
     this.renderedAim.set(pose.aim.x, pose.aim.y, pose.aim.z);
     if (Math.abs(pose.fov - this.camera.fov) > 0.01) {
@@ -344,6 +316,21 @@ export class BroadcastCamera {
     this.diagnostics.contextPlayers = context.players.length;
     this.diagnostics.contextVisible = context.players.filter((pl) => visible(pl.x, 1, pl.z)).length;
     this.diagnostics.landingVisible = visible(context.anchor.x, 0.15, context.anchor.z);
+  }
+
+  /**
+   * The default view when playing: the television camera watched matches use, a little wider so there
+   * is somewhere to pass, and keeping the player on the stick in the picture near the ball.
+   */
+  private updatePlay(dt: number, state: MatchState, controlled: { x: number; y: number; z: number } | null): void {
+    this.zoomIdleT += dt;
+    if (this.zoomIdleT > 3) this.zoomOffset *= Math.exp(-dt * 1.5);
+    // Coming from the menu or another view: cut straight to the play.
+    if (!this.spectatorCam) this.spectatorCam = createSpectatorCamState();
+    this.updateSpectator(dt, state, 'auto', { controlled, strict: true, widen: PLAY_WIDEN * (1 + this.zoomOffset) });
+    this.diagnostics.playerExcluded = !!controlled
+      && Math.hypot(controlled.x - state.ball.x, controlled.z - state.ball.z) >= CONTROLLED_REACH;
+    this.lookAt.copy(this.renderedAim);
   }
 
   /** Slight zoom toward goal for set shots. */
