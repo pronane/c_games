@@ -11,6 +11,7 @@ import { BallTrace } from './render/ballTrace';
 import { ballCloseupPose } from './render/ballCloseup';
 import BALL_RENDER from './render/ballRender.json';
 import { ReleaseVisual } from './render/releaseVisual';
+import { WatchedMatch } from './render/watchedMatch';
 import {
   captureIntent, isPressureFixture, setupPressureFixture, pressureIntent,
   isBallFixture, setupBallPeelFixture,
@@ -49,6 +50,7 @@ import {
   syncPlayerViews,
   syncReplayPlayerViews,
   triggerOneShot,
+  markStyle,
   PlayerView,
   Teams,
   SWITCH_FLASH_TIME,
@@ -166,6 +168,7 @@ class Game {
   ballMesh!: THREE.Group;
   private ballReadability!: BallReadability;
   private releaseVisual = new ReleaseVisual();
+  private watched = new WatchedMatch();
   private pendingContact: { playerId: number; kind: 'kick' | 'handball' | 'catch' | 'pickup' } | null = null;
   private prevBallY = 0.15;
   private captureTick = 0;
@@ -653,9 +656,10 @@ class Game {
       const st = sim.state;
       const b = st.ball;
       syncPlayerViews(views, st, frameDt, false, -1, false, undefined, undefined, host.world.camera, LOD_DISTANCES[host.lodQuality]);
-      host.ballMesh.position.set(b.x, b.y, b.z);
-      host.ballShadow.position.set(b.x, 0.022, b.z);
-      const air = Math.max(0, b.y - 0.11);
+      host.watched.drawBall(host.ballMesh, host.ballReadability, st, views, frameDt);
+      const drawn = host.ballMesh.position;
+      host.ballShadow.position.set(drawn.x, 0.022, drawn.z);
+      const air = Math.max(0, drawn.y - 0.11);
       host.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
       host.ballShadow.scale.setScalar(1 + air * 0.08);
       if (viewCam === 'broadcast') {
@@ -761,7 +765,9 @@ class Game {
             const prevClock = a.sim.state.clock.secondsRemaining;
             const prevQuarter = a.sim.state.clock.quarter;
             // MatchSim.update() drains and RETURNS this tick's MatchEvent[] (state.events is cleared inside update).
+            host.watched.before(a.sim.state);
             const events = a.sim.update(SPORTS_FIXED_DT, empty);
+            host.watched.after(a.sim.state, events, host.demoViews);
             a.simTicks++;
             const s = a.sim.state;
             const clockNow = s.clock;
@@ -902,7 +908,10 @@ class Game {
     const budget = sportsSimFrame(this.demoAccum, dt, false);
     this.demoAccum = budget.accumulator;
     this.noteSimOverload(budget.droppedSteps, budget.droppedSeconds, sportsSimOverloadLine(budget));
-    for (let i = 0; i < budget.steps; i++) sim.update(SPORTS_FIXED_DT, empty);
+    for (let i = 0; i < budget.steps; i++) {
+      this.watched.before(sim.state);
+      this.watched.after(sim.state, sim.update(SPORTS_FIXED_DT, empty), this.demoViews);
+    }
     this.demoTime += dt;
     if (sim.state.phase === 'matchEnd' || this.demoTime > 110) {
       this.startAttract();
@@ -914,9 +923,10 @@ class Game {
     this.broadcast.view = CYCLE[Math.floor(this.menuCamT / 9) % CYCLE.length];
     const b = sim.state.ball;
     syncPlayerViews(this.demoViews, sim.state, dt, false, -1, true, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality]);
-    this.ballMesh.position.set(b.x, b.y, b.z);
-    this.ballShadow.position.set(b.x, 0.022, b.z);
-    const air = Math.max(0, b.y - 0.11);
+    this.watched.drawBall(this.ballMesh, this.ballReadability, sim.state, this.demoViews, dt);
+    const drawn = this.ballMesh.position;
+    this.ballShadow.position.set(drawn.x, 0.022, drawn.z);
+    const air = Math.max(0, drawn.y - 0.11);
     this.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
     this.ballShadow.scale.setScalar(1 + air * 0.08);
     this.broadcast.update(dt, sim.state, null);
@@ -967,7 +977,9 @@ class Game {
     this.noteSimOverload(budget.droppedSteps, budget.droppedSeconds, sportsSimOverloadLine(budget));
     if (budget.steps > 0) {
       for (let i = 0; i < budget.steps; i++) {
+        this.watched.before(sim.state);
         const events = sim.update(SPORTS_FIXED_DT, empty);
+        this.watched.after(sim.state, events, this.demoViews);
         this.spectatorLineText = stepSpectatorLine(this.spectatorLine, sim.state, events, SPORTS_FIXED_DT);
         if (this.spectatorCard) this.spectatorCardView = stepSpectatorCard(this.spectatorCard, sim.state, events, SPORTS_FIXED_DT);
       }
@@ -983,9 +995,10 @@ class Game {
     const st = sim.state;
     const b = st.ball;
     syncPlayerViews(this.demoViews, st, dt, false, -1, false, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality]);
-    this.ballMesh.position.set(b.x, b.y, b.z);
-    this.ballShadow.position.set(b.x, 0.022, b.z);
-    const air = Math.max(0, b.y - 0.11);
+    this.watched.drawBall(this.ballMesh, this.ballReadability, sim.state, this.demoViews, dt);
+    const drawn = this.ballMesh.position;
+    this.ballShadow.position.set(drawn.x, 0.022, drawn.z);
+    const air = Math.max(0, drawn.y - 0.11);
     this.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
     this.ballShadow.scale.setScalar(1 + air * 0.08);
     this.broadcast.updateSpectator(dt, st, this.spectatorPref);
@@ -1650,7 +1663,7 @@ class Game {
           this.hud.callout('MARK!', '', '#ffffff');
           this.audio.cheer(0.3);
           const view = e.playerId !== undefined ? this.views.get(e.playerId) : undefined;
-          if (view) triggerOneShot(view, this.prevBallY > 2.05 ? 'mark_speccy' : 'mark_jump');
+          if (view) triggerOneShot(view, markStyle(this.prevBallY));
           if (e.playerId !== undefined) this.pendingContact = { playerId: e.playerId, kind: 'catch' };
           break;
         }

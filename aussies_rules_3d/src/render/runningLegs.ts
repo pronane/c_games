@@ -118,16 +118,71 @@ export class RunningLegs {
     return this.bones.get('calf_l')!.position.length() + this.bones.get('foot_l')!.position.length();
   }
 
-  /** Reshape the pose the mixer has just written. */
-  apply(): void {
-    this.plantedLeft = this.plantedRight = false;
-    const w = smoothstep(this.weight);
-    if (!this.ready || w <= 0.001) return;
+  private anchor: THREE.Vector3 | null = null;
+  private held = 0;
+
+  /**
+   * Keep one foot where it stood in the world while the body travels over it, as a kicker's standing
+   * foot does. Call every frame after `apply` with the root already moved; it eases in and out.
+   */
+  hold(side: 'l' | 'r', on: boolean, dt: number): void {
+    if (!this.ready) return;
+    const foot = this.bones.get(`foot_${side}`)!;
+    if (!on && this.held <= 0) { this.anchor = null; return; }
+    this.root.updateWorldMatrix(true, false);
+    const pose = this.modelPose(foot);
+    if (!this.anchor) this.anchor = pose.pos.clone().applyMatrix4(this.root.matrixWorld);
+    this.held = Math.min(1, Math.max(0, this.held + (on ? dt / 0.05 : -dt / 0.1)));
+    this.keepClean();
+    const target = this.anchor.clone().applyMatrix4(this.root.matrixWorld.clone().invert());
+    target.y = Math.min(pose.pos.y, this.rest.get(`foot_${side}`)!.pos.y + 0.03);
+    target.lerpVectors(pose.pos, target, smoothstep(this.held));
+    const hip = this.modelPose(this.bones.get(`thigh_${side}`)!.parent!);
+    const legs = this.solveLeg(side, hip, target);
+    this.bones.get(`thigh_${side}`)!.quaternion.copy(hip.quat.clone().invert().multiply(legs.thigh));
+    this.bones.get(`calf_${side}`)!.quaternion.copy(legs.thigh.clone().invert().multiply(legs.calf));
+    foot.quaternion.copy(legs.calf.clone().invert().multiply(pose.quat));
+  }
+
+  /** Remember the clip's own pose once a frame, before anything here changes it. */
+  private keepClean(): void {
+    if (this.touched) return;
     for (const c of this.clean) {
       c.q.copy(c.bone.quaternion);
       c.p.copy(c.bone.position);
     }
     this.touched = true;
+  }
+
+  /** Thigh and calf directions that put the ankle on `target`, in the player's own space. */
+  private solveLeg(side: 'l' | 'r', pelvis: Rest, target: THREE.Vector3): { thigh: THREE.Quaternion; calf: THREE.Quaternion } {
+    const rT = this.rest.get(`thigh_${side}`)!;
+    const rC = this.rest.get(`calf_${side}`)!;
+    const rF = this.rest.get(`foot_${side}`)!;
+    const hip = this.bones.get(`thigh_${side}`)!.position.clone().applyQuaternion(pelvis.quat).add(pelvis.pos);
+    const line = target.clone().sub(hip);
+    const l1 = this.bones.get(`calf_${side}`)!.position.length();
+    const l2 = this.bones.get(`foot_${side}`)!.position.length();
+    const dist = Math.min(Math.max(line.length(), Math.abs(l1 - l2) + 0.01), (l1 + l2) * REACH);
+    line.normalize();
+    const along = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist);
+    const pole = new THREE.Vector3(0.06 * (Math.sign(rT.pos.x) || 1), 0.1, 1);
+    pole.addScaledVector(line, -pole.dot(line)).normalize();
+    const upper = line.clone().multiplyScalar(along).addScaledVector(pole, Math.sqrt(Math.max(0, 1 - along * along)));
+    const lower = line.clone().multiplyScalar(dist).addScaledVector(upper, -l1).normalize();
+    // Turn each bone the shortest way from its rest direction, so the knee hinge keeps facing ahead.
+    return {
+      thigh: new THREE.Quaternion().setFromUnitVectors(rC.pos.clone().sub(rT.pos).normalize(), upper).multiply(rT.quat),
+      calf: new THREE.Quaternion().setFromUnitVectors(rF.pos.clone().sub(rC.pos).normalize(), lower).multiply(rC.quat),
+    };
+  }
+
+  /** Reshape the pose the mixer has just written. */
+  apply(): void {
+    this.plantedLeft = this.plantedRight = false;
+    const w = smoothstep(this.weight);
+    if (!this.ready || w <= 0.001) return;
+    this.keepClean();
 
     const pelvis = this.bones.get('pelvis')!;
     const leg = this.legLength();
@@ -170,32 +225,14 @@ export class RunningLegs {
       const foot = this.bones.get(`foot_${side}`)!;
       const ball = this.bones.get(`ball_${side}`)!;
       const rT = this.rest.get(`thigh_${side}`)!;
-      const rC = this.rest.get(`calf_${side}`)!;
       const rF = this.rest.get(`foot_${side}`)!;
-      const hip = (side === 'l' ? hipL : hipR).add(hipPos);
-      const out = Math.sign(rT.pos.x) || 1;
       // Measured from the hips' centre, not the turning hip joint, so a planted foot stays put.
       const target = new THREE.Vector3(
         rT.pos.x * (STAND.stance + (0.75 - 0.35 * g.drive - STAND.stance) * m) + f.along * leg * this.dirX * m,
         ankle + f.up * leg * m,
         (lead + (f.along * this.dirZ - lead) * m) * leg,
       );
-      const line = target.clone().sub(hip);
-      const l1 = calf.position.length();
-      const l2 = foot.position.length();
-      const dist = Math.min(Math.max(line.length(), Math.abs(l1 - l2) + 0.01), (l1 + l2) * REACH);
-      line.normalize();
-      const along = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist);
-      const pole = new THREE.Vector3(0.06 * out, 0.1, 1);
-      pole.addScaledVector(line, -pole.dot(line)).normalize();
-      const upper = line.clone().multiplyScalar(along).addScaledVector(pole, Math.sqrt(Math.max(0, 1 - along * along)));
-      const lower = line.clone().multiplyScalar(dist).addScaledVector(upper, -l1).normalize();
-
-      // Turn each bone the shortest way from its rest direction, so the knee hinge keeps facing ahead.
-      const thighQ = new THREE.Quaternion()
-        .setFromUnitVectors(rC.pos.clone().sub(rT.pos).normalize(), upper).multiply(rT.quat);
-      const calfQ = new THREE.Quaternion()
-        .setFromUnitVectors(rF.pos.clone().sub(rC.pos).normalize(), lower).multiply(rC.quat);
+      const { thigh: thighQ, calf: calfQ } = this.solveLeg(side, { quat: hipQuat, pos: hipPos }, target);
       const turn = new THREE.Quaternion().setFromAxisAngle(X_AXIS, f.pitch * m * (this.dirZ >= -0.2 ? 1 : 0.4));
       const footQ = turn.multiply(rF.quat);
       thigh.quaternion.slerp(hipQuat.clone().invert().multiply(thighQ), w);
