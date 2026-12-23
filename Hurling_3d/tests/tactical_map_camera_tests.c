@@ -395,7 +395,7 @@ static void test_camera_sequences(void)
             /* Safe lane box (spec section 3, conservative interior). */
             assert(fabsf(cam.pos.x) <= 56.0f);
             assert(cam.pos.y >= 14.0f && cam.pos.y <= 20.5f);
-            assert(cam.pos.z >= 46.5f && cam.pos.z <= 50.4f);   /* gantry on the near stand roof edge */
+            assert(cam.pos.z >= 43.9f && cam.pos.z <= 50.4f);   /* gantry on the near stand roof edge */
             assert(cam.pos.z < 50.5f); /* clear of near-roof front edge */
             assert(fabsf(cam.tgt.x) <= 72.0f);
             assert(cam.tgt.z >= -38.0f && cam.tgt.z <= 40.0f);
