@@ -16,7 +16,8 @@ TAKES = os.path.join(SF, "motion_library_owned", "src", "meshy")
 
 # game clip -> take, cut (frames, or loop length range in seconds), options.  Only clips that beat the authored ones are here.
 # The Meshy hurling strikes, puck-out and lift are NOT used: in every take the hurley stays above waist height, so it cannot
-# meet the ball ("ground_strike" never gets below 1.3 m).  The authored strikes do meet it and stay until better takes exist.
+# meet the ball ("ground_strike" never gets below 1.3 m).  The golf, hockey and baseball prompts (hurling_strikes) are no better:
+# the bas stays above 0.3 m and is slow when it is low.  The authored strikes do meet it and stay until better takes exist.
 CLIPS = {
     "idle": dict(take="hurling_full/ready_stance", loop=(1.2, 1.9), carry=0.0),
     "jog": dict(take="hurling_full/jog", loop=(0.65, 0.80), carry=1.0),
@@ -25,6 +26,8 @@ CLIPS = {
     "knocked_down": dict(take="hurling/fall", cut=(20, 62), carry=0.0),
     "get_up": dict(take="aussie_rules/get_up", cut=None, carry=0.0),
     "celebrate": dict(take="hurling/celebrate_point", cut=(6, 58), carry=0.0),
+    # the take catches right-handed, the game catches with the free left hand
+    "catch_high": dict(take="hurling_strikes/high_catch", mirror=True, cut=(11, 49), contact=14 / 30, take_contact=28, carry=0.0),
 }
 
 
@@ -40,6 +43,8 @@ def build(bind, only=False, old=None):
     arms = [CF.ORDER.index(k) for k in ("L_arm", "L_fore", "L_hand", "R_arm", "R_fore", "R_hand", "hurley")]
     for name, c in CLIPS.items():
         t = CF.load_take(os.path.join(TAKES, c["take"] + ".bvh"))
+        if c.get("mirror"):
+            t = CF.mirrored(t)
         Q0, H0, fps = old[name]
         n = len(Q0)
         if "loop" in c:
@@ -57,7 +62,8 @@ def build(bind, only=False, old=None):
                 y = CF.at(t, "Hips")[:, 1]
                 up = int(np.argmax(y > 0.93))
                 cut = (max(0, int(np.nonzero(y[:up] < y[:up].min() + 0.05)[0][-1]) - 6), min(len(y) - 1, up + 6))
-            Q, H = CF.fit(t, bind, n, fps, window=cut, carry=c["carry"], travel=0.35, smooth=0.5)
+            Q, H = CF.fit(t, bind, n, fps, window=cut, contact=c.get("contact"), take_contact=c.get("take_contact"),
+                          carry=c["carry"], travel=0.35, smooth=0.5)
         if c.get("keep_arms"):
             Q[:, arms] = Q0[:, arms]
         out[name] = (Q, H, fps)

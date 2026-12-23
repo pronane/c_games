@@ -45,4 +45,7 @@ Q1, H1 = CF.fit(t, B, 37, 30.0, window=(10, 60), contact=0.6, take_contact=43)
 Q2, H2 = CF.fit(t, B, 51, 30.0, window=(10, 60))
 c1, c2 = CF.world(Q1, H1, B)[0][18, 7] - H1[18], CF.world(Q2, H2, B)[0][33, 7] - H2[33]
 ok(np.linalg.norm(c1 - c2) < 0.05, "the take's contact pose lands on the game's contact time")
+m = CF.mirrored(jog)
+ok(np.allclose(CF.at(m, "LeftHand"), CF.at(jog, "RightHand") * [-1, 1, 1]) and np.allclose(CF.mirrored(m).G, jog.G), "mirrored swaps hands, twice gives the take back")
+ok(np.allclose(np.linalg.det(m.G), 1), "mirrored turns are still turns")
 print(f"test_clipfit: ALL PASS ({n} checks)")
