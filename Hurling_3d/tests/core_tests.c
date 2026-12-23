@@ -1775,8 +1775,19 @@ static void watch_release(GameState *g, int team, int player, int action, void *
 }
 static void test_puckouts_and_close_points_come_off(void)
 {
+    /* swing timings the game reads from its real clips; the built-in ones are quicker placeholders */
+    static const struct { int action; float contact, duration; } REAL[] = {
+        { GAME_ACT_KICK, 0.5667f, 1.2f }, { GAME_ACT_KICKOUT, 1.2f, 1.7f }, { GAME_ACT_HANDPASS, 0.2333f, 0.8f },
+        { GAME_ACT_PICKUP, 0.0f, 1.0f }, { GAME_ACT_CATCH, 0.0f, 1.1f } };
+    enum { REAL_COUNT = sizeof REAL / sizeof REAL[0] };
+    float old_contact[REAL_COUNT], old_duration[REAL_COUNT];
     static GameState g;
-    int seed, t;
+    int seed, t, k;
+    for (k = 0; k < REAL_COUNT; k++) {
+        old_contact[k] = game_action_contact(REAL[k].action);
+        old_duration[k] = game_action_duration(REAL[k].action);
+        game_set_action_timing(REAL[k].action, REAL[k].contact, REAL[k].duration);
+    }
     for (seed = 0; seed < 16; seed++) {
         int points = 0;
         game_init(&g);
@@ -1796,6 +1807,7 @@ static void test_puckouts_and_close_points_come_off(void)
             else if (!g.restart_pending && g.ball_team >= 0) { outcome_own += g.ball_team == outcome_team; outcome_team = -1; }
         }
     }
+    for (k = 0; k < REAL_COUNT; k++) game_set_action_timing(REAL[k].action, old_contact[k], old_duration[k]);
     printf("puck-outs %d: own side %d, out of play %d; points from 15-32 m %d of %d\n",
            outcome_puckouts, outcome_own, outcome_out, close_points, close_tries);
     assert(outcome_puckouts > 100);
