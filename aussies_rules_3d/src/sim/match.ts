@@ -54,6 +54,10 @@ const CPU_TACKLE_COOLDOWN = 0.9;
 const HUMAN_TACKLE_RADIUS = 2.15;
 /** Seconds after getting up before a player goes into another tackle. */
 const WINDED_S = 3;
+/** A defender this far from the ball carrier is no use to the player any more. */
+const LOST_HIM_METRES = 16;
+/** A little less spray than a computer player: he has a stick to aim with as well as a goal to hit. */
+const PLAYER_KICK_HELP = 0.8;
 const SPILL_CHANCE = 0.8;
 /** A kick is still climbing off the boot for this far. */
 const OFF_THE_BOOT_METRES = 6;
@@ -114,6 +118,8 @@ export class MatchSim {
   /** Optional #1007 observation hooks. Decision logic never reads these. */
   decisionObserver?: TacticalDecisionObserver;
   physicsObserver?: TacticalPhysicsObserver;
+  /** Keep the player on one man, for measuring how that man moves. */
+  holdControl = false;
   /** Attract/demo mode — both sides play themselves (menu backdrop). */
   attract = false;
   /** Gaelic-style assisted targets for the human carrier — -1 when none. */
@@ -122,6 +128,8 @@ export class MatchSim {
   /** Increments every control change — the renderer flashes a ring on it. */
   switchCount = 0;
   private switchLockT = 0;
+  /** Who had the ball when control was last looked at in open play. */
+  private followedHolder: number | null = null;
   private looseSwitchCooldown = 0;
   private walkIds: number[] = [];
   private walkIndex = 0;
@@ -192,7 +200,7 @@ export class MatchSim {
 
     // Loose / high ball: best arrival-time estimate with hysteresis + cooldown.
     if (b.mode === 'loose') {
-      if (this.looseSwitchCooldown > 0 && !force) return;
+      if ((this.looseSwitchCooldown > 0 || this.switchLockT > 0) && !force) return;
       const current = candidates.find((p) => p.id === this.controlledId);
       const curScore = current ? this.arrivalScore(current, b) : Infinity;
       let best = candidates[0];
@@ -220,11 +228,33 @@ export class MatchSim {
     }
   }
 
+  /**
+   * In open play the player follows the ball: he is whoever on his team has it, the best man to a
+   * loose ball, and one defender at a time when the other side has it.
+   */
+  private followPlay(): void {
+    if (this.attract || this.holdControl) return;
+    const s = this.engine.state;
+    const b = s.ball;
+    const holder = b.mode === 'held' ? b.holderId : null;
+    const carrier = holder !== null ? s.players.find((p) => p.id === holder) : undefined;
+    if (carrier && carrier.team !== this.humanTeam) {
+      // A new man to stop, or his own man is out of it. Otherwise he keeps the defender he has.
+      const mine = this.controlled();
+      const beaten = !mine || mine.down || Math.hypot(mine.x - carrier.x, mine.z - carrier.z) > LOST_HIM_METRES;
+      if (holder === this.followedHolder && !(beaten && this.looseSwitchCooldown <= 0)) return;
+      if (beaten) this.looseSwitchCooldown = 1.0;
+    }
+    this.followedHolder = holder;
+    this.pickControlled();
+  }
+
   /** The one place control actually changes — bumps the switch flash counter. */
   private setControlled(id: number): void {
     if (this.controlledId !== id) {
       this.controlledId = id;
       this.switchCount++;
+      this.kickCharge = 0; // a kick wound up by one man is not taken by the next
     }
   }
 
@@ -302,6 +332,7 @@ export class MatchSim {
       this.pickControlled();
     } else {
       this.liveTime += dt;
+      this.followPlay();
     }
 
     if (s.phase === 'matchEnd') {
@@ -730,7 +761,8 @@ export class MatchSim {
     // The rules engine retains and tests all illegal-contact decisions.
     // Caught in the act of kicking or handballing: the ball is usually jolted out and play goes on.
     // Now and then his arms are pinned with it and it is locked in.
-    const disposing = carrier.disposalWindup != null && this.rng() < SPILL_CHANCE;
+    const trying = carrier.disposalWindup != null || (carrier.id === this.controlledId && this.kickCharge > 0);
+    const disposing = trying && this.rng() < SPILL_CHANCE;
     const ctx = {
       priorOpportunity: false,
       highContact: false,
@@ -878,8 +910,8 @@ export class MatchSim {
         const dist = Math.hypot(goalX - carrier.x, carrier.z);
         const p2 = Math.min(1, 0.5 + dist / 95 + this.kickCharge * 0.1);
         this.engine.onKick(carrier.id);
-        const acc = carrier.stats.kicking * 0.9 + 0.1 - Math.min(0.35, dist / 160);
-        launchKick(b, carrier.x + dirX * 0.5, 1.15, carrier.z + dirZ * 0.5, dirX, dirZ, p2, acc, this.rng);
+        [dirX, dirZ] = this.spray(carrier, dirX, dirZ, true);
+        launchKick(b, carrier.x + dirX * 0.5, 1.15, carrier.z + dirZ * 0.5, dirX, dirZ, p2, 1, this.rng);
         this.runSinceBounce = 0;
         return;
       }
@@ -887,7 +919,6 @@ export class MatchSim {
         ? s.players.find((p) => p.id === this.kickTargetId) ?? null
         : null;
       let finalPower = power;
-      let acc = carrier.stats.kicking * 0.82 + 0.16;
       if (target) {
         // power fitted to the lead point; your charge still adds 18%
         const flightLoft = 0.34;
@@ -898,12 +929,22 @@ export class MatchSim {
         dirX = (lx - carrier.x) / dd;
         dirZ = (lz - carrier.z) / dd;
         finalPower = Math.min(1, Math.max(0.15, (dd - 8) / 52) * (1 + this.kickCharge * 0.18));
-        acc += 0.1; // the assist discount: pointed kicks are cleaner
       }
       this.engine.onKick(carrier.id);
-      launchKick(b, carrier.x + dirX * 0.5, 1.15, carrier.z + dirZ * 0.5, dirX, dirZ, finalPower, acc, this.rng);
+      [dirX, dirZ] = this.spray(carrier, dirX, dirZ, false);
+      launchKick(b, carrier.x + dirX * 0.5, 1.15, carrier.z + dirZ * 0.5, dirX, dirZ, finalPower, 1, this.rng);
       this.runSinceBounce = 0;
     }
+  }
+
+  /** The player's kicks stray as everyone's do: more on the run and under pressure, less for a good kicker. */
+  private spray(p: PlayerState, dirX: number, dirZ: number, setShot: boolean): [number, number] {
+    const pressured = this.engine.state.players.some((q) => q.team !== p.team && !q.onBench && !q.down
+      && Math.hypot(q.x - p.x, q.z - p.z) < 3.2);
+    let off = normalSample(this.rng) * kickSpread(p, 'afl', { setShot, pressured }) * PLAYER_KICK_HELP;
+    if (dirZ < 0) off = -off;
+    const a = Math.atan2(dirZ, dirX) + off;
+    return [Math.cos(a), Math.sin(a)];
   }
 
   /**
@@ -971,14 +1012,16 @@ export class MatchSim {
     const dz = b.z - p.z;
 
     // high ball — run onto the drop point regardless of the small stick inputs
-    if (b.y > 1.6 && b.y < 6) {
+    // from the moment it is in the air, or he is shoved off the spot while it hangs
+    if (b.y > 1.6) {
       const drop = predictDrop(b);
       const ddx = drop.x - p.x;
       const ddz = drop.z - p.z;
       const dd = Math.hypot(ddx, ddz);
       const stickMag = Math.hypot(h.moveX, h.moveZ);
       const aligned = dx * h.moveX + dz * h.moveZ > 0;
-      if (dd > 1.2 && (stickMag < 0.25 || aligned)) {
+      const his = b.y < 6 || dd < 20;
+      if (his && dd > (stickMag < 0.25 ? 0.3 : 1.2) && (stickMag < 0.25 || aligned)) {
         const w = stickMag < 0.25 ? 1 : 0.6;
         h.moveX = h.moveX * (1 - w) + (ddx / (dd || 1)) * w;
         h.moveZ = h.moveZ * (1 - w) + (ddz / (dd || 1)) * w;

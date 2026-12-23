@@ -12,6 +12,7 @@ export function setupAerialFixture(sim: MatchSim, fixture: AerialFixture) {
   const s = sim.state;
   s.phase = 'live'; s.freeKick = null;
   sim.engine.drainEvents(); // discard the unrelated start-of-match ball-up event
+  sim.holdControl = true; // the flight is the subject: control stays with the kicker
   const kicker = sim.controlled()!;
   const receiver = s.players.find(p => !p.onBench && p.team === kicker.team && p.id !== kicker.id)!;
   const defender = s.players.find(p => !p.onBench && p.team !== kicker.team)!;
