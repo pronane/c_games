@@ -3217,8 +3217,9 @@ static void setPieceWatch(void)
         if (type == GAME_RESTART_NONE) {
             sp_end(&setPiece);          /* struck, or the referee waved it on */
         } else {
-            int team = game.ball_team >= 0 ? game.ball_team : game.event_team;
-            int player = game.ball_player;
+            int walking = game.ball_team < 0 && game.restart_walk_team >= 0;     /* named while he runs to it */
+            int team = walking ? game.restart_walk_team : game.ball_team >= 0 ? game.ball_team : game.event_team;
+            int player = walking ? game.restart_walk_player : game.ball_player;
             char taker[SP_TAKER_MAX];
             if (team >= 0 && team < GAME_TEAM_COUNT && player >= 0 && player < GAME_TEAM_SIZE)
                 snprintf(taker, sizeof taker, "#%d %s", player + 1, COUNTY_SURNAMES[team][player]);
@@ -4229,7 +4230,7 @@ static void drawHUD(int sw, int sh)
                         game.restart_type == GAME_RESTART_PENALTY ? "PENALTY: aim, F / Y shoot" : "RESTART";
         int w = MeasureText(r, 24);
         DrawRectangle(sw / 2 - w / 2 - 10, 84, w + 20, 34, (Color){ 0, 0, 0, 160 });
-        DrawText(r, sw / 2 - w / 2, 90, 24, game.ball_team == 0 ? SKYBLUE : PINK);
+        DrawText(r, sw / 2 - w / 2, 90, 24, game_restart_team(&game) == 0 ? SKYBLUE : PINK);
     }
     /* referee showing a card: big card + who */
     if (game.card_time > 0.0f && game.card_team >= 0) {
@@ -4612,9 +4613,6 @@ static void drawWorld(float dt)
     drawSky(cam);
     lightingBegin(cam, (float)GetTime());
     if (!(benchSkip & 1)) drawStadium();
-    if (game.restart_pending && game.restart_type == GAME_RESTART_KICKOUT) {
-        DrawCircle3D(W(game.ball.x, 0.04f, game.ball.z), GAME_KICKOUT_ARC_RADIUS, (Vector3){ 1, 0, 0 }, 90, GOLD);
-    }
     if (game.restart_pending && game.restart_type != GAME_RESTART_KICKOUT)
         DrawCircle3D(W(game.ball.x, 0.04f, game.ball.z), GAME_KICKOUT_ARC_RADIUS, (Vector3){ 1, 0, 0 }, 90, (Color){ 255, 255, 255, 120 });
     if (game.ball_team < 0 && game.ball.in_flight && game.ball.height > 1.3f) {

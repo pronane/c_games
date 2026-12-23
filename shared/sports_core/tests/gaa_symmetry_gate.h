@@ -518,7 +518,11 @@ static void arm_kickout(GameState *g)
     g->press_height = 1;
     /* Crowd the low short pocket and the low wing so the restart takes the
      * open side. A centred tie has no reflection-invariant wing. */
+#if GAA_SYMMETRY_GAELIC
     g->players[1][4].x = 45.0f;
+#else
+    g->players[1][4].x = 31.0f;      /* hurling's short puck-out goes to a corner-back 30 m out */
+#endif
     g->players[1][4].z = 12.0f;
     g->players[1][6].x = 58.0f;
     g->players[1][6].z = 12.5f;
