@@ -97,7 +97,7 @@
    "new_derived_use": "blocked",
    "rig": null,
    "role": "Provenance sidecar \u2014 AAA squad source & licence (CC0/Meshy owned)",
-   "sha256": "11aaaca7ee5063bb0dd08f17400a5e766b93b82cfaea8b6edb044c103ea606c7",
+   "sha256": "818f2a66de2c31e1b64884f530e43a29ada81282575bf32175dc22af0d3fefb9",
    "status": "evidence-recorded"
   },
   "aussies_rules_3d/public/assets/afl_player.glb": {
@@ -108,8 +108,8 @@
    "licence_status": "Documentation and source ledger exist; complete GLB clearance not verified",
    "new_derived_use": "blocked",
    "rig": "52-joint squad; inherits gaelic_player.glb bindings",
-   "role": "AAA Aussie Rules squad model with embedded motion and PBR textures",
-   "sha256": "ed11a80bb70973ac466a26cd7a5f86418adc08df426e634cf31fc0e58f897870",
+   "role": "Aussie Rules squad: five generated Sprite Forge footballers on the 52-joint rig, with embedded motion",
+   "sha256": "b590147acb75ba808c1c4dd0b409d80275328004b904322832efb2d2d4df7dd8",
    "status": "evidence-recorded"
   },
   "aussies_rules_3d/public/assets/afl_player.motion.json": {
