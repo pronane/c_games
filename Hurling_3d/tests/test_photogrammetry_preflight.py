@@ -12,13 +12,13 @@ SPEC.loader.exec_module(PREFLIGHT)
 
 
 class PhotogrammetryPreflightTests(unittest.TestCase):
-    def test_squad_exposes_twelve_skin_only_uv_bake_targets(self):
+    def test_squad_exposes_twelve_skin_only_primitives(self):
         target = Path(__file__).resolve().parents[1] / "assets" / "hurler_squad.glb"
         report = PREFLIGHT.inspect_target(target)
-        self.assertEqual(report["mesh_count"], 84)
-        self.assertEqual(report["primitive_count"], 84)
-        self.assertEqual(report["uv0_primitive_count"], 84)
-        self.assertEqual(report["material_names"], ["body", "kit", "skin"])
+        self.assertEqual(report["mesh_count"], 46)
+        self.assertEqual(report["primitive_count"], 46)
+        self.assertEqual(report["uv0_primitive_count"], 46)
+        self.assertEqual(report["material_names"], ["body", "kit"] + [f"hero_v{i}_skin" for i in range(6)])
         self.assertEqual(report["dedicated_skin_material_count"], 12)
         self.assertTrue(report["skin_materials_have_uv0"])
         self.assertEqual({p["mesh"] for p in report["skin_primitives"]},
