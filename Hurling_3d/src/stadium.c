@@ -1827,9 +1827,11 @@ static void drawStadium(void)
 
 /* Planar projected shadow of the currently posed skinned model onto the grass.
  * Depth-tested at one height so overlapping limbs never double-darken. */
+#define CAST_SHADOW_DIST 130.0f
+static const Color CAST_SHADOW = { 40, 74, 28, 255 };
 static void drawPlanarShadow(Model *mo, Vector3 pos, float yawDeg, float dist)
 {
-    if (!haveLit || gfxQuality == 0 || dist > renderCfg.planar_shadow_dist || postActive) {
+    if (!haveLit || gfxQuality == 0 || dist > CAST_SHADOW_DIST) {
         DrawCylinder((Vector3){ pos.x, 0.02f, pos.z }, 0.48f, 0.48f, 0.004f, 14, (Color){ 0, 0, 0, 82 });
         DrawCylinder((Vector3){ pos.x, 0.021f, pos.z }, 0.30f, 0.30f, 0.004f, 14, (Color){ 0, 0, 0, 58 });
         return;
@@ -1844,7 +1846,7 @@ static void drawPlanarShadow(Model *mo, Vector3 pos, float yawDeg, float dist)
     Shader keep = mo->materials[mo->meshMaterial[0]].shader;
     Color kc = mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color;
     mo->materials[mo->meshMaterial[0]].shader = gpuSkin ? flatSkinShader : flatShader;
-    mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color = (Color){ 8, 18, 6, 150 };
+    mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color = CAST_SHADOW;
     T = MatrixMultiply(mo->transform, T);
     if (gpuSkin) {
         int loc = flatSkinShader.locs[GF_LOC_BONES];
@@ -1863,14 +1865,14 @@ static void drawPlanarShadow(Model *mo, Vector3 pos, float yawDeg, float dist)
     }
     rlDrawRenderBatchActive();
     rlDisableBackfaceCulling();
-    /* stencil: each shadow pixel is darkened once, however many limbs/players overlap */
-    glEnable(GL_STENCIL_TEST);
-    glStencilFunc(GL_NOTEQUAL, 1, 0xFF);
-    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    /* Keep the darker of the grass and the shadow colour: overlapping limbs and players darken a spot once, and unlike a
+     * stencil this also works while the picture is being post-processed (so matches used to get blobs instead). */
+    rlSetBlendFactors(RL_ONE, RL_ONE, RL_MIN);
+    rlSetBlendMode(RL_BLEND_CUSTOM);
     rlDisableDepthMask();
     for (int i = 0; i < mo->meshCount; i++) DrawMesh(mo->meshes[i], mo->materials[mo->meshMaterial[0]], T);
     rlEnableDepthMask();
-    glDisable(GL_STENCIL_TEST);
+    rlSetBlendMode(RL_BLEND_ALPHA);
     rlEnableBackfaceCulling();
     mo->materials[mo->meshMaterial[0]].shader = keep;
     mo->materials[mo->meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color = kc;

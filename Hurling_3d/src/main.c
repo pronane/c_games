@@ -1984,6 +1984,60 @@ static Vector3 hurleyBasWorld(const AnimState *s, const GamePlayer *p, float yaw
     return Vector3Add(origin, Vector3Scale(direction, 0.74f));
 }
 
+/* Cast shadow for the TV distance: each limb's shadow as a rounded strip on the grass, about 150 triangles a player where the
+ * full mesh is 27,000.  Overlaps are not darkened twice: the darker of grass and shadow is kept. */
+static void shadowStrip(Vector3 a, Vector3 b, float ra, float rb)
+{
+    float ka = (a.y - 0.03f) / -sunDir.y, kb = (b.y - 0.03f) / -sunDir.y, dx, dz, len;
+    Vector3 p = { a.x + sunDir.x * ka, 0.03f, a.z + sunDir.z * ka }, q = { b.x + sunDir.x * kb, 0.03f, b.z + sunDir.z * kb };
+    dx = q.x - p.x; dz = q.z - p.z; len = sqrtf(dx * dx + dz * dz);
+    if (len < 1e-4f) { dx = 1; dz = 0; } else { dx /= len; dz /= len; }
+    rlVertex3f(p.x - dz * ra, p.y, p.z + dx * ra); rlVertex3f(p.x + dz * ra, p.y, p.z - dx * ra); rlVertex3f(q.x + dz * rb, q.y, q.z - dx * rb);
+    rlVertex3f(p.x - dz * ra, p.y, p.z + dx * ra); rlVertex3f(q.x + dz * rb, q.y, q.z - dx * rb); rlVertex3f(q.x - dz * rb, q.y, q.z + dx * rb);
+    for (int k = 0; k < 6; k++) {                                            /* rounded far end */
+        float t0 = k * PI / 3, t1 = (k + 1) * PI / 3;
+        rlVertex3f(q.x, q.y, q.z); rlVertex3f(q.x + cosf(t0) * rb, q.y, q.z + sinf(t0) * rb); rlVertex3f(q.x + cosf(t1) * rb, q.y, q.z + sinf(t1) * rb);
+    }
+}
+
+static int drawLimbShadow(const AnimState *s, float x, float z, float yaw, int hurley)
+{
+    if (!s->poseValid || bonePelvis < 0 || boneSpine1 < 0 || boneHead < 0 || boneCalfL < 0 || boneCalfR < 0 || boneFootL < 0 || boneFootR < 0 ||
+        boneArmUL < 0 || boneArmLL < 0 || boneHandL < 0 || boneArmUR < 0 || boneArmLR < 0 || boneHandR < 0) return 0;
+#define AT(b) boneWorld(s, b, x, z, yaw)
+    Vector3 hip = AT(bonePelvis), chest = AT(boneSpine1), head = AT(boneHead);
+    Vector3 up = Vector3Scale(Vector3Normalize(Vector3Subtract(head, chest)), 0.13f);
+    rlDrawRenderBatchActive();
+    rlSetBlendFactors(RL_ONE, RL_ONE, RL_MIN);
+    rlSetBlendMode(RL_BLEND_CUSTOM);
+    rlDisableDepthMask();
+    rlDisableBackfaceCulling();
+    rlBegin(RL_TRIANGLES);
+    rlColor4ub(CAST_SHADOW.r, CAST_SHADOW.g, CAST_SHADOW.b, 255);
+    shadowStrip(hip, chest, 0.15f, 0.19f);
+    shadowStrip(chest, Vector3Add(head, up), 0.10f, 0.125f);
+    for (int side = 0; side < 2; side++) {
+        Vector3 thigh = AT(side ? boneThighR : boneThighL), knee = AT(side ? boneCalfR : boneCalfL), foot = AT(side ? boneFootR : boneFootL);
+        Vector3 shoulder = AT(side ? boneArmUR : boneArmUL), elbow = AT(side ? boneArmLR : boneArmLL), hand = AT(side ? boneHandR : boneHandL);
+        shadowStrip(thigh, knee, 0.10f, 0.065f);
+        shadowStrip(knee, foot, 0.065f, 0.055f);
+        shadowStrip(foot, Vector3Add(foot, (Vector3){ sinf(yaw) * 0.14f, -0.03f, cosf(yaw) * 0.14f }), 0.05f, 0.045f);
+        shadowStrip(shoulder, elbow, 0.065f, 0.05f);
+        shadowStrip(elbow, hand, 0.048f, 0.05f);
+    }
+    if (hurley && boneHurley >= 0) {
+        Vector3 bas = Vector3Add(W(x, 0, z), Vector3RotateByAxisAngle(hurleyBasLocal(s), (Vector3){ 0, 1, 0 }, yaw));
+        shadowStrip(AT(boneHurley), bas, 0.018f, 0.045f);
+    }
+#undef AT
+    rlEnd();
+    rlDrawRenderBatchActive();
+    rlSetBlendMode(RL_BLEND_ALPHA);
+    rlEnableBackfaceCulling();
+    rlEnableDepthMask();
+    return 1;
+}
+
 static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, float dt, int clip, float t)
 {
     int away = kit == KIT_AWAY || kit == KIT_GK_AWAY;
@@ -2048,7 +2102,8 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
                     (Vector3){ 1, 1, 1 }, tint);
         resetCharacterShaderUniforms();
     }
-    if (haveLit && dist <= (renderCfg.planar_shadow_dist > 0.0f ? renderCfg.planar_shadow_dist : 40.0f)) drawPlanarShadow(&lm, wp, yaw * RAD2DEG, dist);
+    if (haveLit && gfxQuality > 0 && dist > 14.0f && dist <= CAST_SHADOW_DIST && drawLimbShadow(s, x, z, yaw, isPlayer)) { }
+    else if (haveLit && gfxQuality > 0 && dist <= CAST_SHADOW_DIST) drawPlanarShadow(&lm, wp, yaw * RAD2DEG, dist);
     else DrawCylinder(W(x, 0.01f, z), 0.42f, 0.42f, 0.005f, 12, (Color){ 0, 0, 0, 70 });
     *activeModel = model;
     model = savedModel;
@@ -3776,42 +3831,98 @@ static void drawSpectatorMap(int sw, int sh, int spectator)
     DrawCircleLines((int)m.ballPxX, (int)m.ballPxY, 3.2f, (Color){ 20, 20, 20, 255 });
 }
 
+/* Broadcast lettering: Barlow Semi Condensed (SIL Open Font Licence, assets/OFL-Barlow.txt). */
+static Font hudFont;
+static void hudText(const char *text, float x, float y, float size, Color col)
+{
+    static int tried;
+    if (!hudFont.texture.id && !tried) {
+        tried = 1;
+        if (FileExists("assets/BarlowSemiCondensed-Bold.ttf")) {
+            hudFont = LoadFontEx("assets/BarlowSemiCondensed-Bold.ttf", 64, NULL, 0);
+            GenTextureMipmaps(&hudFont.texture);
+            SetTextureFilter(hudFont.texture, TEXTURE_FILTER_TRILINEAR);
+        }
+        if (!hudFont.texture.id) hudFont = GetFontDefault();
+    }
+    DrawTextEx(hudFont, text, (Vector2){ x, y }, size, size * 0.02f, col);
+}
+static float hudWidth(const char *text, float size) { return MeasureTextEx(hudFont.texture.id ? hudFont : GetFontDefault(), text, size, size * 0.02f).x; }
+
+/* Ordinary surnames, handed out at random: no real panel. */
+static const char *shirtSurname(int team, int idx)
+{
+    static const char *N[2][GAME_TEAM_SIZE] = {
+        { "Tierney", "Mannion", "Devane", "Looney", "Harkin", "Scully", "Farrelly", "Noone", "Cusack", "Tuohy", "Garvey", "Lavelle", "Prunty", "Shiels", "Roche" },
+        { "Wrenn", "Culhane", "Dolan", "Mellett", "Igoe", "Rafter", "Tansey", "Bohan", "Clancy", "Hession", "Nestor", "Varley", "Ormonde", "Peyton", "Quilty" } };
+    return idx >= 0 && idx < GAME_TEAM_SIZE ? N[team ? 1 : 0][idx] : "";
+}
+
+/* Name and marker over the player on the ball.  It fades in, so quick hand-passes do not flicker. */
+static void drawCarrierTag(int sw, int sh)
+{
+    static int team = -1, idx = -1;
+    static float shown;
+    float k = sh / 720.0f, size = 17.0f * k;
+    char name[24];
+    Vector2 at;
+    if (game.ball_team < 0 || game.ball_player < 0) { shown = fmaxf(0.0f, shown - 0.12f); team = -1; return; }
+    if (team != game.ball_team || idx != game.ball_player) { team = game.ball_team; idx = game.ball_player; shown = 0.0f; }
+    shown = fminf(1.0f, shown + 0.06f);
+    if (shown < 0.35f) return;
+    at = GetWorldToScreenEx(W(game.players[team][idx].x, 2.15f, game.players[team][idx].z), cam, sw, sh);
+    if (at.x < 20 || at.x > sw - 20 || at.y < 40 || at.y > sh - 10) return;
+    snprintf(name, sizeof name, "%s", shirtSurname(team, idx));
+    for (char *c = name; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
+    {
+        float a = Clamp((shown - 0.35f) / 0.4f, 0, 1), w = 6.5f * k;
+        Color col = Fade((Color){ 255, 226, 120, 255 }, a), dark = Fade(BLACK, 0.65f * a);
+        DrawTriangle((Vector2){ at.x - w - 1, at.y - w - 1 }, (Vector2){ at.x, at.y + 2 }, (Vector2){ at.x + w + 1, at.y - w - 1 }, dark);
+        DrawTriangle((Vector2){ at.x - w, at.y - w }, (Vector2){ at.x, at.y }, (Vector2){ at.x + w, at.y - w }, col);
+        float tw = hudWidth(name, size);
+        hudText(name, at.x - tw / 2 + 1, at.y - w - size + 1, size, dark);
+        hudText(name, at.x - tw / 2, at.y - w - size, size, col);
+    }
+}
+
 static void drawSpectatorHUD(int sw, int sh)
 {
-    char sa[40], sb[40], hn[16], an[16], clk[24];
-    int bx = 8, by = 8, bw = 248, bh = 46;
+    char line[2][24], clk[24];
+    float k = sh / 720.0f, x = 24.0f * k, y = 20.0f * k, h = 34.0f * k, size = 24.0f * k, pad = 11.0f * k;
     int mins, sinbins = 0, i, t;
     const char *halfLbl;
-    snprintf(sa, sizeof sa, "%d-%02d (%d)", game.team_goals[0], game.team_points[0],
-             game.team_goals[0] * 3 + game.team_points[0]);
-    snprintf(sb, sizeof sb, "%d-%02d (%d)", game.team_goals[1], game.team_points[1],
-             game.team_goals[1] * 3 + game.team_points[1]);
-    snprintf(hn, sizeof hn, "%s", game_team_name(game.home_team));
-    snprintf(an, sizeof an, "%s", game_team_name(game.away_team));
-    if (strlen(hn) > 10) hn[10] = '\0';
-    if (strlen(an) > 10) an[10] = '\0';
     for (t = 0; t < 2; t++)
         for (i = 0; i < GAME_TEAM_SIZE; i++)
             if (game.players[t][i].off == 1) sinbins++;
-
-    DrawRectangle(bx, by, bw, bh, (Color){ 10, 14, 24, 215 });
-    DrawRectangle(bx, by, 4, bh, GOLD);
-    DrawRectangleLines(bx, by, bw, bh, (Color){ 80, 110, 160, 180 });
-    DrawRectangle(bx + 8, by + 5, 10, 12, COUNTY_COLORS[game.home_team].primary);
-    DrawRectangleLines(bx + 8, by + 5, 10, 12, COUNTY_COLORS[game.home_team].trim);
-    DrawText(hn, bx + 24, by + 4, 13, RAYWHITE);
-    DrawText(sa, bx + 182 - MeasureText(sa, 14), by + 4, 14, RAYWHITE);
-    DrawRectangle(bx + 8, by + 25, 10, 12, COUNTY_COLORS[game.away_team].primary);
-    DrawRectangleLines(bx + 8, by + 25, 10, 12, COUNTY_COLORS[game.away_team].trim);
-    DrawText(an, bx + 24, by + 24, 13, RAYWHITE);
-    DrawText(sb, bx + 182 - MeasureText(sb, 14), by + 24, 14, RAYWHITE);
-
+    drawCarrierTag(sw, sh);
+    /* one slim strip: kit colour, three letters, score, twice, then the clock */
+    hudText("", 0, 0, size, BLANK);
+    for (t = 0; t < 2; t++) {
+        const char *full = game_team_name(t == 0 ? game.home_team : game.away_team);
+        CountyColors cc = COUNTY_COLORS[t == 0 ? game.home_team : game.away_team];
+        char abbr[4] = { 0 };
+        int n = 0;
+        float w;
+        for (const char *c = full; *c && n < 3; c++) if (*c != ' ') abbr[n++] = (char)(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
+        snprintf(line[t], sizeof line[t], "%d-%02d", game.team_goals[t], game.team_points[t]);
+        w = 6 * k + pad + 48 * k + 60 * k + pad;
+        DrawRectangle((int)x, (int)y, (int)w, (int)h, (Color){ 12, 16, 26, 225 });
+        DrawRectangle((int)x, (int)y, (int)(6 * k), (int)h, cc.primary);
+        hudText(abbr, x + 6 * k + pad, y + 5 * k, size, (Color){ 214, 222, 236, 255 });
+        hudText(line[t], x + w - pad - hudWidth(line[t], size), y + 5 * k, size, RAYWHITE);
+        x += w + 2 * k;
+    }
     mins = gaa_match_minute(gaa_profile_hurling(), game.half, clockT);
-    halfLbl = game.half == 1 ? "1st" : game.half == 2 ? "2nd" : game.half == 3 ? "ET1" : "ET2";
+    halfLbl = game.half == 1 ? "1H" : game.half == 2 ? "2H" : game.half == 3 ? "ET1" : "ET2";
     if (game.shootout_active) snprintf(clk, sizeof clk, "SO %d-%d", game.shootout_score[0], game.shootout_score[1]);
     else snprintf(clk, sizeof clk, "%s %02d'", halfLbl, mins);
-    DrawText(clk, bx + 188, by + 6, 12, YELLOW);
-    if (sinbins > 0) DrawText(TextFormat("sin-bin %d", sinbins), bx + 188, by + 33, 9, GOLD);
+    {
+        float w = hudWidth(clk, size * 0.86f) + 2 * pad;
+        DrawRectangle((int)x, (int)y, (int)w, (int)h, (Color){ 236, 238, 242, 235 });
+        hudText(clk, x + pad, y + 7 * k, size * 0.86f, (Color){ 16, 20, 30, 255 });
+        x += w;
+    }
+    if (sinbins > 0) hudText(TextFormat("SIN BIN %d", sinbins), x + pad, y + 9 * k, size * 0.72f, GOLD);
 
     if (hMapMode == 0) drawSpectatorMap(sw, sh, 1);
 
@@ -3822,22 +3933,22 @@ static void drawSpectatorHUD(int sw, int sh)
             /* #695 lower-third score card supersedes the context line. */
             Color bar = (specCard.team == 0) ? COUNTY_COLORS[game.home_team].primary
                                              : COUNTY_COLORS[game.away_team].primary;
-            int cw = MeasureText(specCard.sub, 13) + 56;
+            int cw = (int)hudWidth(specCard.sub, 20) + 56;
             if (cw > sw - 178) cw = sw - 178;
             DrawRectangleRounded((Rectangle){ 10, sh - 66, cw, 44 }, 0.35f, 8, (Color){ 10, 14, 24, 215 });
             DrawRectangleRounded((Rectangle){ 10, sh - 66, 6, 44 }, 0.35f, 8, bar);
-            DrawText(specCard.title, 26, sh - 60, 17, RAYWHITE);
-            DrawText(specCard.sub, 26, sh - 38, 13, (Color){ 210, 220, 235, 255 });
+            hudText(specCard.title, 26, sh - 64, 24, RAYWHITE);
+            hudText(specCard.sub, 26, sh - 43, 20, (Color){ 210, 220, 235, 255 });
         } else {
             const char *label = tcs_context_label(&game, replayActive, isHalf, isFull);
             if (label && label[0]) {
                 char plabel[64];
                 int maxW = sw - 178, w;
                 snprintf(plabel, sizeof plabel, "%s", label);
-                while (plabel[0] && MeasureText(plabel, 14) > maxW - 20) plabel[strlen(plabel) - 1] = '\0';
-                w = MeasureText(plabel, 14);
+                while (plabel[0] && (int)hudWidth(plabel, 18) > maxW - 20) plabel[strlen(plabel) - 1] = '\0';
+                w = (int)hudWidth(plabel, 18);
                 DrawRectangleRounded((Rectangle){ 10, sh - 26, w + 20, 20 }, 0.5f, 8, (Color){ 10, 14, 24, 200 });
-                DrawText(plabel, 20, sh - 23, 14, RAYWHITE);
+                hudText(plabel, 20, sh - 25, 18, RAYWHITE);
             }
         }
     }
