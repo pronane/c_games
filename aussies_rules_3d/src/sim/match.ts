@@ -56,8 +56,8 @@ const HUMAN_TACKLE_RADIUS = 2.15;
 const WINDED_S = 3;
 /** A defender this far from the ball carrier is no use to the player any more. */
 const LOST_HIM_METRES = 16;
-/** A little less spray than a computer player: he has a stick to aim with as well as a goal to hit. */
-const PLAYER_KICK_HELP = 0.8;
+/** How far the player's kicks stray beside a computer player's: help on the easier settings, none on the hardest. */
+const PLAYER_KICK_SPREAD: Record<Difficulty, number> = { rookie: 0.6, club: 0.8, afl: 1 };
 /** A pass is weighted to a team-mate with time to run onto it; a shot has to split two posts. */
 const FIELD_KICK_SPREAD = 0.75;
 const SPILL_CHANCE = 0.8;
@@ -943,7 +943,7 @@ export class MatchSim {
   private spray(p: PlayerState, dirX: number, dirZ: number, setShot: boolean, pass = false): [number, number] {
     const pressured = this.engine.state.players.some((q) => q.team !== p.team && !q.onBench && !q.down
       && Math.hypot(q.x - p.x, q.z - p.z) < 3.2);
-    let off = normalSample(this.rng) * kickSpread(p, 'afl', { setShot, pressured }) * PLAYER_KICK_HELP * (pass ? FIELD_KICK_SPREAD : 1);
+    let off = normalSample(this.rng) * kickSpread(p, 'afl', { setShot, pressured }) * PLAYER_KICK_SPREAD[this.difficulty] * (pass ? FIELD_KICK_SPREAD : 1);
     if (dirZ < 0) off = -off;
     const a = Math.atan2(dirZ, dirX) + off;
     return [Math.cos(a), Math.sin(a)];
