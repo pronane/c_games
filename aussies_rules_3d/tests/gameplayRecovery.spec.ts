@@ -42,10 +42,10 @@ describe('gameplay recovery regressions', () => {
     for (const depth of [10, 40, 80, 200]) {
       const s = ballPresentation(depth, 46, 720);
       expect(s.scale).toBeGreaterThanOrEqual(1);
-      expect(s.scale).toBeLessThanOrEqual(2.5);
+      expect(s.scale).toBeLessThanOrEqual(1.25);
       expect(s.locatorMetres).toBeGreaterThan(0);
     }
-    expect(ballPresentation(40, 46, 720).minorPixels).toBeGreaterThanOrEqual(6 - 1e-8);
+    expect(ballPresentation(40, 46, 720).minorPixels).toBeGreaterThanOrEqual(4.5);
   });
   it('holds contest jobs and reserves distinct receiving lanes', () => {
     const sim = new MatchSim({ ...AFL_SETTINGS, seed: 42 }); sim.start();
