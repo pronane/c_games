@@ -184,6 +184,8 @@ export function runFixtureOnce(f: Fixture, presentation: 'disabled' | 'enabled' 
   };
   const sim = new MatchSim(settings);
   if (f.input === 'attract') sim.attract = true;
+  // A gait script measures one man from start to finish, wherever the ball goes.
+  if (f.input === 'script') sim.holdControl = true;
   sim.start();
   // Fixture setups replace live state (players, ball holder) and must run after
   // start(), matching the vitest specs (tests/cameraMotion.spec.ts).

@@ -764,7 +764,7 @@ select {
 
 /* #1032/#1033 spectator demo skin: compact top-left scorebug, clean oval map
    bottom-right, one context line bottom-left. Human HUD is unaffected. */
-#hud.spectator #scorebar {
+#hud #scorebar {
   left: 10px;
   transform: none;
   max-width: 440px;
@@ -773,11 +773,13 @@ select {
   border-radius: 6px;
 }
 /* A television score strip is small: the match is the picture. */
-#hud.spectator #scorebar .team { flex-direction: row; align-items: center; gap: 8px; min-width: 0; }
-#hud.spectator #scorebar .tname { font-size: 11px; letter-spacing: 0.6px; }
-#hud.spectator #scorebar .tscore { font-size: 15px; }
-#hud.spectator .matchclock { flex-direction: row; gap: 6px; min-width: 0; padding: 0 8px; }
-#hud.spectator #clock { font-size: 14px; }
+#hud #scorebar .team { flex-direction: row; align-items: center; gap: 8px; min-width: 0; }
+#hud #scorebar .tname { font-size: 11px; letter-spacing: 0.6px; }
+#hud #scorebar .tscore { font-size: 15px; }
+#hud .matchclock { flex-direction: row; gap: 6px; min-width: 0; padding: 0 8px; }
+#hud #clock { font-size: 14px; }
+#hud #timeon,
+#hud #interchange { display: none; }
 #hud.spectator #timeon,
 #hud.spectator #interchange,
 #hud.spectator #simDebug,

@@ -506,7 +506,6 @@ export class RulesEngine {
       text: fk.reason,
     });
     if (fk.fiftyMetres) this.emit({ type: 'fiftyMetres', team: fk.team, playerId: fk.takerId });
-    if (fk.isMark) this.emit({ type: 'mark', team: fk.team, playerId: fk.takerId });
   }
 
   private shotClockExpired(): void {
