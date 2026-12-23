@@ -1619,6 +1619,13 @@ Section("Controls: every move reachable and doing what it says");
     Check("a keeper finds his own side", given <= releases * .15f, $"to an opponent {given}/{releases}");
     Check("a keeper's throw is not a goal against him", against <= 1, $"conceded within 8 s: {against}");
     Check("a keeper does not hold it past 8 s", longest <= 8f, $"longest={longest:0.0}s");
+// ---- #758: no running ticker in open play (eFootball 27 / FC 25 have none) ----
+{
+    var quiet = new[] { EventKind.Pass, EventKind.Shot, EventKind.Save, EventKind.Tackle, EventKind.Info, EventKind.Out, EventKind.Corner };
+    var shown = new[] { EventKind.Goal, EventKind.Card, EventKind.Foul, EventKind.Offside, EventKind.Whistle };
+    Check("open play puts no caption over the pitch", quiet.All(k => !Presentation.ShowsCaption(k, true)));
+    Check("goals, cards, fouls, offsides and the whistle are captioned", shown.All(k => Presentation.ShowsCaption(k, true)));
+    Check("training keeps every line", Enum.GetValues<EventKind>().All(k => Presentation.ShowsCaption(k, false)));
 }
 
 // ---- 9.2/9.3: preview stadium and weather reach the engine ----

@@ -677,6 +677,12 @@ public static class SelfTest
         Check("match clock advanced", view.Engine.State.Clock > 100f, $"clock={view.Engine.State.Clock:F1}");
         Check("simulation produced events", view.Engine.Events.Count >= 2, $"events={view.Engine.Events.Count}");
         Check("no NaN ball/player positions", Mx.IsFinite(view.Engine.State.Ball.Pos) && view.Engine.State.Players.All(p => Mx.IsFinite(p.Pos)));
+        // #758: round rings (Rings counts the steps round the circle; the markers had it swapped with RingSegments, so
+        // they were octagons), no ring round a ball at someone's feet, and markers no bigger than eFootball's
+        foreach (var ring in new[] { view.Cursor, view.BallRing, view.PressureRing })
+            Check($"{ring.Name} is round, not an octagon", ring.Mesh is TorusMesh { Rings: >= 32 });
+        Check("the controlled player's ring is no wider than he is", view.Cursor.Mesh is TorusMesh { OuterRadius: <= .6f });
+        Check("nothing is drawn round a carried ball", view.Engine.State.Ball.Owner < 0 || !view.BallRing.Visible);
         Check("3D rig transforms followed simulation",
               view.Rigs.Any(r => MathF.Abs(r.Position.X) > .5f || MathF.Abs(r.Position.Z) > .5f));
         int owner = view.Engine.State.Ball.Owner;

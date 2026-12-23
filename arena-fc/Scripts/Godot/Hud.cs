@@ -10,10 +10,12 @@ namespace ArenaFC.GodotGame;
 public partial class Minimap : Control
 {
     public MatchEngine? Engine;
+    /// <summary>#758: eFootball's radar is see-through - the pitch and players under it stay readable.</summary>
+    public const float BackgroundAlpha = .42f;
     public override void _Draw()
     {
         var s = Size;
-        DrawRect(new Rect2(0, 0, s.X, s.Y), new Color(.045f, .16f, .09f, .92f));
+        DrawRect(new Rect2(0, 0, s.X, s.Y), new Color(.03f, .08f, .05f, BackgroundAlpha));
         float pad = 6f;
         float w = s.X - pad * 2f, h = s.Y - pad * 2f;
         DrawRect(new Rect2(pad, pad, w, h), new Color(1, 1, 1, .28f), false, 1.5f);
@@ -134,7 +136,7 @@ public partial class Hud : CanvasLayer
     private Phase _toastPhase = Phase.Kickoff;
     private bool _toastFromPhase;
     private bool _hintPinned;
-    private string _lastFeed = "";
+    private int _feedSeen;
     private PanelContainer _fpsCounterPanel = null!;
     private Label _fpsCounterLabel = null!;
     private Control _pauseButtons = null!;
@@ -229,8 +231,8 @@ public partial class Hud : CanvasLayer
         // Minimap (bottom right) - larger and higher contrast than the tiny 210px map.
         _minimap = new Minimap { CustomMinimumSize = new Vector2(152, 98) };
         _minimapPanel = Ui.HudPanel(_minimap);
+        _minimapPanel.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());    // the map draws its own backing
         _minimapPanel.Name = "MinimapPanel";
-        _minimapPanel.Modulate = new Color(1, 1, 1, .85f);
         Place(_minimapPanel, 1f, 1f, -188, -190, 168, 104);
         root.AddChild(_minimapPanel);
 
@@ -504,10 +506,15 @@ public partial class Hud : CanvasLayer
                     + (s.YellowCards[0] + s.YellowCards[1] + s.RedCards[0] + s.RedCards[1] > 0
                         ? $"   |   Yellow {s.YellowCards[0]}-{s.YellowCards[1]}  Red {s.RedCards[0]}-{s.RedCards[1]}"
                         : "");
-        var recent = e.Events.Count > 0 ? e.Events.Skip(e.Events.Count - 1).Select(x => x.Text) : Array.Empty<string>();
-        _feed.Text = string.Join("\n", recent);
-        if (_feed.Text != _lastFeed) { _lastFeed = _feed.Text; _feedAge = 0f; } else _feedAge += dt;
-        _feedPanel.Modulate = new Color(1, 1, 1, Math.Clamp(1.6f - _feedAge / 5f, 0f, 1f));
+        if (e.Events.Count < _feedSeen) { _feedSeen = 0; _feed.Text = ""; }     // a new match
+        _feedAge += dt;
+        bool isMatch = !e.IsSkill && !e.IsTraining;
+        for (; _feedSeen < e.Events.Count; _feedSeen++)
+            if (Presentation.ShowsCaption(e.Events[_feedSeen].Kind, isMatch))
+            { _feed.Text = e.Events[_feedSeen].Text; _feedAge = 0f; }
+        float feedAlpha = Math.Clamp(1.6f - _feedAge / 5f, 0f, 1f);
+        _feedPanel.Visible = _feed.Text.Length > 0 && feedAlpha > 0f;
+        _feedPanel.Modulate = new Color(1, 1, 1, feedAlpha);
         // Hide once five match minutes have been played (~20 s at normal speed);
         // keyed to the match clock so slow frames don't keep it up longer.
         if (!_hintPinned && s.Phase == Phase.Play && s.Clock >= 300f && _hintPanel.Visible)
