@@ -3,11 +3,11 @@
   "scenarioId": "ai-vs-ai-live-match",
   "seed": 20261030,
   "cameraPathId": "broadcast-camera-view:broadcast",
-  "simTraceSha256": "c667dea2de5fdc4f8380c90ec8c07d7908bdddaa6884f355f32d0c75fcd97dd3",
-  "eventTraceSha256": "de384a2859aa8685ea673d8b0dd68dc4c92869467d8546ab1a500399b1a81884",
+  "simTraceSha256": "a59a8ee6d6b5fe69f9852f68093baf7f8a6a5b572704c5ec3b02a8168e732a89",
+  "eventTraceSha256": "20ab709f6da977adfcf81b6f185d1261ed214b648c930f9bf0ae1e9df3250ba1",
   "durationSeconds": 60,
   "provenance": {
-    "repoSha": "c207959e00b2bad6b7a3270030c8be685e60cf23",
+    "repoSha": "6e04801faa5a815e9ca484ff226dcb58b64ef054",
     "method": "node replication of the recorder setup (matchRecording.spec pattern: shipped AFL_SETTINGS, seed 20261030, attract, 3600 ticks, canonical trace formatters + Sha256), run in Node 22 and in Chromium 159 with identical hashes",
     "recordedUtc": "2026-12-23",
     "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for #1053: AI kicking, defence and tempo changed deliberately, so the trace differs from the first gather on."
