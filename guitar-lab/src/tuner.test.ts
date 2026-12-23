@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detectPitch, tuningReading } from "./tuner";
+import { detectPitch, tunerStatus, tuningReading } from "./tuner";
 function tone(hz: number) {
   return Float32Array.from(
     { length: 8192 },
@@ -32,4 +32,8 @@ test("cents and target reflect explicit string or chromatic mode", () => {
   assert.ok(r.cents > 7 && r.cents < 9);
   assert.equal(tuningReading(41.2034, [43, 38, 33, 28]).target, 28);
   assert.equal(tuningReading(440, []).target, 69);
+});
+test("low-clarity tuner readings stay uncertain", () => {
+  assert.equal(tunerStatus({ hz: 82.4, clarity: 0.5 }, -12), "uncertain");
+  assert.equal(tuningReading(73.416, [64, 59, 55, 50, 45, 38]).target, 38);
 });

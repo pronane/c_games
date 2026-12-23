@@ -2418,3 +2418,206 @@ footer span:first-child {
 .progress-panel .spark {
   color: #4f7a35;
 }
+
+/* Live tuner */
+.live-tuner-panel {
+  margin: 18px 0 8px;
+  padding: 16px 18px;
+  border: 1px solid #d5ddd0;
+  border-radius: 12px;
+  background: #fff;
+}
+.live-tuner-panel.compact {
+  margin: 0;
+  padding: 10px 12px;
+}
+.live-tuner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.live-tuner-head h3 {
+  margin: 0;
+}
+.live-tuner-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0;
+}
+.tuner-dial {
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #101612;
+  color: #f4fff6;
+  text-align: center;
+}
+.tuner-note {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.tuner-meter {
+  position: relative;
+  height: 14px;
+  margin: 12px auto 6px;
+  max-width: 420px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #3d7cff, #3dcc7a 50%, #ff5a4d);
+}
+.tuner-meter i {
+  position: absolute;
+  top: -5px;
+  width: 6px;
+  height: 24px;
+  margin-left: -3px;
+  background: #fff;
+  border-radius: 2px;
+}
+.tuner-dial.status-uncertain {
+  background: #3a3110;
+  color: #ffe9a3;
+}
+.tuner-dial.status-in-tune {
+  background: #0d3b24;
+}
+.tuner-feedback {
+  margin: 8px 0 0;
+  font-weight: 700;
+}
+
+/* Full-screen play-along highway, sized for a TV across the room */
+.play-along-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #05070c;
+  color: #fff;
+  overflow: hidden;
+}
+.play-along-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.play-along-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 2.2vh 2.4vw;
+  pointer-events: none;
+  text-shadow: 0 2px 8px #000;
+}
+.play-along-title {
+  font-size: clamp(22px, 3.2vw, 48px);
+  font-weight: 800;
+}
+.play-along-stats {
+  display: flex;
+  gap: 1.4vw;
+  align-items: baseline;
+  font-size: clamp(22px, 3vw, 52px);
+  font-weight: 800;
+}
+.play-along-stats b {
+  font-size: clamp(36px, 5vw, 84px);
+}
+.live-flag {
+  padding: 0.2em 0.5em;
+  border-radius: 8px;
+  background: #1b2433;
+}
+.flag-right {
+  background: #146b32;
+}
+.flag-wrong {
+  background: #8d1d1d;
+}
+.flag-uncertain {
+  background: #7a5b10;
+}
+.expected-now {
+  font-size: clamp(20px, 2.6vw, 42px);
+}
+.play-along-menu {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(720px, 92vw);
+  padding: 28px 32px;
+  border-radius: 18px;
+  background: rgba(8, 12, 20, 0.94);
+  border: 2px solid #f4f7ff;
+  color: #fff;
+  font-size: clamp(18px, 2.2vw, 28px);
+}
+.play-along-menu h2 {
+  margin: 0 0 8px;
+  font-size: clamp(32px, 4vw, 56px);
+}
+.play-along-menu label,
+.play-along-menu select,
+.play-along-menu input,
+.play-along-menu button {
+  font-size: inherit;
+}
+.play-along-menu select,
+.play-along-menu input[type="number"] {
+  margin-left: 8px;
+  background: #121826;
+  color: #fff;
+  border: 1px solid #8ea0c0;
+  padding: 6px 8px;
+  min-width: 4.5em;
+}
+.play-along-menu button {
+  background: #1b2433;
+  color: #fff;
+  border: 1px solid #d5def0;
+  padding: 8px 16px;
+  border-radius: 8px;
+}
+.play-along-menu button.primary {
+  background: #1f8a4c;
+  border-color: #7CFF6B;
+  color: #fff;
+}
+.play-along-menu .chosen,
+.play-along-menu button.chosen {
+  outline: 3px solid #ffe14a;
+}
+.play-along-menu .helper,
+.play-along-menu .latency,
+.play-along-menu .latency p {
+  color: #d5def0;
+  font-size: 0.72em;
+}
+.play-along-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+.play-along-menu .summary-percent {
+  font-size: clamp(64px, 10vw, 140px);
+  font-weight: 900;
+  margin: 8px 0;
+}
+.play-along-menu.summary ul {
+  font-size: clamp(22px, 2.6vw, 36px);
+  line-height: 1.45;
+}
+.pad-hint {
+  display: none;
+}
+.play-along-launch {
+  margin: 12px 0;
+}
