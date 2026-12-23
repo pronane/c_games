@@ -4474,7 +4474,7 @@ static void drawWorld(float dt)
         ga_visual_position(&releaseVisual, simulated, dt, game.ball.in_flight && game.ball_team < 0, visual);
         ballDrawPos = (Vector3){ visual[0], visual[1], visual[2] };
     }
-    drawBallLit(ballDrawPos);
+    drawBallLit(cam, ballDrawPos, dt, game.ball_team < 0 && (game.ball.in_flight || game.ball.height > 0.5f));
     drawWeatherFX(cam, (float)GetTime());
 }
 

@@ -827,6 +827,7 @@ static int pathArc(PathPt *pp, int max, Vector3 c, float r, float a0, float a1, 
 #define MAX_STATIC 24
 static Model staticModels[MAX_STATIC];
 static int staticCount;
+static const Color SLIOTAR_YELLOW = { 232, 246, 60, 255 };
 static Model pitchModel, apronModel, groundModel, skyModel, ballModel;
 static Texture2D pitchTex, apronTex, skyTex;
 static Texture2D kitNormalTex, kitRoughAoTex, turfNormalTex;
@@ -1676,6 +1677,7 @@ static void stadiumInit(void)
     } else {
         TraceLog(LOG_WARNING, "MESH sliotar.glb missing: drawing a plain sphere for the ball");
     }
+    if (haveSliotar) ballModel.materials[ballModel.meshMaterial[0]].maps[MATERIAL_MAP_DIFFUSE].color = SLIOTAR_YELLOW;   /* leather; the seam keeps its red */
     if (!haveSliotar) ballModel = LoadModelFromMesh(GenMeshSphere(BALL_R, 24, 32));
     if (haveLit) for (int m = 0; m < ballModel.materialCount; m++) ballModel.materials[m].shader = litShader;
     buildStadium();
@@ -1885,21 +1887,80 @@ void stadiumSetBallRoll(float radians)
     ballModelRoll = radians;
 }
 
-static void drawBallLit(Vector3 p)
+/* A sliotar is 7 cm across, three pixels from a TV gantry, so it was next to invisible.  Seen from far off it is drawn
+ * at least BALL_SEEN of the picture's height, in the yellow used for championship hurling, with a short streak in flight.
+ * Up close it is its real size.  Presentation only: the game's ball never changes. */
+#define BALL_SEEN 0.0105f
+#define BALL_MOST 4.0f
+#define BALL_TRAIL 16
+#define BALL_TRAIL_TIME 0.18f
+
+static float ballSeenScale(Camera3D c, Vector3 p)
 {
-    if (haveSliotar) {
-        ballModel.transform = MatrixMultiply(MatrixRotateZ(ballModelRoll), MatrixRotateY(ballModelRoll * 0.5f));
-        DrawModel(ballModel, p, 1.0f, WHITE);
-    } else {
-        DrawSphere(p, BALL_R, (Color){ 238, 232, 214, 255 });
+    float away = Vector3Distance(c.position, p) * tanf(c.fovy * 0.5f * DEG2RAD);     /* half the picture's height, metres at the ball */
+    return Clamp(BALL_SEEN * away / BALL_R, 1.0f, BALL_MOST);
+}
+
+static void drawBallTrail(Camera3D c, Vector3 p, float r, float dt, int flying)
+{
+    static Vector3 at[BALL_TRAIL];
+    static float age[BALL_TRAIL];
+    static int n;
+    if (!flying || (n > 0 && Vector3Distance(at[0], p) > 6.0f)) n = 0;                   /* caught, or moved to a new spot */
+    if (!flying) return;
+    if (dt > 0.0f || n == 0) {
+        for (int i = 0; i < n; i++) age[i] += dt;
+        while (n > 0 && age[n - 1] > BALL_TRAIL_TIME) n--;
+        if (n == BALL_TRAIL) n--;
+        memmove(at + 1, at, n * sizeof *at); memmove(age + 1, age, n * sizeof *age);
+        at[0] = p; age[0] = 0.0f; n++;
     }
-    /* The wireframe was the whole of the fallback sphere's detail; over a real sliotar
-       it would draw a faint cage through the seam the mesh already has. */
-    if (!haveSliotar) DrawSphereWires(p, BALL_R * 1.01f, 6, 8, (Color){ 120, 110, 90, 90 });
+    rlDisableDepthMask();
+    rlDisableBackfaceCulling();
+    for (int i = 0; i + 1 < n; i++) {
+        Vector3 along = Vector3Subtract(at[i], at[i + 1]), look = Vector3Subtract(c.position, at[i]);
+        Vector3 side = Vector3CrossProduct(along, look);
+        float k0 = 1.0f - age[i] / BALL_TRAIL_TIME, k1 = 1.0f - age[i + 1] / BALL_TRAIL_TIME;
+        if (Vector3Length(side) < 1e-5f || k0 <= 0.0f) continue;
+        k1 = fmaxf(k1, 0.0f);
+        side = Vector3Scale(Vector3Normalize(side), r * 0.8f);
+        Color col = { 250, 252, 200, (unsigned char)(150 * k0) };
+        Vector3 a = Vector3Add(at[i], Vector3Scale(side, k0)), b = Vector3Subtract(at[i], Vector3Scale(side, k0));
+        Vector3 d = Vector3Add(at[i + 1], Vector3Scale(side, k1)), e = Vector3Subtract(at[i + 1], Vector3Scale(side, k1));
+        DrawTriangle3D(a, b, e, col); DrawTriangle3D(a, e, d, col);
+    }
+    rlDrawRenderBatchActive();
+    rlEnableBackfaceCulling();
+    rlEnableDepthMask();
+}
+
+static void drawBallLit(Camera3D c, Vector3 p, float dt, int flying)
+{
+    float size = ballSeenScale(c, p), r = BALL_R * size;
+    p.y = fmaxf(p.y, r);                                                                  /* the bigger ball still sits on the grass */
     /* shadow along the sun direction */
     float k = (p.y - 0.02f) / -sunDir.y;
     Vector3 s = { p.x + sunDir.x * k, 0.03f, p.z + sunDir.z * k };
-    DrawCylinder(s, BALL_R * 0.9f, BALL_R * 0.9f, 0.004f, 10, (Color){ 0, 0, 0, 80 });
+    DrawCylinder(s, r * 0.95f, r * 0.95f, 0.004f, 12, (Color){ 0, 0, 0, 105 });
+    drawBallTrail(c, p, r, dt, flying);
+    if (size > 1.3f) {     /* far away: a clean bright ball with a dark rim, so it stands out from lines and white shorts */
+        rlDrawRenderBatchActive();
+        rlDisableDepthMask();
+        DrawSphereEx(p, r * 1.22f, 8, 12, (Color){ 20, 40, 16, 120 });
+        rlDrawRenderBatchActive();
+        rlEnableDepthMask();
+        DrawSphereEx(Vector3Add(p, Vector3Scale(Vector3Normalize(Vector3Subtract(c.position, p)), r * 0.35f)), r, 10, 14, SLIOTAR_YELLOW);
+        return;
+    }
+    if (haveSliotar) {
+        ballModel.transform = MatrixMultiply(MatrixRotateZ(ballModelRoll), MatrixRotateY(ballModelRoll * 0.5f));
+        DrawModel(ballModel, p, size, WHITE);
+    } else {
+        DrawSphere(p, r, SLIOTAR_YELLOW);
+        /* The wireframe was the whole of the fallback sphere's detail; over a real sliotar
+           it would draw a faint cage through the seam the mesh already has. */
+        DrawSphereWires(p, r * 1.01f, 6, 8, (Color){ 120, 110, 90, 90 });
+    }
 }
 
 static void drawWeatherFX(Camera3D c, float time)
