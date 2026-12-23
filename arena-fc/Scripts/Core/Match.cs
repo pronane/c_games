@@ -2845,10 +2845,12 @@ public sealed partial class MatchEngine
         // Speed from the distance to the target: ground passes arrive with a
         // weight that grows with the requested power; lofted/chipped balls
         // carry ~80% of the distance in the air and run on to the receiver.
-        float arrive = Mx.Clamp(power * .4f, 3.5f, 9f);
+        // #738: at FC 25 pace a pass is struck firmer and a long one hangs longer, as measured on eFootball 27
+        bool fc25Weight = Options.Pace == PaceProfile.Fc25 && !thrown;
+        float arrive = Mx.Clamp(power * .4f * (fc25Weight ? Fc25PassWeight : 1f), 3.5f, 9f);
         float speed = passType switch
         {
-            PassType.Lofted => Mx.Clamp(dist * .8f / 1.12f, 10f, 27f),
+            PassType.Lofted => Mx.Clamp(dist * .8f / (fc25Weight ? Fc25LoftHang : 1.12f), 10f, 27f),
             PassType.Chip => Mx.Clamp(dist * .8f / .65f, 6f, 20f),
             _ => Mx.Clamp(GroundSpeedFor(dist, arrive), 6f, 27f),
         };
@@ -2856,7 +2858,7 @@ public sealed partial class MatchEngine
         float loftY = passType switch
         {
             PassType.Driven => .45f,
-            PassType.Lofted => 5.5f,
+            PassType.Lofted => fc25Weight ? Fc25LoftHang * 9.81f * .5f : 5.5f,
             PassType.Threaded => .9f,
             PassType.Chip => 3.2f,
             _ => .45f,
@@ -4036,6 +4038,10 @@ public sealed partial class MatchEngine
     }
     /// <summary>Forward roll a lofted ball leaves the foot with, as a fraction of rolling.</summary>
     public const float LoftedLaunchRoll = .5f;
+    /// <summary>#738, FC 25 pace: how much firmer a ground pass arrives, and a lofted pass's time in the air (s).  Through the
+    /// radar tracker eFootball 27's 6-10 / 10-15 / 15-20 / 20-30 m balls average 11.0 / 11.5 / 13.4 / 12.8 m/s; ours were
+    /// 9.7 / 10.5 / 15.1 / 18.0 (weight 1, hang 1.12) and are 10.7 / 11.6 / 12.5 / 15.7 with these.</summary>
+    public const float Fc25PassWeight = 1.3f, Fc25LoftHang = 1.5f;
 
     /// <summary>Launch speed for a ground ball to cover <paramref name="dist"/> metres
     /// and still be travelling at <paramref name="arrive"/> m/s when it gets there,
