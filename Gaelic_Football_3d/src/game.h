@@ -207,6 +207,7 @@ typedef struct GamePlayer {
     float tackle_cooldown;
     int tackle_style;       /* GameTackleStyle of the current GAME_ACT_TACKLE */
     int tackle_due;         /* the swing has not landed: 1 fair approach, 2 going in from behind */
+    float held_time;        /* s a carrier is still held up by the men round him */
     float shove_x, shove_z; /* m/s a contest is still pushing him, dying away */
     /* --- v3 discipline --- */
     int yellow, black;      /* cards received */

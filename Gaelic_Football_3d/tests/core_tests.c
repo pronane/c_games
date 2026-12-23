@@ -473,6 +473,44 @@ static void test_tactical_tackles_land_at_contact(void)
     assert(swings >= 30 && landed >= 15 && won >= 5 && won < swings);
 }
 
+/* GAA-1102: a carrier who is stopped draws defenders in, and it always ends in bounded time. */
+static void test_held_up_carrier_draws_a_crowd(void)
+{
+    int seed, crowds = 0, passed = 0, longest = 0;
+    for (seed = 0; seed < 40; ++seed) {
+        GameState g;
+        int t, most = 0;
+        float top = 0.0f;
+        game_set_teams(&g, 0, 1, 9);
+        g.tactical_ai = g.ai_support = 1;
+        game_start_half(&g, 1);
+        g.rng = 1000u + (unsigned)seed * 7919u;
+        g.restart_pending = g.throw_in_active = 0; g.restart_type = GAME_RESTART_NONE; g.protect_time = 0.0f;
+        g.ball.in_flight = 0;
+        g.ball_team = 0; g.ball_player = 9; g.has_ball = 1;
+        g.players[0][9].x = g.players[0][9].last_x = 62.0f; g.players[0][9].z = g.players[0][9].last_z = 42.0f;
+        g.players[1][4].x = g.players[1][4].last_x = 62.9f; g.players[1][4].z = g.players[1][4].last_z = 42.2f;
+        g.players[1][5].x = g.players[1][5].last_x = 70.0f; g.players[1][5].z = g.players[1][5].last_z = 48.0f;
+        g.players[1][6].x = g.players[1][6].last_x = 69.0f; g.players[1][6].z = g.players[1][6].last_z = 36.0f;
+        g.players[0][9].held_time = 2.6f;
+        for (t = 0; t < 240 && g.players[0][9].held_time > 0.0f; ++t) {
+            int i, ring = 0;
+            const GamePlayer *c = &g.players[0][9];
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            for (i = 1; i < GAME_TEAM_SIZE; ++i)
+                if (hypotf(g.players[1][i].x - c->x, g.players[1][i].z - c->z) < 1.8f) ring++;
+            if (ring > most) most = ring;
+            if (t > 40) top = fmaxf(top, hypotf(c->vel_x, c->vel_z));
+        }
+        if (t > longest) longest = t;
+        crowds += most >= 2;
+        passed += g.players[0][9].action == GAME_ACT_HANDPASS;
+        assert(top < 3.0f);
+    }
+    printf("held up: %d of 40 drew a second man in, %d got a pass away, longest %.1f s\n", crowds, passed, longest / 60.0f);
+    assert(crowds >= 15 && passed >= 10 && passed < 40 && longest <= 160);
+}
+
 static void test_missed_cpu_tackle_keeps_off_ball_support(void)
 {
     GameState g;
@@ -2926,6 +2964,7 @@ int main(void)
     test_tackle_wins_possession();
     test_cpu_tackles_home_carrier_after_closing_down();
     test_tactical_tackles_land_at_contact();
+    test_held_up_carrier_draws_a_crowd();
     test_missed_cpu_tackle_keeps_off_ball_support();
     test_kick_curve_changes_ball_lateral_path();
     test_kicker_does_not_immediately_reclaim_own_kick();
