@@ -2542,7 +2542,8 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
             if (m->off || m->give_and_go_time <= 0.0f) continue;
             if (team == 0 && game->human_team[0] && player == game->selected_player) continue;
             if (game->human_team[team] && player == game->team_selected[team]) continue;
-            if (ai_handled[team][player] || player_busy(m)) continue;
+            /* The chaser, picker and carrier already have their orders for this tick. */
+            if (!ai_free(game, team, player, chasers)) continue;
             ai_handled[team][player] = 1;
             ai_move_to(game, m, team, player, m->x + dir * 16.0f, m->z, delta_time);
             set_ai_intent(game, m, GAME_AI_SUPPORT_DEEP, "1-2 overlap run");
@@ -2969,6 +2970,9 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                     if (call != GAME_TACKLE_OK && (*t_plan == 2 || (game->tactical_ai && *t_plan != 1))) {
                         /* still getting in front: no swing this time */
                     } else if (who->tackle_cooldown > 0.0f) {
+                        /* Returning here skipped the off-ball planners, so everybody else on the
+                         * pitch missed a stride. With carriers on the move that is every 0.2 s. */
+                        if (game->tactical_ai) goto position_off_ball;
                         return 1;
                     } else {
                         begin_action(who, GAME_ACT_TACKLE);
@@ -2979,6 +2983,7 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                                         carrier->x, carrier->z,
                                         call == GAME_TACKLE_BEHIND ? GAME_EVENT_TACKLE_BEHIND
                                                                   : GAME_EVENT_TACKLE_SHOULDER);
+                            if (game->tactical_ai && !game->restart_pending) goto position_off_ball;  /* advantage */
                             return 1;
                         }
                         roll = frand01(game);
@@ -2991,6 +2996,7 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                             separate_contact_pair(carrier_mut, who, 0.90f, 0.50f);
                             commit_foul(game, def, tackler, game->ball_player, foul, carrier->x, carrier->z,
                                         GAME_EVENT_FOUL_TACKLE);
+                            if (game->tactical_ai && !game->restart_pending) goto position_off_ball;  /* advantage */
                             return 1;
                         }
                         if (roll > miss_at) {
@@ -3003,7 +3009,7 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                         /* he rides it: knocked off his stride, still on his feet, ball still his */
                         separate_contact_pair(carrier_mut, who, 0.92f, 0.55f);
                         carrier_mut->stumble_time = 0.40f;
-                        return 1;
+                        goto position_off_ball;
                     }
                     if (swung) {
                         /* Legal shoulder-to-shoulder contact can stumble the carrier and spill loose */
