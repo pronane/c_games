@@ -815,7 +815,7 @@ static void test_strike_is_a_straight_red(void)
     for (i = 0; i < 40; i++) game_update(&game, input, 1.0f / 60.0f);
     assert(game.players[0][offender].off == 2);
     assert(game.card_type == GAME_CARD_RED);
-    assert(game.restart_pending && game.ball_team == 1);
+    assert(game.restart_pending && game_restart_team(&game) == 1);
     assert(game_players_on(&game, 0) == 14);
     assert(game.selected_player != offender);
 }
@@ -1737,7 +1737,7 @@ static void test_three_v_three_full_update_grace_both_teams(void)
         for (int tick = 0; tick < 5; ++tick) {
             game_update_two(&g, &idle, &idle, 1.0f / 30.0f);
             if (g.event == GAME_EVENT_THREE_V_THREE) {
-                assert(g.restart_pending && g.ball_team == 1 - team);
+                assert(g.restart_pending && game_restart_team(&g) == 1 - team);
                 called = 1;
                 break;
             }
@@ -2840,7 +2840,7 @@ static void test_gaelic_rules_boundary_edge_cases(void)
         if (game.event == GAME_EVENT_THREE_V_THREE) break;
     }
     assert(game.event == GAME_EVENT_THREE_V_THREE);
-    assert(game.restart_pending && game.ball_team == 1);
+    assert(game.restart_pending && game_restart_team(&game) == 1);
 }
 
 #define GAA_SYMMETRY_GAELIC 1

@@ -371,17 +371,21 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     tx = bx * (1.0f - wA) + cxS * wA + leadX * 0.30f;
     tz = bz * (1.0f - wA) + czS * wA + leadZ * 0.30f;
     tx = tm_clampf(tx, 5.0f, GAME_PITCH_LENGTH - 5.0f);
-    tz = tm_clampf(tz, 8.5f, GAME_PITCH_WIDTH - 8.5f); /* world tz in [-34, +34] inside [-38,40] */
+    tz = tm_clampf(tz, 8.5f, GAME_PITCH_WIDTH - 3.0f);
+    /* Never look so far ahead of a kick that a tight picture loses the ball behind it. */
+    tx = tm_clampf(tx, bx - 11.0f, bx + 11.0f);
 
     txW = tx - GAME_PITCH_LENGTH * 0.5f;
     tzW = tz - GAME_PITCH_WIDTH * 0.5f;
     tyW = tm_clampf(1.0f + 0.10f * tm_clampf(bh, 0.0f, 8.0f), 1.0f, 2.6f);
-    /* Aim a little nearer than the ball: more grass and players, less stand. */
-    desTgt = tcs_v3(txW, tyW, fminf(tzW + 3.0f, 37.0f));
+    /* Aim a little nearer than the ball: more grass and players, less stand. With play under the
+     * camera aim beyond it instead, so the picture still looks across the pitch and not down. */
+    desTgt = tcs_v3(txW, tyW, tzW + 3.0f - 5.0f * tm_clampf((tzW - 6.0f) / 26.0f, 0.0f, 1.0f));
 
     /* A gantry camera mostly pans; it slides along with about two thirds of the play. */
     posX = txW * 0.68f;
-    desPos = tcs_v3(tm_clampf(posX, -TCS_LANE_X, TCS_LANE_X), yMode, zMode);
+    desPos = tcs_v3(tm_clampf(posX, -TCS_LANE_X, TCS_LANE_X),
+                    yMode - (yMode - TCS_LANE_Y0) * tm_clampf((tzW - 6.0f) / 20.0f, 0.0f, 1.0f), zMode);
 
     {
         float dist = tcs_vlen(tcs_vsub(desPos, desTgt));

@@ -463,7 +463,7 @@ static int cmp_float(const void *a, const void *b)
 
 static void test_match_framing(void)
 {
-    enum { SEEDS = 5, TICKS = 3600 };
+    enum { SEEDS = 20, TICKS = 7200 };
     static float tilt[SEEDS * TICKS], height[SEEDS * TICKS], seen[SEEDS * TICKS];
     int n = 0, all = 0, ball_out = 0, seed, tick, enough = 0, cuts = 0;
     float zoom_worst = 0.0f;
@@ -522,7 +522,7 @@ static void test_match_framing(void)
     assert(tilt[n / 10] >= 10.0f && tilt[n * 9 / 10] <= 28.0f);
     assert(height[n / 2] >= 0.09f && height[n / 2] <= 0.12f);
     assert(zoom_worst < 3.0f);
-    assert(cuts <= SEEDS * 6);      /* only when the ball is placed for a restart: a few a minute at most */
+    assert(cuts <= SEEDS * 12);      /* only when the ball is placed for a restart: a few a minute at most */
 }
 
 /* ---------- 5. sim invariance over 3600 ticks ---------- */
