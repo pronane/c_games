@@ -98,7 +98,7 @@
    "id": "afl_wrap_tackle",
    "category": "Tackle",
    "ballState": "Contested",
-   "contactFraction": 0.4615,
+   "contactFraction": 0.3485,
    "footPlantFrames": [],
    "footPlantSides": [],
    "rootVelocityX": 0.0,
@@ -111,22 +111,138 @@
    ],
    "boneCount": 52,
    "loop": false,
-   "duration": 1.733333,
-   "about": "long step in, arms round the ball carrier, down on one knee",
-   "source": {
-    "motion": "sprite_forge/motion_library_owned/mz_rugby_tackle.json",
-    "sha256": "668f1bdcf22f10738bf20bf736ec570f2c861a005ca192275a2e2fb3a038e462",
-    "licence": {
-     "spdx": "LicenseRef-Owned-Meshy",
-     "custom_text": "",
-     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
-     "source_url": "https://www.meshy.ai (Text to Motion)",
-     "redistribution": "yes",
-     "attribution": "",
-     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
-     "ml_training": "unknown"
+   "duration": 2.2,
+   "about": "long step in, arms round the ball carrier, down on one knee with him, up again",
+   "source": [
+    {
+     "motion": "sprite_forge/motion_library_owned/mz_rugby_tackle.json",
+     "sha256": "668f1bdcf22f10738bf20bf736ec570f2c861a005ca192275a2e2fb3a038e462",
+     "licence": {
+      "spdx": "LicenseRef-Owned-Meshy",
+      "custom_text": "",
+      "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+      "source_url": "https://www.meshy.ai (Text to Motion)",
+      "redistribution": "yes",
+      "attribution": "",
+      "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+      "ml_training": "unknown"
+     }
+    },
+    {
+     "motion": "sprite_forge/motion_library_owned/mz_rugby_get_up.json",
+     "sha256": "ffd4479c3275e06518e544ca232dbfb488816ce0afad98ff941ab288a177afa1",
+     "licence": {
+      "spdx": "LicenseRef-Owned-Meshy",
+      "custom_text": "",
+      "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+      "source_url": "https://www.meshy.ai (Text to Motion)",
+      "redistribution": "yes",
+      "attribution": "",
+      "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+      "ml_training": "unknown"
+     }
     }
-   }
+   ]
+  },
+  {
+   "id": "afl_tackled_forward",
+   "category": "Recovery",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.8,
+   "about": "brought down from behind: knees, chest, then up off his hands",
+   "source": [
+    {
+     "motion": "sprite_forge/motion_library_owned/mz_soccer_fall_tripped.json",
+     "sha256": "3596e06d6124881cbb897498b3d79e3ade5c430b533675cf8720b4aea5aaca9d",
+     "licence": {
+      "spdx": "LicenseRef-Owned-Meshy",
+      "custom_text": "",
+      "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+      "source_url": "https://www.meshy.ai (Text to Motion)",
+      "redistribution": "yes",
+      "attribution": "",
+      "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+      "ml_training": "unknown"
+     }
+    },
+    {
+     "motion": "sprite_forge/motion_library_owned/mz_soccer_get_up.json",
+     "sha256": "b8050b3bdfa55fc2264e8aa600143c81dcfd04371f6a7f41fc2a3887c8059d2f",
+     "licence": {
+      "spdx": "LicenseRef-Owned-Meshy",
+      "custom_text": "",
+      "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+      "source_url": "https://www.meshy.ai (Text to Motion)",
+      "redistribution": "yes",
+      "attribution": "",
+      "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+      "ml_training": "unknown"
+     }
+    }
+   ]
+  },
+  {
+   "id": "afl_tackled_back",
+   "category": "Recovery",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.833333,
+   "about": "driven onto his back, sits up and gets to his feet",
+   "source": [
+    {
+     "motion": "sprite_forge/motion_library_owned/mz_soccer_fall_pushed.json",
+     "sha256": "eb4d64bb57edd87fa73a281cd7ae92e2334ab5c26c203a4d1a444c66ade3cca3",
+     "licence": {
+      "spdx": "LicenseRef-Owned-Meshy",
+      "custom_text": "",
+      "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+      "source_url": "https://www.meshy.ai (Text to Motion)",
+      "redistribution": "yes",
+      "attribution": "",
+      "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+      "ml_training": "unknown"
+     }
+    },
+    {
+     "motion": "sprite_forge/motion_library_owned/mz_rugby_get_up.json",
+     "sha256": "ffd4479c3275e06518e544ca232dbfb488816ce0afad98ff941ab288a177afa1",
+     "licence": {
+      "spdx": "LicenseRef-Owned-Meshy",
+      "custom_text": "",
+      "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+      "source_url": "https://www.meshy.ai (Text to Motion)",
+      "redistribution": "yes",
+      "attribution": "",
+      "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+      "ml_training": "unknown"
+     }
+    }
+   ]
   }
  ]
 }

@@ -244,6 +244,8 @@ const ONE_SHOT_ANIMS: Record<string, string> = {
   pickup: 'pickup',
   celebrate: 'celebrate_jump',
   hit_deck: 'knocked_down',
+  tackled_forward: 'tackled_forward',
+  tackled_back: 'tackled_back',
 };
 
 /** Route the kick one-shot by context: stationary players punt with a set shot,
@@ -400,7 +402,7 @@ export class MotionBinding {
         const contact = effectiveContactFraction(meta);
         const donePhase = meta.loop
           ? (contact > 0 ? Math.min(0.90, contact + 0.30) : 0.88)
-          : (contact > 0 ? Math.min(0.96, contact + 0.30) : 0.999);
+          : (contact > 0 && meta.category !== 'Tackle' ? Math.min(0.96, contact + 0.30) : 0.97);
         if (this.state.phase >= donePhase) {
           this.forcedClip = null;
         }

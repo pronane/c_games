@@ -44,7 +44,7 @@
       "id": "possession-acquisition-change",
       "group": "possession",
       "description": "Scripted human input trace over live play; proves possession acquisition and change against the authoritative holder stream (regression for #520: diagnostics cross-checked against tackle events).",
-      "seed": 3822,
+      "seed": 3823,
       "matchOptions": {
         "quarterSeconds": 60,
         "quarters": 1,

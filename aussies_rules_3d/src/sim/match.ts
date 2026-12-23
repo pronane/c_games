@@ -16,6 +16,7 @@ import { attackGoalX, clampInside, defendGoalX, isOutOfBounds } from '../rules/f
 import { stepLocomotion } from './locomotion';
 import { goalWindow, normalSample, kickSpread } from './shot';
 import { TeamPlan } from './teamPlan';
+import { TackleFalls } from './tackleFall';
 import { TackleProbe } from './tackleProbe';
 import { RulesEngine } from '../rules/engine';
 import { launchHandball, launchKick, stepBall, predictDrop } from './ball';
@@ -90,6 +91,9 @@ export class MatchSim {
   private cpuTacklerId = -1;
   private cpuCarrierId = -1;
   private teamPlan = new TeamPlan();
+  private falls = new TackleFalls();
+  /** The man under a tackle that ended in a ball-up: he has the ball until the umpire takes it. */
+  private heldInId = -1;
   readonly tackleProbe = new TackleProbe();
   readonly diagnostics = { tackles: 0, misses: 0, frees: 0, ballUps: 0, whistles: 0, liveSeconds: 0,
     freesByReason: {} as Record<string, number>, lastTackles: [] as { tackler: number; carrier: number; phase: string; distance: number; outcome: string }[] };
@@ -148,7 +152,7 @@ export class MatchSim {
     }
     const s = this.engine.state;
     const b = s.ball;
-    const candidates = s.players.filter((p) => p.team === this.humanTeam && !p.onBench);
+    const candidates = s.players.filter((p) => p.team === this.humanTeam && !p.onBench && !p.down);
     if (candidates.length === 0) return;
 
     // Free kicks / kick-ins to the human team: control the taker.
@@ -251,7 +255,7 @@ export class MatchSim {
     const s = this.engine.state;
     const b = s.ball;
     const candidates = s.players
-      .filter((p) => p.team === this.humanTeam && !p.onBench && p.id !== this.controlledId)
+      .filter((p) => p.team === this.humanTeam && !p.onBench && !p.down && p.id !== this.controlledId)
       .sort(
         (a, c) =>
           (a.x - b.x) ** 2 + (a.z - b.z) ** 2 - ((c.x - b.x) ** 2 + (c.z - b.z) ** 2)
@@ -286,6 +290,7 @@ export class MatchSim {
     const wasPhase = s.phase;
     this.engine.step(dt);
     if (s.phase !== wasPhase) {
+      if (s.phase === 'centreBallUp' || s.phase === 'kickIn' || s.phase === 'quarterBreak') this.falls.clear();
       this.liveTime = 0;
       this.pickControlled();
     } else {
@@ -346,6 +351,15 @@ export class MatchSim {
         const stillCarrier = b.mode === 'held' && b.holderId === p.id && p.id !== this.controlledId;
         if (!stillCarrier) p.disposalWindup = null;
       }
+      if (p.down) { // where he goes is the tackle's business: see falls.step
+        p.disposalWindup = null;
+        if (p.tackleCooldown > 0) p.tackleCooldown = Math.max(0, p.tackleCooldown - dt);
+        this.decisionObserver?.(p.id, { ...emptyIntent() }, {
+          intent: 'tackle_recovery', reason: 'authoritative tackle: held, grounded or getting up',
+          owner: 'other_ai', targetStatus: 'not_applicable', assignmentStatus: 'not_applicable',
+        });
+        continue;
+      }
       let intent: AiIntent | HumanIntent;
       if (p.id === this.controlledId) {
         p.disposalWindup = null;
@@ -404,9 +418,11 @@ export class MatchSim {
       }
     }
 
-    this.separatePlayers();
+    this.falls.step(dt);
+    this.separatePlayers(dt);
 
     // ------------------------------------------------------------- ball
+    this.carryDeadBall(b);
     if (b.mode === 'held' && carrier) {
       const fwd = carrier.facing;
       b.x = carrier.x + Math.cos(fwd) * 0.55;
@@ -531,7 +547,7 @@ export class MatchSim {
     return this.difficulty === 'rookie' ? 0.94 : this.difficulty === 'club' ? 0.99 : 1;
   }
 
-  private separatePlayers(): void {
+  private separatePlayers(dt: number): void {
     const ps = this.engine.state.players.filter((p) => !p.onBench);
     for (let i = 0; i < ps.length; i++) {
       for (let j = i + 1; j < ps.length; j++) {
@@ -541,13 +557,14 @@ export class MatchSim {
         const dz = c.z - a.z;
         const d = Math.hypot(dx, dz);
         if (d > 0.001 && d < SEPARATION_RADIUS * 2) {
-          const push = (SEPARATION_RADIUS * 2 - d) * 0.4;
+          const soft = (SEPARATION_RADIUS * 2 - d) * 0.4;
+          const push = Math.min(soft, this.falls.separationCap(a.id, c.id, dt) ?? soft);
+          if (push <= 0) continue;
           const nx = dx / d;
           const nz = dz / d;
-          a.x -= nx * push;
-          a.z -= nz * push;
-          c.x += nx * push;
-          c.z += nz * push;
+          // A man on the ground is not shoved along it; the one on his feet goes round.
+          if (!a.down) { a.x -= nx * push; a.z -= nz * push; }
+          if (!c.down) { c.x += nx * push; c.z += nz * push; }
           this.physicsObserver?.(a.id, 'contact', 'authoritative player-separation correction');
           this.physicsObserver?.(c.id, 'contact', 'authoritative player-separation correction');
         }
@@ -574,7 +591,7 @@ export class MatchSim {
     if (!groundPickup && !markCatch && !handballReceive) return;
     const candidates = s.players.filter(
       (p) =>
-        !p.onBench &&
+        !p.onBench && !p.down &&
         !(p.id === this.kickGraceId && this.kickGraceT > 0) &&
         Math.hypot(p.x - b.x, p.z - b.z) < CATCH_RADIUS &&
         b.y < 2.65
@@ -593,7 +610,7 @@ export class MatchSim {
       let spoiler: PlayerState | null = null;
       let reach = SPOIL_RADIUS;
       for (const p of s.players) {
-        if (p.onBench || p.team === winner.team) continue;
+        if (p.onBench || p.down || p.team === winner.team) continue;
         // In reach of the ball, or body to body with the man under it.
         const d = Math.min(Math.hypot(p.x - b.x, p.z - b.z), Math.hypot(p.x - winner.x, p.z - winner.z));
         if (d < reach) { reach = d; spoiler = p; }
@@ -625,7 +642,7 @@ export class MatchSim {
     const s = this.engine.state;
     const RESTART_PHASES = new Set(['kickIn', 'centreBallUp', 'ballUp', 'throwIn', 'freeKick']);
     this.tackleProbe.heldTicks++;
-    const opponents = s.players.filter(p => !p.onBench && p.team !== carrier.team);
+    const opponents = s.players.filter(p => !p.onBench && !p.down && p.team !== carrier.team);
     const nearest = Math.min(...opponents.map(p => Math.hypot(p.x - carrier.x, p.z - carrier.z)));
     this.tackleProbe.nearestDistance = Number.isFinite(nearest) ? nearest : null;
     if (nearest <= 5) this.tackleProbe.pressureTicks++;
@@ -634,7 +651,7 @@ export class MatchSim {
     let nearestAiDist = Infinity;
 
     for (const p of s.players) {
-      if (p.onBench || p.team === carrier.team || p.id === carrier.id) continue;
+      if (p.onBench || p.down || p.team === carrier.team || p.id === carrier.id) continue;
       const d = Math.hypot(p.x - carrier.x, p.z - carrier.z);
       // AI opponents get considered out to their commit range; the separation
       // force holds bodies at ~1.7 m, so the old 1.55 m cutoff was unreachable.
@@ -700,19 +717,56 @@ export class MatchSim {
     // This controller performs standing wraps only: being behind is legal and
     // is not evidence of a push. High/push actions need actual action geometry.
     // The rules engine retains and tests all illegal-contact decisions.
+    // Caught in the act of kicking or handballing: the ball is jolted out and play goes on.
+    const disposing = carrier.disposalWindup != null;
     const ctx = {
       priorOpportunity: false,
       highContact: false,
       backContact: false,
       incorrectDisposal: false,
-      attemptedDisposal: false,
-      ballSpilledFree: false,
+      attemptedDisposal: disposing,
+      ballSpilledFree: disposing,
     };
+    const { vx, vz } = carrier;
     this.engine.onTackle(tackler.id, carrier.id, ctx);
+    carrier.disposalWindup = null;
+    const b = s.ball;
+    if (b.mode === 'loose') this.spillBall(b, carrier, vx, vz);
+    this.heldInId = s.phase === 'ballUp' ? carrier.id : -1;
+    this.falls.start(tackler, carrier);
+    if (!this.attract && (carrier.id === this.controlledId || tackler.id === this.controlledId)) this.pickControlled(true);
     this.diagnostics.lastTackles.push({ tackler: tackler.id, carrier: carrier.id,
       phase: s.phase, distance: +Math.hypot(tackler.x - carrier.x, tackler.z - carrier.z).toFixed(2),
       outcome: s.phase === 'freeKick' ? s.freeKick?.reason ?? 'freeKick' : s.phase });
     if (this.diagnostics.lastTackles.length > 12) this.diagnostics.lastTackles.shift();
+  }
+
+  /** The ball comes out in front of the tackled man, with some of his pace on it. */
+  private spillBall(b: BallState, carrier: PlayerState, vx: number, vz: number): void {
+    const a = carrier.facing + (this.rng() - 0.5) * 1.6;
+    const out = 2 + this.rng() * 2.5;
+    b.x = Math.fround(carrier.x + Math.cos(a) * 0.6);
+    b.z = Math.fround(carrier.z + Math.sin(a) * 0.6);
+    b.y = 1;
+    b.vx = Math.fround(vx * 0.5 + Math.cos(a) * out);
+    b.vz = Math.fround(vz * 0.5 + Math.sin(a) * out);
+    b.vy = 1.5;
+    this.runSinceBounce = 0;
+  }
+
+  /** Before a ball-up the ball stays under the tackled man, then goes up from the restart spot. */
+  private carryDeadBall(b: BallState): void {
+    const s = this.engine.state;
+    const man = s.phase === 'ballUp' && this.heldInId >= 0 ? s.players.find((p) => p.id === this.heldInId) : undefined;
+    if (!man || b.mode !== 'dead') return;
+    const left = this.engine.restartIn;
+    const k = Math.max(0, Math.min(1, 1 - (left - 0.1) / 0.7));
+    const ahead = 0.45;
+    const x = man.x + Math.cos(man.facing) * ahead;
+    const z = man.z + Math.sin(man.facing) * ahead;
+    b.x = Math.fround(x + (s.restartX - x) * k);
+    b.z = Math.fround(z + (s.restartZ - z) * k);
+    b.y = Math.fround(man.down && k === 0 ? Math.max(0.25, b.y - 0.03) : 0.25 + 1.85 * k * k);
   }
 
   private handleGoalLine(side: 1 | -1, before: { x: number; z: number }): void {
@@ -866,7 +920,7 @@ export class MatchSim {
     let best: PlayerState | null = null;
     let bestScore = -Infinity;
     for (const q of s.players) {
-      if (q.team !== carrier.team || q.id === carrier.id || q.onBench) continue;
+      if (q.team !== carrier.team || q.id === carrier.id || q.onBench || q.down) continue;
       const rx = q.x - carrier.x;
       const rz = q.z - carrier.z;
       const dist = Math.hypot(rx, rz);
@@ -876,7 +930,7 @@ export class MatchSim {
       if (ang > maxAngle) continue;
       let space = 12;
       for (const o of s.players) {
-        if (o.team === carrier.team || o.onBench) continue;
+        if (o.team === carrier.team || o.onBench || o.down) continue;
         space = Math.min(space, Math.hypot(o.x - q.x, o.z - q.z));
       }
       const score =
@@ -951,7 +1005,7 @@ export class MatchSim {
     const setShot = s.phase === 'freeKick';
     this.engine.onKick(p.id);
     // Spray is judged where the ball leaves the boot, not where he chose to kick.
-    const pressured = s.players.some((q) => q.team !== p.team && !q.onBench && Math.hypot(q.x - p.x, q.z - p.z) < 3.2);
+    const pressured = s.players.some((q) => q.team !== p.team && !q.onBench && !q.down && Math.hypot(q.x - p.x, q.z - p.z) < 3.2);
     const spread = kickSpread(p, this.difficulty, { setShot, pressured });
     let { aimX, aimZ, power } = w;
     if (w.shot) {

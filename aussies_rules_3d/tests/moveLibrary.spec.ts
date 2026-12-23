@@ -7,6 +7,7 @@ import { loadStadiumGeometry } from './stadiumGeometry';
 import { MotionDatabase, MotionEngine, effectiveContactFraction, parseClipManifest } from '../src/motion';
 import { MotionBinding, type MotionAssets } from '../src/render/motionBinding';
 import { markStyle } from '../src/render/players';
+import { CARRIER_DOWN_S } from '../src/sim/tackleFall';
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../public/assets/${name}`, import.meta.url), 'utf8'));
 const library = read('afl_moves.json');
@@ -42,13 +43,19 @@ function player(speed: number) {
 }
 
 describe('move library (tools/build_moves.py)', () => {
-  it('ships four licensed moves with measured contacts', () => {
+  it('ships licensed moves, with a measured contact for each one that touches something', () => {
     expect(library.clips.map((c: { id: string }) => c.id)).toEqual(
-      ['afl_running_kick', 'afl_overhead_mark', 'afl_leaping_mark', 'afl_wrap_tackle']);
+      ['afl_running_kick', 'afl_overhead_mark', 'afl_leaping_mark', 'afl_wrap_tackle',
+        'afl_tackled_forward', 'afl_tackled_back']);
     for (const c of library.clips) {
-      expect(c.contactFraction).toBeGreaterThan(0.2);
-      expect(c.contactFraction).toBeLessThan(0.7);
-      expect(c.source.motion ? c.source.licence.redistribution : c.source.asset).toBeTruthy();
+      if (c.category === 'Recovery') expect(c.contactFraction).toBe(-1);
+      else {
+        expect(c.contactFraction).toBeGreaterThan(0.2);
+        expect(c.contactFraction).toBeLessThan(0.7);
+      }
+      for (const source of [c.source].flat()) {
+        expect(source.motion ? source.licence.redistribution : source.asset).toBeTruthy();
+      }
       expect(assets.moves!.some((a) => a.name === c.id)).toBe(true);
     }
   });
@@ -109,5 +116,20 @@ describe('move library (tools/build_moves.py)', () => {
   it('chooses the mark by the height of the ball', () => {
     expect([1.0, 1.5, 1.7, 2.1, 2.4].map(markStyle)).toEqual(
       ['mark_chest', 'mark_chest', 'mark_jump', 'mark_jump', 'mark_speccy']);
+  });
+
+  it.each(['tackled_forward', 'tackled_back'])('%s puts him on the ground and back on his feet', (anim) => {
+    const p = player(0);
+    for (let i = 0; i < 20; i++) p.step('None', 'move');
+    const standing = p.at('head').y;
+    p.binding.forceOneShot(anim);
+    let lowest = 9;
+    for (let i = 0; i < Math.round(CARRIER_DOWN_S / DT) + 12; i++) {
+      p.step('None', 'move');
+      lowest = Math.min(lowest, p.at('head').y);
+      for (const bone of ['head', 'pelvis', 'hand_l', 'hand_r']) expect(p.at(bone).y).toBeGreaterThan(-0.05);
+    }
+    expect(lowest).toBeLessThan(0.6);
+    expect(p.at('head').y).toBeGreaterThan(standing * 0.93);
   });
 });

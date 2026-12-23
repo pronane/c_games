@@ -50,6 +50,7 @@ import {
   syncPlayerViews,
   syncReplayPlayerViews,
   triggerOneShot,
+  triggerTackle,
   markStyle,
   PlayerView,
   Teams,
@@ -171,6 +172,8 @@ class Game {
   private watched = new WatchedMatch();
   private pendingContact: { playerId: number; kind: 'kick' | 'handball' | 'catch' | 'pickup' } | null = null;
   private prevBallY = 0.15;
+  /** Who had the ball going into the current tick. */
+  private prevHolderId: number | null = null;
   private captureTick = 0;
   private menuHistory: { ticks: number; view: string; position: number[] } | null = null;
   private stadiumCutaway?: ReturnType<typeof createStadiumCutaway>;
@@ -1438,6 +1441,7 @@ class Game {
         switchPlayer: i === 0 ? intent.switchPlayer : false,
       };
       const updateStart = timing ? performance.now() : 0;
+      if (sim.state.ball.mode === 'held') this.prevHolderId = sim.state.ball.holderId;
       const events = sim.update(SPORTS_FIXED_DT, AB_MATCH ? (isPressureFixture(AB_FIXTURE) ? pressureIntent(AB_FIXTURE, this.captureTick++) : isAerialFixture(AB_FIXTURE) || isBallFixture(AB_FIXTURE) ? (this.captureTick++, emptyHumanIntent()) : captureIntent(this.captureTick++)) : sub);
       if (timing) timing.update += performance.now() - updateStart;
       if (!AB_MATCH) this.replayBuffer.push(sim.state);
@@ -1680,8 +1684,7 @@ class Game {
         }
         case 'tackle': {
           this.audio.kick(0.4);
-          const view = e.playerId !== undefined ? this.views.get(e.playerId) : undefined;
-          if (view) triggerOneShot(view, 'tackle');
+          if (e.playerId !== undefined) triggerTackle(this.views, sim.state, e.playerId, this.prevHolderId);
           if (e.playerId === sim.controlledId || sim.state.ball.holderId === sim.controlledId) {
             this.input.rumble(0, 0.55, 0.35, 160);
           }

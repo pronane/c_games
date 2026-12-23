@@ -1,5 +1,6 @@
 import { ownedClip } from '../motion/ownedClips';
 import { playerModelYaw } from '../sim/locomotion';
+import { fallsBackwards } from '../sim/tackleFall';
 /**
  * Players — the rigged, skinned, animated footballers in `assets/afl_player.glb`
  * (five detailed Sprite Forge players, see tools/build_sforge_players.py; the
@@ -56,7 +57,7 @@ export interface Teams {
 
 export type PlayerAnim =
   | 'idle' | 'walk' | 'run' | 'sprint' | 'run_ball' | 'kick' | 'handball'
-  | 'tackle' | 'mark_chest' | 'mark_jump' | 'mark_speccy' | 'pickup' | 'celebrate' | 'hit_deck';
+  | 'tackle' | 'mark_chest' | 'mark_jump' | 'mark_speccy' | 'pickup' | 'celebrate' | 'hit_deck' | 'tackled_forward' | 'tackled_back';
 
 /** Appearances a squad file carries: `v0_`, `v1_`... taken from its node names. */
 export function variantPrefixes(scene: THREE.Object3D): string[] {
@@ -90,6 +91,8 @@ const CLIP_ALIASES: Record<string, string> = {
   pickup: 'pickup',
   celebrate: 'celebrate_jump',
   hit_deck: 'knocked_down',
+  tackled_forward: 'knocked_down',
+  tackled_back: 'knocked_down',
 };
 
 /** Per-anim default playback rate (sprint plays the run clip faster). */
@@ -293,7 +296,7 @@ export function createPlayerViews(
       const clip = clips.get(ownedClip(gameName === 'sprint' ? 'sprint' : clipName, clips)) ?? clips.get(clipName);
       if (!clip) continue;
       const action = mixer.clipAction(clip);
-      if (gameName === 'kick' || gameName === 'handball' || gameName === 'tackle' || gameName === 'mark_jump' || gameName === 'hit_deck') {
+      if (gameName === 'kick' || gameName === 'handball' || gameName === 'tackle' || gameName === 'mark_jump' || gameName === 'hit_deck' || gameName === 'tackled_forward' || gameName === 'tackled_back') {
         action.setLoop(THREE.LoopOnce, 1);
         action.clampWhenFinished = true;
       }
@@ -734,7 +737,9 @@ export function syncPlayerViews(
         view.current !== 'handball' &&
         view.current !== 'tackle' &&
         view.current !== 'mark_jump' &&
-        view.current !== 'hit_deck' ||
+        view.current !== 'hit_deck' &&
+        view.current !== 'tackled_forward' &&
+        view.current !== 'tackled_back' ||
         view.actions.get(view.current)?.isRunning() === false
       ) {
         playAnim(view, anim);
@@ -770,6 +775,16 @@ export function triggerOneShot(view: PlayerView, anim: PlayerAnim): void {
     return;
   }
   playAnim(view, anim, 0.08);
+}
+
+/** Both men's part in a tackle. `carrierId` is whoever had the ball going into it. */
+export function triggerTackle(views: Map<number, PlayerView>, state: MatchState, tacklerId: number, carrierId: number | null): void {
+  const tackler = state.players.find((p) => p.id === tacklerId);
+  const carrier = state.players.find((p) => p.id === carrierId);
+  const on = views.get(tacklerId);
+  if (on) triggerOneShot(on, 'tackle');
+  const under = carrier ? views.get(carrier.id) : undefined;
+  if (under && tackler && carrier && carrier.down) triggerOneShot(under, fallsBackwards(tackler, carrier) ? 'tackled_back' : 'tackled_forward');
 }
 
 /** Sync player meshes to an immutable ReplayFrame during slow-mo instant replay (#695). */
