@@ -1138,8 +1138,8 @@ static void cradleBall(AnimState *s, int clip)
     memcpy(saved, s->pose, sizeof(Transform) * (size_t)nb);
     tuck = Clamp((s->speed - 4.2f) / 3.2f, 0.0f, 1.0f);
     chest = s->pose[boneSpine].translation;
-    if (nb < 52) {
-        /* Hurler 18-joint rig: right hand holds the hurley, left hand carries/protects the sliotar near the chest. */
+    if (boneHurley >= 0) {
+        /* Hurler rig: right hand holds the hurley, left hand carries/protects the sliotar near the chest. */
         ball = (Vector3){
             chest.x + Lerp(0.10f, 0.07f, tuck),
             chest.y + Lerp(0.02f, 0.05f, tuck),
@@ -1649,6 +1649,33 @@ static void updatePoseBlend(AnimState *s, int clip, float t, float dt)
     if (poseFar) s->blend = 1.0f;
     else if (s->blend < 1.0f) s->blend = fminf(1.0f, s->blend + dt / blendTime);
 }
+/* Collarbones, twist, joint volume, toes and fingers follow the finished pose (shared motion engine, #830). */
+static AMRig playerRig;
+static const char *rigBoneName(const void *ctx, int bone) { (void)ctx; return MODEL_BONES(model)[bone].name; }
+static void initPlayerRig(void)
+{
+    Transform bind[MAX_BONES];
+    int i, nb = MODEL_BONECOUNT(model);
+    for (i = 0; i < nb; i++) bind[i] = bindOf(i);
+    i = am_rig_init(&playerRig, nb, (const float *)bind, (int)(sizeof(Transform)/sizeof(float)), rigBoneName, NULL);
+    TraceLog(LOG_INFO, "GAME: player rig has %d joints, %d driven by the motion engine", nb, i);
+}
+static void driveRigHelpers(AnimState *s)
+{
+    static const float GRIP[5] = { 1.0f, 0.94f, 0.98f, 1.0f, 1.0f };
+    AMRigDrive d;
+    int k, idx = (int)(s - as), official = idx >= 2 * GAME_TEAM_SIZE;
+    float hold = cradleWeight(s), run = Clamp(s->speed / 7.0f, 0.0f, 1.0f);
+    if (playerRig.count <= 0) return;
+    am_rig_drive_default(&d);
+    for (k = 0; k < 5; k++) {
+        float rest = Lerp(d.curl[0][k], 0.42f, run);          /* running hands half close */
+        d.curl[0][k] = Lerp(rest, 0.36f, hold);               /* and open round the sliotar */
+        d.curl[1][k] = official ? rest : GRIP[k];             /* right hand stays shut on the hurley */
+    }
+    am_rig_apply(&playerRig, (float *)s->pose, (int)(sizeof(Transform)/sizeof(float)), &d);
+}
+
 static void poseCharacter(AnimState *s, int clip, float t, float dt)
 {
     int nb = MODEL_BONECOUNT(model);
@@ -1726,6 +1753,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     plantFeet(s, dt);
     weightOntoStance(s);
     coordinateTurn(s);
+    driveRigHelpers(s);
     uploadPose(s, &lm);
     s->poseValid = 1;
     s->poseTime = GetTime();
@@ -1941,7 +1969,7 @@ static Vector3 seatCatchBall(const AnimState *s, const GamePlayer *p, Vector3 ho
     float palm[3], normal[3] = { 0.0f, 0.0f, 1.0f };
     int n;
     if (!s->poseValid || boneHandL < 0) return hold;
-    if (MODEL_BONECOUNT(model) >= 52 && boneHandR >= 0) {
+    if (boneHurley < 0 && MODEL_BONECOUNT(model) >= 52 && boneHandR >= 0) {
         n = gripCollect(s->pose, joints, 10);
         if (n > 0 && boneSpine >= 0) {
             Vector3 chest = s->pose[boneSpine].translation;
@@ -6142,11 +6170,11 @@ static void checkHold(const char *tag)
         fprintf(stderr, "ball is %.3f m from the nearer wrist (%s)\n", fminf(dl, dr), tag);
         exit(2);
     }
-    if (nb >= 52 && s->speed < 4.0f && (dl > 0.22f || dr > 0.22f)) {
+    if (boneHurley < 0 && nb >= 52 && s->speed < 4.0f && (dl > 0.22f || dr > 0.22f)) {
         fprintf(stderr, "standing carry should use both hands (%s: L %.3f R %.3f)\n", tag, dl, dr);
         exit(2);
     }
-    if (nb < 52 && s->speed < 4.0f && dl > 0.22f) {
+    if (boneHurley >= 0 && s->speed < 4.0f && dl > 0.22f) {
         fprintf(stderr, "standing carry left hand did not hold sliotar (%s: L %.3f R %.3f)\n", tag, dl, dr);
         exit(2);
     }
@@ -6560,6 +6588,7 @@ int main(int argc, char **argv)
                 TraceLog(LOG_INFO, "GAME: motion matching mode %s%s", modeNames[matchMode],
                          matchModelLoaded ? "" : " (database fallback)");
         }
+        initPlayerRig();
         pickFootProbe();
         attachBoneAttributes(&model);
         if (haveLit) for (int m = 0; m < model.materialCount; m++) model.materials[m].shader = gpuSkin ? skinShader : litShader;

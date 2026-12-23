@@ -289,3 +289,10 @@ of binary interchangeability across operating systems or architectures. Exact
 cross-platform floating-point determinism and a portable cache format are not
 established. The existing struct API and Python reference remain available;
 `tests/test_opaque_abi.py` is a separate ctypes example using no struct layout.
+
+## Rig helpers
+
+`am_rig_init` / `am_rig_apply` drive the extra joints a detailed player mesh needs: collarbones, shoulder caps, forearm twist, elbow, knee and
+hip volume, toes and fingers. They are worked out from the finished main pose each frame, after IK, so they follow any clip. Joints are found
+by name (see `arena_motion.h`), and a rig without them is left alone. This is presentation only and never feeds the simulation. Hurling uses
+it with 62 joints, 44 of them driven here. `sprite_forge/sforge/herofit.py` builds matching meshes.
