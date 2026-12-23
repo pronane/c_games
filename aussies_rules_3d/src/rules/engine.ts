@@ -791,14 +791,22 @@ export class RulesEngine {
     // Physics may report a post strike; the pure law function classifies the
     // crossing either way, and both agree on the scoring outcome (a post hit
     // is a behind for the attacking side). One source of truth, fully tested.
-    const outcome = scoreLineOutcome(b, crossX, crossZ, null, opts.deliberateRush ?? false);
+    const classify = (z: number) => scoreLineOutcome(b, crossX, z, null, opts.deliberateRush ?? false);
+    let outcome = classify(crossZ);
+    if (outcome.kind === 'none' && opts.postHit) {
+      // The physics post is a little wider (0.45 m) than the law's (0.3 m), so a
+      // strike on the outside of a behind post came back as no outcome at all.
+      const post = opts.postHit === 'goalPost' ? FIELD.goalPostHalf : FIELD.behindPostHalf;
+      outcome = classify(Math.sign(crossZ) * post);
+    }
+    // Nothing happened, so play goes on. Killing the ball here left the match
+    // frozen in live play until the siren.
+    if (outcome.kind === 'none') return;
 
     b.mode = 'dead';
     b.holderId = null;
 
     switch (outcome.kind) {
-      case 'none':
-        return;
       case 'behindPostOnFull': {
         // Behind post on the full → free kick to the opposition beside the post.
         this.emit({ type: 'outOnTheFull', team: outcome.freeKickTeam, x: crossX, z: crossZ });
