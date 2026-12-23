@@ -3,13 +3,13 @@
   "scenarioId": "ai-vs-ai-live-match",
   "seed": 20261030,
   "cameraPathId": "broadcast-camera-view:broadcast",
-  "simTraceSha256": "ebfa11478515689ddb3894c0d3b3b777e932514a07b5325c090774dae3aece3b",
-  "eventTraceSha256": "625a93c92cde0142476e75bd34f081e9cdf795280b1a3617be8f72a16cb8a076",
+  "simTraceSha256": "983af24bb1f140ee6e2475707f2328e5b7631cc3f29797e4f9986396f0520328",
+  "eventTraceSha256": "d3a3b0171e2db2d12710bd610f106ced11f6254e3b25f2a2f33406c6c6f7620b",
   "durationSeconds": 60,
   "provenance": {
-    "repoSha": "70063540917e78df5c37c187fa635915f2e1e770",
+    "repoSha": "af5809b3fd3a99b876d83b8c9cd58725d61f68ce",
     "method": "node replication of the recorder setup (matchRecording.spec pattern: shipped AFL_SETTINGS, seed 20261030, attract, 3600 ticks, canonical trace formatters + Sha256); the same script reproduced the previous pinned hashes exactly on main at e3203d8",
     "recordedUtc": "2026-12-22",
-    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for #1051: the boundary clamp fix moves the 12.3 s throw-in in bounds, so the trace changes from there."
+    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for #1053: AI kicking, defence and tempo changed deliberately, so the trace differs from the first gather on."
   }
 }
