@@ -520,7 +520,9 @@ static void test_match_framing(void)
     fflush(stdout);
     assert(ball_out == 0);
     assert(tilt[n / 10] >= 10.0f && tilt[n * 9 / 10] <= 28.0f);
-    assert(height[n / 2] >= 0.09f && height[n / 2] <= 0.12f);
+    /* The owner's match recordings: about 12 players in the picture, 5-6% of its height when wide, 9-11% when tight. */
+    assert(height[n / 2] >= 0.07f && height[n / 2] <= 0.095f);
+    assert(seen[n / 2] >= 11.0f && seen[n / 2] <= 16.0f);
     assert(zoom_worst < 3.0f);
     assert(cuts <= SEEDS * 12);      /* only when the ball is placed for a restart: a few a minute at most */
 }

@@ -29,6 +29,8 @@ export interface AiIntent {
   power: number;
   /** The kick is a shot at goal. */
   shot?: boolean;
+  /** Gives up the set kick and runs on. */
+  playOn?: boolean;
 }
 
 export function emptyIntent(): AiIntent {
@@ -57,8 +59,11 @@ const DIFF: Record<Difficulty, { reaction: number; accuracy: number; pressure: n
 };
 
 /** Pause over a set shot, a mark or free kick up the ground, and an open-play gather. */
-const SET_SHOT_ROUTINE_S = 3.5;
-const MARK_SETTLE_S = 1.8;
+const SET_SHOT_ROUTINE_S = 2.4;
+const MARK_SETTLE_S = 1;
+/** With nobody this close (metres) he plays on from a mark after a glance up. */
+const PLAY_ON_SPACE = 5;
+const PLAY_ON_GLANCE_S = 0.45;
 const GATHER_SETTLE_S = 0.8;
 /** Beyond this a pass is a hopeful bomb. */
 const MAX_PASS_METRES = 52;
@@ -228,7 +233,19 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       }
     }
 
-    // A mark or free kick is taken from the spot, after a breath.
+    // In space he plays on at once and carries it; a crowded mark is taken from the spot, after a breath.
+    if (standing && !s.freeKick?.isSetShot && heldTime > PLAY_ON_GLANCE_S && !isPressured(p, ctx, PLAY_ON_SPACE)) {
+      const gap = bestRunGap(p, ctx);
+      intent.playOn = true;
+      intent.moveX = gap.x;
+      intent.moveZ = gap.z;
+      intent.sprint = true;
+      return observeDecision(ctx, p, intent, {
+        intent: 'carrier_advance', reason: 'authoritative play-on from a mark in space',
+        owner: 'carrier', targetStatus: 'direction_only', aim: { x: gap.x, z: gap.z },
+        assignmentStatus: 'not_applicable',
+      });
+    }
     if (standing && !settled) {
       return observeDecision(ctx, p, intent, {
         intent: 'set_kick_routine', reason: 'authoritative pause before a set kick', owner: 'carrier',
@@ -251,7 +268,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     }
 
     // In space he carries it; a man on him hurries the kick.
-    const kickRate = standing ? 1 : (pressured ? 0.028 : 0.011) + 0.006 * diff.reaction;
+    const kickRate = standing ? 1 : (pressured ? 0.028 : 0.006) + 0.006 * diff.reaction;
     if ((settled || pressured) && ctx.liveTime > 0.45 && ctx.rng() < kickRate) {
       const target = bestKickTarget(p, ctx);
       intent.wantKick = true;
@@ -270,12 +287,10 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
 
     // run into open space (auto-bounce handled by the sim)
     const gap = bestRunGap(p, ctx);
-    // Flat out only with someone after him; otherwise he steadies and looks up.
-    const chased = isPressured(p, ctx, 8);
-    const pace = chased ? 1 : 0.9;
-    intent.moveX = gap.x * pace;
-    intent.moveZ = gap.z * pace;
-    intent.sprint = chased;
+    intent.moveX = gap.x;
+    intent.moveZ = gap.z;
+    // Flat out with someone after him or open grass ahead.
+    intent.sprint = isPressured(p, ctx, 12) || heldTime < 2.5;
     return observeDecision(ctx, p, intent, {
       intent: 'carrier_advance', reason: 'authoritative open-space run direction; no destination recorded',
       owner: 'carrier', targetStatus: 'direction_only', aim: { x: gap.x, z: gap.z },
@@ -601,6 +616,7 @@ function bestRunGap(p: PlayerState, ctx: AiContext): { x: number; z: number } {
   let bestX = dir;
   let bestZ = -p.z * 0.02;
   let bestScore = -Infinity;
+  const speed = Math.hypot(p.vx, p.vz);
   for (let a = -1.1; a <= 1.1; a += 0.28) {
     const dx = Math.cos(a) * dir;
     const dz = Math.sin(a);
@@ -612,7 +628,11 @@ function bestRunGap(p: PlayerState, ctx: AiContext): { x: number; z: number } {
       pressure += Math.max(0, 7 - Math.hypot(px, pz));
     }
     const forward = dx * dir * 3;
-    const score = forward - pressure * 1.35 + ctx.rng() * 0.6;
+    // Hold the line he is running: changing his mind every tick costs him his pace.
+    const hold = speed > 1.5 ? ((dx * p.vx + dz * p.vz) / speed) * 4 : 0;
+    // Nor does he run himself over the boundary.
+    const wide = Math.max(0, Math.abs(p.z + dz * 10) - 58) * 0.25;
+    const score = forward + hold - wide - pressure * 1.35 + ctx.rng() * 0.6;
     if (score > bestScore) {
       bestScore = score;
       bestX = dx;

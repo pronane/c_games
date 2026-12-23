@@ -20,6 +20,18 @@ import {
   type ScoreSummary,
 } from "./playAlong";
 import { Recorder } from "./recorder";
+import { useHostAdapter } from "./useHostAdapter";
+import type { CompanionCommand } from "./companion";
+import BarStrip from "./BarStrip";
+import {
+  DEFAULT_SMART_LOOP,
+  emptyProgress,
+  judgePass,
+  loadLoopProgress,
+  saveLoopProgress,
+  scheduleCountIn,
+  type SmartLoop,
+} from "./smartLoop";
 
 export type PlayAlongAudio = {
   id: string;
@@ -50,6 +62,9 @@ export default function PlayAlong({
   onFinished,
   midiMin = 36,
   monitorSound = null,
+  songKey = "",
+  bpm = 100,
+  initialSmart,
 }: {
   title: string;
   notes: BoardNote[];
@@ -66,6 +81,9 @@ export default function PlayAlong({
   onFinished: (summary: ScoreSummary, speed: number, fromBar: number, toBar: number) => void;
   midiMin?: number;
   monitorSound?: import("./guitarTone").GuitarSound | null;
+  songKey?: string;
+  bpm?: number;
+  initialSmart?: SmartLoop;
 }) {
   const highway = useMemo(() => buildHighway(notes, openStrings, maxFret), [notes, openStrings, maxFret]);
   const [screen, setScreen] = useState<Screen>("ready"),
@@ -79,7 +97,20 @@ export default function PlayAlong({
     [hud, setHud] = useState({ score: 0, streak: 0, percent: null as number | null, feedback: "", now: "" }),
     [summary, setSummary] = useState<ScoreSummary | null>(null),
     [menu, setMenu] = useState(0),
-    [savedLatency, setSavedLatency] = useState<LatencyResult | null>(latency ?? loadLatency());
+    [savedLatency, setSavedLatency] = useState<LatencyResult | null>(latency ?? loadLatency()),
+    [smart, setSmart] = useState<SmartLoop>(initialSmart ?? DEFAULT_SMART_LOOP),
+    [smartStatus, setSmartStatus] = useState(""),
+    [counting, setCounting] = useState(0);
+  const smartRef = useRef(smart),
+    fromBarRef = useRef(fromBar),
+    toBarRef = useRef(toBar),
+    songKeyRef = useRef(songKey),
+    lastSong = useRef(0),
+    passLock = useRef(false);
+  smartRef.current = smart;
+  fromBarRef.current = fromBar;
+  toBarRef.current = toBar;
+  songKeyRef.current = songKey;
   const range = useMemo(() => {
     if (!loopOn || !bars.length) return { start: 0, end: duration };
     const a = bars[Math.max(0, fromBar - 1)]?.time ?? 0;
@@ -167,19 +198,29 @@ export default function PlayAlong({
       await live.open();
       live.monitor(monitorSound, 0.8);
       listen.current = live;
-      const buffer = await source.render(range.start, range.end, speed);
+      const span = rangeRef.current;
+      const sp = speedRef.current;
+      const looping = loopRef.current;
+      const buffer = await source.render(span.start, span.end, sp);
       stopAudio();
       const node = c.createBufferSource();
       node.buffer = buffer;
-      node.loop = loopOn;
+      node.loop = looping;
       node.connect(c.destination);
-      const when = c.currentTime + 0.08;
+      let when = c.currentTime + 0.08;
+      if (looping && smartRef.current.on && smartRef.current.countIn) {
+        setCounting(4);
+        const beat = 60 / Math.max(1, bpm) / Math.max(0.25, sp);
+        for (let i = 0; i < 4; i++) window.setTimeout(() => setCounting(4 - i), i * beat * 1000);
+        window.setTimeout(() => setCounting(0), 4 * beat * 1000);
+        when = scheduleCountIn(c, bpm, sp, when);
+      }
       node.start(when);
       node.onended = () => {
-        if (sourceNode.current === node && screenRef.current === "playing" && !loopOn) finish(range.end);
+        if (sourceNode.current === node && screenRef.current === "playing" && !loopRef.current) finish(span.end);
       };
       sourceNode.current = node;
-      clock.current = { context: when, song: range.start, speed, loop: loopOn ? range : null };
+      clock.current = { context: when, song: span.start, speed: sp, loop: looping ? span : null };
       setScreen("playing");
     } catch (e) {
       setError(captureError(e) || (e instanceof Error ? e.message : String(e)));
@@ -210,6 +251,17 @@ export default function PlayAlong({
         else if (screenRef.current === "playing") pause();
         else if (screenRef.current === "paused") resume();
         else if (screenRef.current === "summary") onClose();
+      }
+      if (screenRef.current === "ready" || screenRef.current === "paused") {
+        if (e.key === "l" || e.key === "L") setLoopOn((v) => !v);
+        if (e.key === "[") {
+          setFromBar((n) => Math.max(1, n - 1));
+          setLoopOn(true);
+        }
+        if (e.key === "]") {
+          setToBar((n) => n + 1);
+          setLoopOn(true);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -266,6 +318,43 @@ export default function PlayAlong({
           });
         }
         if (!loopRef.current && now >= span.end - 0.02) finish(span.end);
+        if (loopRef.current && lastSong.current > span.start + 0.15 && now < lastSong.current - 0.12 && !passLock.current) {
+          passLock.current = true;
+          const scored = scoreOnsets(
+            highwayRef.current.filter((n) => n.time >= span.start - 0.01 && n.time < span.end + 0.01),
+            onsets.current,
+            span.end + 0.2,
+          );
+          onsets.current = [];
+          judged.current = scored;
+          if (smartRef.current.on) {
+            const from = fromBarRef.current,
+              to = toBarRef.current,
+              key = songKeyRef.current;
+            const prev = (key && loadLoopProgress(key, from, to)) || emptyProgress(from, to, speedRef.current);
+            const judgedPass = judgePass(smartRef.current, { ...prev, from, to, speed: speedRef.current }, scored.percent);
+            if (key) saveLoopProgress(key, judgedPass.progress);
+            setSmartStatus(judgedPass.status);
+            if (judgedPass.speed !== speedRef.current) {
+              speedRef.current = judgedPass.speed;
+              setSpeed(judgedPass.speed);
+              stopAudio();
+              window.setTimeout(() => {
+                passLock.current = false;
+                startPlay();
+              }, 40);
+            } else {
+              window.setTimeout(() => {
+                passLock.current = false;
+              }, 200);
+            }
+          } else {
+            window.setTimeout(() => {
+              passLock.current = false;
+            }, 200);
+          }
+        }
+        lastSong.current = now;
       }
 
       if (canvasEl)
@@ -299,7 +388,7 @@ export default function PlayAlong({
         else if (screenRef.current === "summary") onClose();
         else if (screenRef.current === "playing") pause();
       } else if (screenRef.current === "ready") {
-        if (action === "down") setMenu((m) => Math.min(4, m + 1));
+        if (action === "down") setMenu((m) => Math.min(7, m + 1));
         if (action === "up") setMenu((m) => Math.max(0, m - 1));
         if (action === "left" || action === "right") nudgeMenu(action === "right" ? 1 : -1);
       }
@@ -315,6 +404,13 @@ export default function PlayAlong({
       const at = SPEEDS.indexOf(speed);
       setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (at < 0 ? 0 : at) - dir))] ?? speed);
     } else if (i === 2) setLoopOn((v) => !v);
+    else if (i === 3) {
+      setFromBar((n) => Math.max(1, Math.min(bars.length || 1, n + dir)));
+      setLoopOn(true);
+    } else if (i === 4) {
+      setToBar((n) => Math.max(fromBar, Math.min(bars.length || 1, n + dir)));
+      setLoopOn(true);
+    } else if (i === 5) setSmart((s) => ({ ...s, on: !s.on }));
   }
 
   useEffect(
@@ -327,19 +423,72 @@ export default function PlayAlong({
     [],
   );
 
-  const menuItems = ["Audio", "Speed", "Loop", "Start", "Back"];
+  async function companionCommand(cmd: CompanionCommand) {
+    if (cmd.op === "play" || cmd.op === "phoneRecordStart") {
+      if (screenRef.current === "paused") resume();
+      else if (screenRef.current !== "playing") await startPlay();
+    } else if (cmd.op === "pause") pause();
+    else if (cmd.op === "stop" || cmd.op === "phoneRecordStop") {
+      stopAudio();
+      setScreen("ready");
+    } else if (cmd.op === "setSpeed" && cmd.speed) setSpeed(cmd.speed);
+    else if (cmd.op === "setLoop") {
+      setLoopOn(cmd.on !== false);
+      if (cmd.fromBar) setFromBar(Math.max(1, cmd.fromBar));
+      if (cmd.toBar) setToBar(Math.max(cmd.fromBar ?? fromBar, cmd.toBar));
+    } else if (cmd.op === "setSmartLoop") {
+      const on = cmd.on !== false;
+      setSmart((s) => ({ ...s, on }));
+      if (on) {
+        setLoopOn(true);
+        setSpeed(smart.start);
+      }
+    } else if (cmd.op === "selectSection" && cmd.fromBar && cmd.toBar) {
+      setLoopOn(true);
+      setFromBar(cmd.fromBar);
+      setToBar(cmd.toBar);
+    }
+  }
+
+  useHostAdapter(
+    "playalong",
+    {
+      getState: () => ({
+        surface: "playalong",
+        title,
+        playing: screen === "playing",
+        recording: false,
+        speed,
+        loopOn,
+        fromBar,
+        toBar,
+        barCount: bars.length,
+        sections: [],
+        canPlay: highway.length > 0 && !!source,
+        canRecord: true,
+        smartLoopOn: smart.on,
+        phoneHint: "The TV shows the highway. Use this phone to start, pause, loop, change speed or turn the smart loop on. The gamepad still works.",
+      }),
+      command: companionCommand,
+    },
+    2,
+  );
+
+  const menuItems = ["Audio", "Speed", "Loop", "From", "To", "Smart loop", "Start", "Back"];
 
   return (
     <div className="play-along-stage" role="dialog" aria-label="Play along" aria-modal="true">
       <canvas ref={canvas} className="play-along-canvas" />
       <div className="play-along-hud">
         <div className="play-along-title">{title}</div>
-        {screen === "playing" && (
+        {counting > 0 && <div className="play-along-count">{counting}</div>}
+      {screen === "playing" && (
           <div className="play-along-stats">
             <b>{hud.percent == null ? "—" : `${hud.percent}%`}</b>
             <span>Streak {hud.streak}</span>
             <span className={"live-flag flag-" + hud.feedback.toLowerCase()}>{hud.feedback || "PLAY"}</span>
             {hud.now && <span className="expected-now">{hud.now}</span>}
+            {smart.on && <span>{smartStatus || `Smart loop ${Math.round(speed * 100)}%`}</span>}
           </div>
         )}
       </div>
@@ -375,6 +524,33 @@ export default function PlayAlong({
             <span>to</span>
             <input aria-label="Play-along loop to" type="number" min={fromBar} max={bars.length || 1} value={toBar} onChange={(e) => setToBar(Math.max(fromBar, Number(e.target.value)))} />
           </label>
+          <BarStrip
+            count={bars.length}
+            from={fromBar}
+            to={toBar}
+            loopOn={loopOn}
+            onRange={(from, to) => {
+              setFromBar(from);
+              setToBar(to);
+              setLoopOn(true);
+            }}
+          />
+          <label className={"consent " + (menu === 5 ? "chosen" : "")}>
+            <input
+              type="checkbox"
+              checked={smart.on}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setSmart((s) => ({ ...s, on }));
+                if (on) {
+                  setLoopOn(true);
+                  setSpeed(smart.start);
+                }
+              }}
+            />
+            <span>Smart loop: speed up after {smart.needed} clean passes, drop back after a miss</span>
+          </label>
+          {smartStatus && <p className="helper">{smartStatus}</p>}
           <p className="helper">
             {savedLatency?.ok
               ? `Using the ${savedLatency.ms} ms delay measured on this device.`
@@ -383,10 +559,10 @@ export default function PlayAlong({
           <LatencyCheck recorder={recorder} latency={savedLatency} onMeasured={(r) => { setSavedLatency(r); onLatency(r); }} />
           {error && <p className="error">{error}</p>}
           <div className="play-along-actions">
-            <button className={"primary " + (menu === 3 ? "chosen" : "")} disabled={preparing || !highway.length || !source} onClick={startPlay}>
+            <button className={"primary " + (menu === 6 ? "chosen" : "")} disabled={preparing || !highway.length || !source} onClick={startPlay}>
               {preparing ? "Preparing…" : "Start"}
             </button>
-            <button className={menu === 4 ? "chosen" : ""} onClick={onClose}>
+            <button className={menu === 7 ? "chosen" : ""} onClick={onClose}>
               Back
             </button>
           </div>
@@ -433,6 +609,7 @@ export default function PlayAlong({
             <li>Best streak {summary.maxStreak}</li>
           </ul>
           <p className="helper">Uncertain detections are left out of the percentage. This run is saved with your other progress on this song.</p>
+          {smartStatus && <p>{smartStatus}</p>}
           <button className="primary" onClick={onClose}>
             Done
           </button>
