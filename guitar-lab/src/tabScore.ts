@@ -37,6 +37,10 @@ export type TabPiece = {
   warnings: string[];
   /** General MIDI program of the track (29 overdriven, 30 distortion guitar...). */
   program?: number;
+  /** Named Guitar Pro / MusicXML section markers, when the file has them. */
+  sections?: { name: string; start: number; end: number }[];
+  /** Tempo changes in seconds from the start, including the opening tempo. */
+  tempoChanges?: { time: number; bpm: number }[];
 };
 
 const TICKS_PER_QUARTER = 960;
@@ -94,7 +98,7 @@ export function playbackOrder(score: Score) {
     const m = marks[lo];
     return m.seconds + ((tick - m.tick) / TICKS_PER_QUARTER) * (60 / m.bpm);
   };
-  return { played, toSeconds };
+  return { played, toSeconds, changes };
 }
 
 export function scoreToPiece(score: Score, track = 0): TabPiece {
@@ -102,7 +106,7 @@ export function scoreToPiece(score: Score, track = 0): TabPiece {
   if (!t) throw Error("That track is not in the file.");
   const staff = t.staves[0];
   const tuning = staff.tuning.length ? [...staff.tuning] : [];
-  const { played, toSeconds: seconds } = playbackOrder(score);
+  const { played, toSeconds: seconds, changes } = playbackOrder(score);
   const warnings: string[] = [];
   const notes: TabNote[] = [];
   const ringing = new Map<number, TabNote>(); // string -> last note, for ties
@@ -171,7 +175,26 @@ export function scoreToPiece(score: Score, track = 0): TabPiece {
     duration: seconds(endTick),
     warnings,
     program: t.playbackInfo?.program ?? 25,
+    sections: namedSections(score, played, seconds, seconds(endTick)),
+    tempoChanges: changes.map((c) => ({ time: seconds(c.tick), bpm: c.bpm })),
   };
+}
+
+function namedSections(
+  score: Score,
+  played: { index: number; start: number }[],
+  seconds: (tick: number) => number,
+  duration: number,
+) {
+  const found: { name: string; start: number; end: number }[] = [];
+  played.forEach((pb, i) => {
+    const text = score.masterBars[pb.index]?.section?.text?.trim();
+    if (!text) return;
+    if (found.length) found[found.length - 1].end = seconds(pb.start);
+    found.push({ name: text, start: seconds(pb.start), end: duration });
+  });
+  if (found.length) found[found.length - 1].end = duration;
+  return found;
 }
 
 /** Name of a catalogue tuning whose strings match the file's, if any. */

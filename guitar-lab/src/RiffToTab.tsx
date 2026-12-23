@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Mic, Play, Square, Upload, FileText } from "lucide-react";
-import * as alphaTab from "@coderline/alphatab";
 import { api, encodeWav, type EngineNote } from "./engineApi";
 import { Recorder } from "./recorder";
 import { addClicks, loadLatency } from "./practice";
@@ -11,6 +10,7 @@ import { useTranscriber } from "./TranscriberSelect";
 import { usePlayerSound } from "./liveTone";
 import YourSound from "./YourSound";
 import { synthesize } from "./tabScore";
+import { exportGuitarPro } from "./guitarPro";
 import { tuningName } from "./songApi";
 import { useGuitarSound } from "./guitarTone";
 import { onGrid, tabText, type HeardNote } from "./takeToTab";
@@ -233,12 +233,36 @@ export default function RiffToTab({ settings }: { settings: InstrumentSettings }
     const txt = text ? URL.createObjectURL(new Blob([text], { type: "text/plain" })) : "";
     let gp = "";
     try {
-      const s = new alphaTab.Settings();
-      const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(written.musicxml), s);
-      gp = URL.createObjectURL(new Blob([new Uint8Array(new alphaTab.exporter.Gp7Exporter().export(score, s))], { type: "application/octet-stream" }));
+      const notes = written.notes
+        .filter((n) => n.string && n.fret != null)
+        .map((n) => ({ time: n.time, duration: n.duration, midi: n.midi, string: n.string ?? null, fret: n.fret ?? null, bar: 1 }));
+      const duration = Math.max(1, ...notes.map((n) => n.time + n.duration), 1);
+      gp = URL.createObjectURL(
+        new Blob(
+          [
+            new Uint8Array(
+              exportGuitarPro({
+                title: name,
+                bpm: grid.bpm,
+                duration,
+                bars: [{ number: 1, time: 0 }],
+                tracks: [
+                  {
+                    name: profile.name,
+                    notes,
+                    tuning: profile.openStrings.map((m) => m - settings.capo),
+                    capo: settings.capo,
+                  },
+                ],
+              }),
+            ),
+          ],
+          { type: "application/octet-stream" },
+        ),
+      );
     } catch {}
     return { xml, txt, gp };
-  }, [written, text]);
+  }, [written, text, grid.bpm, name, profile, settings.capo]);
   useEffect(
     () => () => {
       if (files) Object.values(files).forEach((u) => u && URL.revokeObjectURL(u));

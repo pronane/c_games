@@ -38,6 +38,33 @@ export type TuningSuggestion = {
   confidence: string;
 };
 export type ChordSegment = { chord: string; start: number; end: number };
+export type ToneEffect = {
+  name: string;
+  status: "present" | "absent" | "not sure";
+  confidence: number;
+  detail?: string;
+  lag_s?: number | null;
+};
+export type ToneMatchResult = {
+  error?: string;
+  note?: string;
+  gain?: { label: string; lean?: string | null; confidence: number; detail?: string };
+  eq?: { label: string; tendencies?: string[]; confidence: number; detail?: string };
+  effects?: Record<string, ToneEffect>;
+  settings?: {
+    knobs: { gain: number; bass: number; mid: number; treble: number; presence: number; reverb: number; delay: number };
+    scale?: string;
+    notes?: string[];
+  };
+  nam?: { category?: string | null; detail?: string; licence_note?: string; uncertain?: boolean };
+};
+export type ToneCompareResult = {
+  advice: string[];
+  summary: string;
+  note?: string;
+  song: ToneMatchResult;
+  take: ToneMatchResult;
+};
 export type SongBreakdown = {
   duration: number;
   instruments: InstrumentRow[];
@@ -50,6 +77,8 @@ export type SongBreakdown = {
   reference_cents: number;
   /** Clean / crunch / distorted, judged from the separated guitar. */
   tone?: ToneEstimate | null;
+  /** Starting amp settings from the separated guitar. Advisory; does not change notes. */
+  tone_match?: ToneMatchResult | null;
   warnings: string[];
   refinement?: Refinement | null;
   /** How the chords were worked out (the trained model or templates). */
@@ -177,6 +206,13 @@ export function compareSongTake(
     `/api/songs/${id}/compare`,
     { method: "POST", body: form },
   );
+}
+
+/** Compare a take's tone with the song guitar. Does not transcribe. */
+export function compareSongTone(id: string, take: Blob) {
+  const form = new FormData();
+  form.set("take", take, "take.wav");
+  return api<ToneCompareResult>(`/api/songs/${id}/tone-compare`, { method: "POST", body: form });
 }
 
 /** Where in the song a recording belongs, matched against the chosen part(s). */
