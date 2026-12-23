@@ -187,12 +187,37 @@ def shared_skeleton(heroes):
     return out
 
 
+def hurling_clips_credit():
+    from hurling_clips import CMU_CREDIT
+    return CMU_CREDIT
+
+
+def read_clips(doc, bufs):
+    """clip name -> (local rotations (n, 18, 4), hips positions, frames per second) of a squad file."""
+    from hurling_clips import CF
+    out = {}
+    rest = np.array([BIND[k] - (BIND[CF.PARENT[k]] if CF.PARENT[k] else 0) for k in OLD.NAMES])
+    for an in doc["animations"]:
+        ch = {(doc["nodes"][c["target"]["node"]]["name"], c["target"]["path"]): an["samplers"][c["sampler"]] for c in an["channels"]}
+        rd = lambda i: np.array(GR.accessor(doc, bufs, i), float)  # noqa: E731
+        tm = rd(next(iter(ch.values()))["input"]).ravel()
+        Q = np.tile([0, 0, 0, 1.0], (len(tm), len(OLD.NAMES), 1))
+        for i, b in enumerate(OLD.NAMES):
+            if (b, "rotation") in ch:
+                Q[:, i] = rd(ch[b, "rotation"]["output"])
+        H = rd(ch["hips", "translation"]["output"]) if ("hips", "translation") in ch else np.tile(rest[0], (len(tm), 1))
+        out[an["name"]] = (Q, H, (len(tm) - 1) / tm[-1])
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", default=OUT, help="squad GLB whose skeleton and clips are kept")
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--keep-clips", action="store_true", help="keep the clips of --base")
     ap.add_argument("--takes", action="store_true", help="review file: the raw Meshy takes, each as its own clip")
+    ap.add_argument("--cmu", help="folder of the Carnegie Mellon takes (cmu-mocap/data), to refit the strikes; without it the "
+                    "strikes already in assets/hurler_squad.glb are kept")
     a = ap.parse_args()
     old, bufs = GR.read(a.base)
     heroes = {v: build_hero(v) for v in sorted(set(LOOK_HERO))}
@@ -334,19 +359,8 @@ def main():
     clips = {an["name"]: None for an in old["animations"]}
     if not a.keep_clips:
         import hurling_clips
-        authored = {}
-        rest = np.array([BIND[k] - (BIND[hurling_clips.CF.PARENT[k]] if hurling_clips.CF.PARENT[k] else 0) for k in OLD.NAMES])
-        for an in old["animations"]:
-            ch = {(old["nodes"][c["target"]["node"]]["name"], c["target"]["path"]): an["samplers"][c["sampler"]] for c in an["channels"]}
-            rd = lambda i: np.array(GR.accessor(old, bufs, i), float)  # noqa: E731
-            tm = rd(next(iter(ch.values()))["input"]).ravel()
-            Q = np.tile([0, 0, 0, 1.0], (len(tm), len(OLD.NAMES), 1))
-            for i, b in enumerate(OLD.NAMES):
-                if (b, "rotation") in ch:
-                    Q[:, i] = rd(ch[b, "rotation"]["output"])
-            H = rd(ch["hips", "translation"]["output"]) if ("hips", "translation") in ch else np.tile(rest[0], (len(tm), 1))
-            authored[an["name"]] = (Q, H, (len(tm) - 1) / tm[-1])
-        clips.update(hurling_clips.build(BIND, only=a.takes, old=authored))
+        shipped = None if a.cmu or a.takes else read_clips(*GR.read(OUT)[:2])
+        clips.update(hurling_clips.build(BIND, only=a.takes, old=read_clips(old, bufs), cmu=a.cmu, shipped=shipped))
     for an in old["animations"]:
         if clips[an["name"]] is None:
             anims.append({"name": an["name"], "samplers": [dict(s, input=copy(s["input"]), output=copy(s["output"])) for s in an["samplers"]],
@@ -367,7 +381,7 @@ def main():
         anims.sort(key=lambda x: o.index(x["name"]))
     doc = {"asset": {"version": "2.0", "generator": "Hurling_3d/tools/build_meshy_squad.py",
                      "extras": {"licence": "LicenseRef-Owned-Meshy", "heroes": [f"hurling/v{v}" for v in heroes],
-                                "ai_generated_not_scan": True, "no_real_likeness": True}},
+                                "motion_credit": hurling_clips_credit(), "ai_generated_not_scan": True, "no_real_likeness": True}},
            "scene": 0, "scenes": [{"nodes": roots}], "nodes": nodes, "meshes": meshes, "skins": [skin], "materials": materials,
            "images": images, "textures": textures, "accessors": g.acc, "bufferViews": g.views, "animations": anims}
     while len(g.bin) % 4:
