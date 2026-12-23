@@ -5,6 +5,8 @@ A character sprite + 3D pipeline with a visual UI. The 2D core and C/raylib load
 Tkinter UI, SPEC mode, the procedural rigged mannequin, GLB/FBX export, `character.ini`, `atlas.json` and
 game exporters.
 
+Where Sprite Forge fits next to Mixamo, Meshy, Rodin, Aseprite, TexturePacker and other tools: [`docs/COMPARISON.md`](docs/COMPARISON.md).
+
 ## New in v11.5: film a move set, pick a game type, drop the character in
 
 v11.4 stored one clip for every game. v11.5 is the rest of that idea: your own movement as the
