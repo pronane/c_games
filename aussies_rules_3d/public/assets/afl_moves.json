@@ -1,0 +1,132 @@
+{
+ "version": 1,
+ "clips": [
+  {
+   "id": "afl_running_kick",
+   "category": "Kick",
+   "ballState": "Possessed",
+   "contactFraction": 0.3226,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.033333,
+   "about": "captured running kick: long back-lift, high follow-through",
+   "source": {
+    "asset": "aussies_rules_3d/public/assets/afl_player.glb",
+    "clip": "kick_run",
+    "licence": "see afl_player.PROVENANCE.json"
+   }
+  },
+  {
+   "id": "afl_overhead_mark",
+   "category": "Approach",
+   "ballState": "Aerial",
+   "contactFraction": 0.3333,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.4,
+   "about": "jumps and takes the ball above his head",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_gaelic_contest_high_ball.json",
+    "sha256": "9e55ec680ea659fb71122e92ec1281fa61d88c2221fe983b21eec3ff86358d84",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  },
+  {
+   "id": "afl_leaping_mark",
+   "category": "Approach",
+   "ballState": "Aerial",
+   "contactFraction": 0.4524,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.4,
+   "about": "deep crouch and a straight leap, both arms overhead",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_rugby_lineout.json",
+    "sha256": "a3f30bf6969bc3c6e90f26425fa6f48a5d4bb0e98e1466b43713f70927b2a122",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  },
+  {
+   "id": "afl_wrap_tackle",
+   "category": "Tackle",
+   "ballState": "Contested",
+   "contactFraction": 0.4615,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.733333,
+   "about": "long step in, arms round the ball carrier, down on one knee",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_rugby_tackle.json",
+    "sha256": "668f1bdcf22f10738bf20bf736ec570f2c861a005ca192275a2e2fb3a038e462",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  }
+ ]
+}

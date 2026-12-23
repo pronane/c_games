@@ -49,6 +49,7 @@ import {
   syncPlayerViews,
   syncReplayPlayerViews,
   triggerOneShot,
+  markStyle,
   PlayerView,
   Teams,
   SWITCH_FLASH_TIME,
@@ -1650,7 +1651,7 @@ class Game {
           this.hud.callout('MARK!', '', '#ffffff');
           this.audio.cheer(0.3);
           const view = e.playerId !== undefined ? this.views.get(e.playerId) : undefined;
-          if (view) triggerOneShot(view, this.prevBallY > 2.05 ? 'mark_speccy' : 'mark_jump');
+          if (view) triggerOneShot(view, markStyle(this.prevBallY));
           if (e.playerId !== undefined) this.pendingContact = { playerId: e.playerId, kind: 'catch' };
           break;
         }
