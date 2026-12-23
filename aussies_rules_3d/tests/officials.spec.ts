@@ -36,7 +36,7 @@ describe('umpires and bench staff', () => {
     let held = 0;
     let was = '';
     let holding = false;
-    match(11, 240, (sim, plan) => {
+    for (const seed of [11, 12, 13]) match(seed, 240, (sim, plan) => {
       const waiting = ['ballUp', 'centreBallUp', 'throwIn'].includes(sim.state.phase);
       if (waiting) {
         if (plan.holding) {

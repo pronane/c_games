@@ -7,7 +7,7 @@ import { MatchSim, emptyHumanIntent } from '../src/sim/match';
  * handball, 0.43 marks a kick, 0.16 tackles and 0.05 free kicks a disposal.
  */
 it('plays in the proportions of a real game, without two men trading tackles', () => {
-  const n = { kick: 0, handball: 0, mark: 0, tackle: 0, free: 0, traded: 0 };
+  const n = { kick: 0, handball: 0, mark: 0, markEvents: 0, tackle: 0, free: 0, traded: 0 };
   for (let seed = 1; seed <= 12; seed++) {
     const sim = new MatchSim({ ...AFL_SETTINGS, seed }, 'afl', 0);
     sim.attract = true;
@@ -26,10 +26,12 @@ it('plays in the proportions of a real game, without two men trading tackles', (
       for (const e of sim.update(1 / 60, emptyHumanIntent())) {
         if (e.type === 'stat' && e.text === 'kick') n.kick++;
         else if (e.type === 'stat' && e.text === 'handball') n.handball++;
+        else if (e.type === 'mark') n.markEvents++;
         else if (e.type === 'freeKick') { if (sim.state.freeKick?.isMark) n.mark++; else n.free++; }
       }
     }
   }
+  expect(n.markEvents).toBe(n.mark); // each mark is announced once
   const disposals = n.kick + n.handball;
   expect(n.traded / n.tackle).toBeLessThan(0.02);
   expect(n.kick / n.handball).toBeGreaterThan(1.1);

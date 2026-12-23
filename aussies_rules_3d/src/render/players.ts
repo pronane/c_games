@@ -341,7 +341,7 @@ export function createPlayerViews(
     root.add(targetRing);
 
     const flashRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.12, 1.86, 28),
+      new THREE.RingGeometry(1.12, 1.24, 28),
       new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
@@ -625,7 +625,7 @@ export function chooseAnim(
   return 'idle';
 }
 
-export const SWITCH_FLASH_TIME = 0.7;
+export const SWITCH_FLASH_TIME = 0.35;
 
 export interface TargetRings {
   /** Which assist ring to show on the human carrier's option (or none). */
@@ -667,15 +667,12 @@ export function syncPlayerViews(
     if (!markersOn) {
       view.ring.visible = false;
     } else {
-      view.ring.visible = true;
+      // One ring, under the man being played. Kits tell the rest apart, and a ring each hid the football.
+      view.ring.visible = p.id === controlledId;
       if (p.id === controlledId) {
         view.ring.material.color.setHex(0xffd23f);
         view.ring.material.opacity = 0.95;
         view.ring.scale.setScalar(1 + 0.16 * Math.sin(now * 5));
-      } else {
-        view.ring.material.color.setHex(view.team === 0 ? 0x7fd0ff : 0xff8f8f);
-        view.ring.material.opacity = 0.22;
-        view.ring.scale.setScalar(1);
       }
     }
 
@@ -693,13 +690,13 @@ export function syncPlayerViews(
       }
     }
 
-    // switch flash — a white ring that shrinks and fades over ~0.7 s
+    // switch flash — a thin white ring that closes on the new man
     if (flash.id === p.id && flash.remaining > 0) {
       const age = SWITCH_FLASH_TIME - flash.remaining;
       const k = Math.min(1, Math.max(0, age / SWITCH_FLASH_TIME));
       view.flashRing.visible = true;
-      view.flashRing.material.opacity = 0.9 * (1 - k);
-      view.flashRing.scale.setScalar(2.4 - 1.25 * k);
+      view.flashRing.material.opacity = 0.7 * (1 - k);
+      view.flashRing.scale.setScalar(1.7 - 0.7 * k);
     } else {
       view.flashRing.visible = false;
     }

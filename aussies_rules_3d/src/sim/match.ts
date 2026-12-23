@@ -58,6 +58,8 @@ const WINDED_S = 3;
 const LOST_HIM_METRES = 16;
 /** A little less spray than a computer player: he has a stick to aim with as well as a goal to hit. */
 const PLAYER_KICK_HELP = 0.8;
+/** A pass is weighted to a team-mate with time to run onto it; a shot has to split two posts. */
+const FIELD_KICK_SPREAD = 0.75;
 const SPILL_CHANCE = 0.8;
 /** A kick is still climbing off the boot for this far. */
 const OFF_THE_BOOT_METRES = 6;
@@ -931,17 +933,17 @@ export class MatchSim {
         finalPower = Math.min(1, Math.max(0.15, (dd - 8) / 52) * (1 + this.kickCharge * 0.18));
       }
       this.engine.onKick(carrier.id);
-      [dirX, dirZ] = this.spray(carrier, dirX, dirZ, false);
+      [dirX, dirZ] = this.spray(carrier, dirX, dirZ, false, target !== null);
       launchKick(b, carrier.x + dirX * 0.5, 1.15, carrier.z + dirZ * 0.5, dirX, dirZ, finalPower, 1, this.rng);
       this.runSinceBounce = 0;
     }
   }
 
   /** The player's kicks stray as everyone's do: more on the run and under pressure, less for a good kicker. */
-  private spray(p: PlayerState, dirX: number, dirZ: number, setShot: boolean): [number, number] {
+  private spray(p: PlayerState, dirX: number, dirZ: number, setShot: boolean, pass = false): [number, number] {
     const pressured = this.engine.state.players.some((q) => q.team !== p.team && !q.onBench && !q.down
       && Math.hypot(q.x - p.x, q.z - p.z) < 3.2);
-    let off = normalSample(this.rng) * kickSpread(p, 'afl', { setShot, pressured }) * PLAYER_KICK_HELP;
+    let off = normalSample(this.rng) * kickSpread(p, 'afl', { setShot, pressured }) * PLAYER_KICK_HELP * (pass ? FIELD_KICK_SPREAD : 1);
     if (dirZ < 0) off = -off;
     const a = Math.atan2(dirZ, dirX) + off;
     return [Math.cos(a), Math.sin(a)];
@@ -1065,7 +1067,7 @@ export class MatchSim {
     this.engine.onKick(p.id);
     // Spray is judged where the ball leaves the boot, not where he chose to kick.
     const pressured = s.players.some((q) => q.team !== p.team && !q.onBench && !q.down && Math.hypot(q.x - p.x, q.z - p.z) < 3.2);
-    const spread = kickSpread(p, this.difficulty, { setShot, pressured });
+    const spread = kickSpread(p, this.difficulty, { setShot, pressured }) * (w.shot ? 1 : FIELD_KICK_SPREAD);
     let { aimX, aimZ, power } = w;
     if (w.shot) {
       const window = goalWindow(p.x, p.z, p.team);

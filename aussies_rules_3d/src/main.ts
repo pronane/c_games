@@ -1206,7 +1206,8 @@ class Game {
     this.simDroppedSteps += droppedSteps;
     this.simDroppedSeconds += droppedSeconds;
     if (line) console.warn(line);
-    this.hud.setSimDebug(`sim drop ${this.simDroppedSteps} ticks (${this.simDroppedSeconds.toFixed(2)}s)`);
+    // A developer's note: on screen only when asked for, always in the console.
+    if (AB_PARAMS?.has('debug')) this.hud.setSimDebug(`sim drop ${this.simDroppedSteps} ticks (${this.simDroppedSeconds.toFixed(2)}s)`);
   }
 
   pause(): void {
@@ -1685,7 +1686,7 @@ class Game {
           break;
         }
         case 'mark': {
-          this.hud.callout('MARK!', '', '#ffffff');
+          // The caption names him; big letters are for what stops the game.
           this.audio.cheer(0.3);
           const view = e.playerId !== undefined ? this.views.get(e.playerId) : undefined;
           if (view) triggerOneShot(view, markStyle(this.prevBallY));
@@ -1694,7 +1695,7 @@ class Game {
         }
         case 'freeKick': {
           const text = FREE_KICK_TEXT[e.text ?? ''] ?? 'FREE KICK';
-          this.hud.callout(text, e.team === 0 ? this.teams.home.name : this.teams.away.name);
+          if (e.text !== 'mark') this.hud.callout(text, e.team === 0 ? this.teams.home.name : this.teams.away.name);
           this.playWhistle(false);
           break;
         }
