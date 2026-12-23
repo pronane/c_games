@@ -768,7 +768,16 @@ select {
   left: 10px;
   transform: none;
   max-width: 440px;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
 }
+/* A television score strip is small: the match is the picture. */
+#hud.spectator #scorebar .team { flex-direction: row; align-items: center; gap: 8px; min-width: 0; }
+#hud.spectator #scorebar .tname { font-size: 11px; letter-spacing: 0.6px; }
+#hud.spectator #scorebar .tscore { font-size: 15px; }
+#hud.spectator .matchclock { flex-direction: row; gap: 6px; min-width: 0; padding: 0 8px; }
+#hud.spectator #clock { font-size: 14px; }
 #hud.spectator #timeon,
 #hud.spectator #interchange,
 #hud.spectator #simDebug,

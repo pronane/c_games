@@ -389,7 +389,11 @@ def flights(frames, vmin=7.0, dmin=6.0, min_s=.24, gap=.35, vjump=35.0):
     against 5.15 true, median 13.3 m against 13.1.  -> flights per live minute and their median length."""
     from scipy.signal import savgol_filter, medfilt
     segs, cur, last = [], [], None
+    radar_s, last_radar = 0.0, None
     for t, p, d in frames:
+        if p is not None and last_radar is not None and 0 <= t - last_radar <= gap:
+            radar_s += t - last_radar
+        last_radar = t if p is not None else None
         if p is None:
             if cur:
                 segs.append(cur)
@@ -437,7 +441,10 @@ def flights(frames, vmin=7.0, dmin=6.0, min_s=.24, gap=.35, vjump=35.0):
             else:
                 i += 1
     return {"ball_live_min": round(live / 60, 1), "flights": n,
+            # per minute the ball marker was tracked: too high when the marker hides under the carrier's dot, so compare
+            # footage with Arena on flights_per_radar_min (all the time the radar was on screen)
             "flights_per_min": round(n / max(live / 60, 1e-6), 2),
+            "radar_min": round(radar_s / 60, 1), "flights_per_radar_min": round(n / max(radar_s / 60, 1e-6), 2),
             "flight_m_median": round(float(np.median(lens)), 1) if lens else None,
             "flight_lengths": [round(v, 1) for v in lens]}
 

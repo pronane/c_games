@@ -815,7 +815,7 @@ static void test_strike_is_a_straight_red(void)
     for (i = 0; i < 40; i++) game_update(&game, input, 1.0f / 60.0f);
     assert(game.players[0][offender].off == 2);
     assert(game.card_type == GAME_CARD_RED);
-    assert(game.restart_pending && game.ball_team == 1);
+    assert(game.restart_pending && game_restart_team(&game) == 1);
     assert(game_players_on(&game, 0) == 14);
     assert(game.selected_player != offender);
 }
@@ -1737,7 +1737,7 @@ static void test_three_v_three_full_update_grace_both_teams(void)
         for (int tick = 0; tick < 5; ++tick) {
             game_update_two(&g, &idle, &idle, 1.0f / 30.0f);
             if (g.event == GAME_EVENT_THREE_V_THREE) {
-                assert(g.restart_pending && g.ball_team == 1 - team);
+                assert(g.restart_pending && game_restart_team(&g) == 1 - team);
                 called = 1;
                 break;
             }
@@ -2416,13 +2416,17 @@ static void test_human_fisted_point_and_defender_recovery(void)
     base.players[0][7].x = 61.5f; base.players[0][7].z = 32.0f;
     tact = base;
     tact.tactical_ai = 1;
-    for (int i = 0; i < 30; i++) {
+    float fastest = 0.0f, fastest_base = 0.0f;
+    for (int i = 0; i < 90; i++) {      /* long enough to get up to speed: nobody sprints from a stand at once */
         base.protect_time = 0.5f;
         tact.protect_time = 0.5f;
         game_update_two(&base, &in, &in, 1.0f / 60.0f);
         game_update_two(&tact, &in, &in, 1.0f / 60.0f);
+        fastest = fmaxf(fastest, hypotf(tact.players[0][7].vel_x, tact.players[0][7].vel_z));
+        fastest_base = fmaxf(fastest_base, hypotf(base.players[0][7].vel_x, base.players[0][7].vel_z));
     }
-    assert(tact.players[0][7].x < base.players[0][7].x - 1.0f);
+    assert(tact.players[0][7].x < 61.5f - 5.0f);
+    assert(fastest > 7.0f && fastest_base < 6.0f);      /* a sprint, against the ordinary jog */
 }
 
 static void test_penalty_keeper_rush_mindgames(void)
@@ -2836,7 +2840,7 @@ static void test_gaelic_rules_boundary_edge_cases(void)
         if (game.event == GAME_EVENT_THREE_V_THREE) break;
     }
     assert(game.event == GAME_EVENT_THREE_V_THREE);
-    assert(game.restart_pending && game.ball_team == 1);
+    assert(game.restart_pending && game_restart_team(&game) == 1);
 }
 
 #define GAA_SYMMETRY_GAELIC 1

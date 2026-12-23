@@ -9,6 +9,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifndef TM_PI_F
@@ -386,16 +387,16 @@ static void test_camera_sequences(void)
         for (step = 0; step <= steps; step++) {
             float t = (float)step * dt;
             GameState g;
-            float nx, ny, zcB, zcC;
+            float nx, ny, zcB;
             fill_path_state(&g, t);
             /* Sprinkle a real restart window mid-sequence (t in [9,11]). */
             if (t > 9.0f && t < 11.0f) { g.restart_pending = 1; g.restart_type = GAME_RESTART_KICKOUT; }
             tcs_step_camera(&cam, &g, TCS_PREF_AUTO, dt);
 
             /* Safe lane box (spec section 3, conservative interior). */
-            assert(fabsf(cam.pos.x) <= 56.0f);
-            assert(cam.pos.y >= 18.0f);
-            assert(cam.pos.z >= 18.0f && cam.pos.z <= 45.0f);
+            assert(fabsf(cam.pos.x) <= TCS_LANE_X);
+            assert(cam.pos.y >= TCS_LANE_Y0 && cam.pos.y <= TCS_LANE_Y1);
+            assert(cam.pos.z >= TCS_LANE_Z0 && cam.pos.z <= TCS_LANE_Z1);
             assert(cam.pos.z < 50.5f); /* clear of near-roof front edge */
             assert(fabsf(cam.tgt.x) <= 72.0f);
             assert(cam.tgt.z >= -38.0f && cam.tgt.z <= 40.0f);
@@ -416,11 +417,10 @@ static void test_camera_sequences(void)
                 }
             }
 
-            /* Ball + context anchor inside safe NDC box every frame. */
+            /* The ball is inside the safe NDC box every frame. The landing spot is only eased in:
+             * forcing it into the same frame as the kick made the lens jump (#1031). */
             project_ndc(cam.pos, cam.tgt, cam.fovy, tcs_ball_world(&g), &nx, &ny, &zcB);
             assert(zcB > 0.0f && fabsf(nx) <= 0.88f && fabsf(ny) <= 0.86f);
-            project_ndc(cam.pos, cam.tgt, cam.fovy, tcs_context_point(&g), &nx, &ny, &zcC);
-            assert(zcC > 0.0f && fabsf(nx) <= 0.88f && fabsf(ny) <= 0.86f);
 
             /* Continuity: bounded speed and angular speed, no hard cuts. */
             if (havePrev && dt > 0.0f) {
@@ -436,6 +436,93 @@ static void test_camera_sequences(void)
             havePrev = 1;
         }
     }
+}
+
+/* ---------- 4b. framing of real AI matches, against the TV reference on #1031 ---------- */
+
+static void start_ai_match(GameState *g, unsigned seed)
+{
+    GaaMatchSettings settings;
+    gaa_match_settings_default(&settings);
+    game_apply_canonical_action_timing();
+    game_init(g);
+    game_set_teams(g, 0, 1, 9);
+    g->enforce_three_v_three = g->ai_support = g->tactical_ai = g->use_role_profiles = 1;
+    game_set_tactical_shape(g, 1, GAME_TACTIC_HIGH_PRESS);
+    g->two_v_two_throw_in = g->keeper_sweeper = g->shoulder_barge = g->advantage_enabled = 1;
+    game_apply_match_settings(g, &settings);
+    game_start_half(g, 1);
+    g->rng = seed;
+}
+
+static int cmp_float(const void *a, const void *b)
+{
+    float x = *(const float *)a, y = *(const float *)b;
+    return x < y ? -1 : x > y;
+}
+
+static void test_match_framing(void)
+{
+    enum { SEEDS = 20, TICKS = 7200 };
+    static float tilt[SEEDS * TICKS], height[SEEDS * TICKS], seen[SEEDS * TICKS];
+    int n = 0, all = 0, ball_out = 0, seed, tick, enough = 0, cuts = 0;
+    float zoom_worst = 0.0f;
+    for (seed = 0; seed < SEEDS; seed++) {
+        static GameState g;
+        TcsCamState cam;
+        float prev = 0.0f;
+        memset(&cam, 0, sizeof cam);
+        cam.mode = TCS_BROADCAST_FOLLOW;
+        start_ai_match(&g, 424242u + (unsigned)seed * 7919u);
+        for (tick = 0; tick < TICKS; tick++) {
+            float nx, ny, zc;
+            int t, i, count = 0;
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            tcs_step_camera(&cam, &g, TCS_PREF_AUTO, 1.0f / 60.0f);
+            project_ndc(cam.pos, cam.tgt, cam.fovy, tcs_ball_world(&g), &nx, &ny, &zc);
+            ball_out += !(fabsf(nx) < 0.98f && fabsf(ny) < 0.98f);
+            cuts += cam.cut;
+            if (tick > 0 && !cam.cut) {     /* a cut is a new picture, not a zoom */
+                float rate = fabsf(cam.fovy - prev) / prev * 60.0f;     /* share of the lens per second */
+                if (rate > zoom_worst) zoom_worst = rate;
+            }
+            prev = cam.fovy;
+            all++;
+            if (g.restart_pending || !tcs_carrier(&g)) continue;
+            for (t = 0; t < GAME_MATCH_SIDE_COUNT; t++)
+                for (i = 0; i < GAME_TEAM_SIZE; i++) {
+                    const GamePlayer *p = &g.players[t][i];
+                    if (p->off) continue;
+                    project_ndc(cam.pos, cam.tgt, cam.fovy, tcs_world_of(p->x, 0.9f, p->z), &nx, &ny, &zc);
+                    count += zc > 0.0f && fabsf(nx) < 1.0f && fabsf(ny) < 1.0f;
+                }
+            {
+                TcsVec3 look = tcs_vnorm(tcs_vsub(cam.tgt, cam.pos));
+                const GamePlayer *c = tcs_carrier(&g);
+                float distance = tcs_vlen(tcs_vsub(tcs_world_of(c->x, 0.9f, c->z), cam.pos));
+                tilt[n] = asinf(-look.y) * 180.0f / TM_PI_F;
+                height[n] = 1.85f / (2.0f * distance * tanf(cam.fovy * TM_PI_F / 360.0f));
+                seen[n] = (float)count;
+                enough += count >= 8;
+                n++;
+            }
+        }
+    }
+    assert(n > 1000);
+    qsort(tilt, (size_t)n, sizeof tilt[0], cmp_float);
+    qsort(height, (size_t)n, sizeof height[0], cmp_float);
+    qsort(seen, (size_t)n, sizeof seen[0], cmp_float);
+    printf("match framing (%d held frames): tilt median %.1f, p10 %.1f, p90 %.1f, max %.1f deg; "
+           "player height median %.1f%%; players in shot median %.0f, eight or more %.0f%% of the time; "
+           "ball out of shot %d of %d; fastest zoom %.2f of the lens per second; %d cuts\n",
+           n, tilt[n / 2], tilt[n / 10], tilt[n * 9 / 10], tilt[n - 1], 100.0f * height[n / 2], seen[n / 2],
+           100.0f * (float)enough / (float)n, ball_out, all, zoom_worst, cuts);
+    fflush(stdout);
+    assert(ball_out == 0);
+    assert(tilt[n / 10] >= 10.0f && tilt[n * 9 / 10] <= 28.0f);
+    assert(height[n / 2] >= 0.09f && height[n / 2] <= 0.12f);
+    assert(zoom_worst < 3.0f);
+    assert(cuts <= SEEDS * 12);      /* only when the ball is placed for a restart: a few a minute at most */
 }
 
 /* ---------- 5. sim invariance over 3600 ticks ---------- */
@@ -517,6 +604,7 @@ int main(void)
     test_context_selection();
     test_context_labels();
     test_camera_sequences();
+    test_match_framing();
     test_sim_invariance();
     test_score_card();
     printf("tactical_map_camera_tests: all passed\n");

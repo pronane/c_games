@@ -1080,3 +1080,12 @@ void rlViewport(int x, int y, int width, int height)
     (void)width;
     (void)height;
 }
+
+/* Cast shadows, labels and the recorder. Linux drops these unused calls at link time, Windows does not. */
+Vector2 GetWorldToScreen(Vector3 position, Camera camera) { return GetWorldToScreenEx(position, camera, 1280, 720); }
+void SetWindowSize(int width, int height) { (void)width; (void)height; }
+void rlSetBlendMode(int mode) { (void)mode; }
+void rlSetBlendFactorsSeparate(int srcRGB, int dstRGB, int srcAlpha, int dstAlpha, int eqRGB, int eqAlpha)
+{
+    (void)srcRGB; (void)dstRGB; (void)srcAlpha; (void)dstAlpha; (void)eqRGB; (void)eqAlpha;
+}

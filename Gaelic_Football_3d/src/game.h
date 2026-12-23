@@ -208,6 +208,11 @@ typedef struct GamePlayer {
     float stumble_time;     /* recovery window after a heavy legal shoulder contact */
     int shielding;          /* 1 while shielding possession with body */
     float give_and_go_time; /* >0 while bursting into space on a 1-2 overlap run */
+    /* #1050: how fast the player really moved last tick (m/s), so that a catch, pickup, kick
+     * or hand-pass carries on from it instead of stopping him dead. */
+    float last_x, last_z;
+    float vel_x, vel_z;
+    float run_vx, run_vz;      /* velocity the inertia pass set, before positions round it */
     int ai_intent;          /* GameAiIntent: traceable tactical reason */
     const char *ai_reason;  /* human-readable intent description */
     /* #1007 observation only: excluded from hashes; reads only guard observation writes. */
@@ -306,7 +311,11 @@ typedef struct GameState {
     /* --- 2025/26 rules additions --- */
     int team_two_pointers[2];
     int restart_type;       /* GameRestart while restart_pending */
-    float restart_time;
+    float restart_time;     /* seconds since the taker has had the ball and the area was clear */
+    int restart_walk_team, restart_walk_player;     /* who is on his way to take it (#1052); team -1 = nobody */
+    float restart_walk_facing;                      /* which way he will face, +1 or -1 along the pitch */
+    float restart_wait;     /* seconds since the whistle */
+    int restart_clear;      /* 1 once everyone else is far enough away */
     int kick_clean;         /* ball kicked and untouched since: eligible for 2 pts */
     float kick_origin_x, kick_origin_z;
     int kick_no_two;        /* 45s are worth one point */
@@ -392,6 +401,8 @@ typedef struct GameState {
     int tactical_ai;
     int tactical_shape[2];  /* GameTacticalShape per team */
     float team_possession_time[2];
+    float tick_seconds;     /* length of the tick being stepped */
+    float carry_budget;     /* #1050: seconds the CPU carrier wants to run with this ball */
     float team_tackle_time[2];
     int team_tackle_plan[2];
     int cpu_wides[2];
@@ -492,6 +503,10 @@ typedef struct GameSpacingTelemetry {
 
 void game_set_wind(GameState *game, float wind_x, float wind_z);
 void game_measure_spacing(const GameState *game, GameSpacingTelemetry *out);
+/* Side taking the pending restart, also while its taker is still on his way to the ball; -1 if none. */
+int game_restart_team(const GameState *game);
+/* Running speed that still lets a player stop on a spot `distance` metres away. */
+float game_arrive_speed(const GameState *game, float speed, float distance);
 uint32_t game_state_hash(const GameState *game);
 /* #948 ownership guard: expose ai_handled / busy for tactical adapter single-writer checks.
  * The marker starts an adapter-owned composite; legacy planners set their own marks internally. */

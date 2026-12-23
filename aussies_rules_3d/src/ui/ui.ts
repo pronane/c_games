@@ -15,8 +15,8 @@ export interface TeamColors {
 
 // Fictional clubs and generic guernsey palettes; no real club marks or identities.
 export const CLUBS: TeamColors[] = [
-  { name: 'North Harbour', primary: '#17324d', secondary: '#e9ecef', pattern: 'hstripes' },
-  { name: 'Ironbark City', primary: '#171717', secondary: '#f0f0ec', pattern: 'vstripes' },
+  { name: 'North Harbour', primary: '#1f4fbf', secondary: '#f1f4f7', pattern: 'hstripes' },
+  { name: 'Ironbark City', primary: '#d23a22', secondary: '#1b1b1f', pattern: 'sash' },
   { name: 'Redgum Rangers', primary: '#202020', secondary: '#e7ad36', pattern: 'vstripes' },
   { name: 'Riverland', primary: '#18345c', secondary: '#f3f0e7', pattern: 'vstripes' },
   { name: 'Bluewater', primary: '#10466b', secondary: '#e8edf0', pattern: 'hstripes' },
