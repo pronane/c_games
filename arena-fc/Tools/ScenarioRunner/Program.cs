@@ -685,10 +685,11 @@ static bool CheckOffsideLaw(int seed, int teamSize)
 // The first version judged one save or goal in one match and was close to a coin flip (15 of 24 seeds passed on main), and
 // after a goal it compared play with the kick-off line-up.  This pools every save in n matches and skips goals: in the 10 s
 // after a save, the mean distance from home of the side without the ball (first four 0.25 s samples against the last four)
-// must be no more than 2 m worse on average.  The final distance is printed, not gated.
+// must be no more than 2 m worse on average, and must end within 21 m (owner, 23 Dec): over four batches of 12 matches the
+// real side ends 16-18 m out, one frozen on the spot after each save 24-28 m, which the +2 m rule alone lets through.
 static (bool Passed, string Summary, int Saves, double FirstM, double LastM) CheckSaveRecovery(int n = 12)
 {
-    const int Window = 600; const double MaxIncreaseM = 2.0; const int MinSaves = 10;
+    const int Window = 600; const double MaxIncreaseM = 2.0, MaxFinalM = 21.0; const int MinSaves = 10;
     var firsts = new List<double>(); var lasts = new List<double>();
     for (int k = 0; k < n; k++)
     {
@@ -717,7 +718,7 @@ static (bool Passed, string Summary, int Saves, double FirstM, double LastM) Che
     }
     if (firsts.Count < MinSaves) return (false, $"only {firsts.Count} saves with 10 s of play after them in {n} matches (need {MinSaves})", firsts.Count, 0, 0);
     double first = firsts.Average(), last = lasts.Average();
-    return (last <= first + MaxIncreaseM, $"{firsts.Count} saves in {n} matches: side without the ball {first:0.0} m -> {last:0.0} m from its shape in 10 s (allowed +{MaxIncreaseM:0.0})", firsts.Count, Math.Round(first, 2), Math.Round(last, 2));
+    return (last <= first + MaxIncreaseM && last <= MaxFinalM, $"{firsts.Count} saves in {n} matches: side without the ball {first:0.0} m -> {last:0.0} m from its shape in 10 s (allowed +{MaxIncreaseM:0.0}, at most {MaxFinalM:0} m)", firsts.Count, Math.Round(first, 2), Math.Round(last, 2));
 }
 
 static bool ContainsOrderedEventSequence(string[] actual, string[] expected)
