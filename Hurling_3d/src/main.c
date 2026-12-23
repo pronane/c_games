@@ -1668,8 +1668,15 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
 
 /* #1050: a player who catches or hand-passes on the run keeps running. The action clips were
  * captured standing, so take the legs and hips from the run cycle, at the phase the run left
- * off, and carry the action's upper body on top. Kicks, solos and the toe-lift need their own
- * legs and are left alone. Presentation only. */
+ * off, and carry the action's upper body on top. The legs point the way he is travelling, which
+ * need not be the way he strikes or passes. Presentation only. */
+#define STRIKE_RUN_TURN 0.5f     /* a running striker opens his body half as far as a standing one */
+static float yawOf(float fx, float fz);
+static void turnBone(AnimState *s, int b, Vector3 pivot, Quaternion q)
+{
+    s->pose[b].translation = Vector3Add(pivot, Vector3RotateByQuaternion(Vector3Subtract(s->pose[b].translation, pivot), q));
+    s->pose[b].rotation = QuaternionMultiply(q, s->pose[b].rotation);
+}
 static void keepLegsRunning(AnimState *s, float dt)
 {
     int idx = (int)(s - as), clip, b, n, f0, f1;
@@ -1677,15 +1684,31 @@ static void keepLegsRunning(AnimState *s, float dt)
     const Transform *A, *B;
     ModelAnimation *anim;
     Vector3 lift;
-    float w, frame, a;
+    float w, frame, a, legs = 0.0f, open = 0.0f;
+    Quaternion legTurn;
     if (!anims || idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0) return;
     p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
     if (p->action == GAME_ACT_HANDPASS) w = 1.0f;
     else if (p->action == GAME_ACT_CATCH) w = am_smoothstep((p->action_time - 0.02f) / 0.16f);
     else if (p->action == GAME_ACT_PICKUP) w = am_smoothstep((p->action_time - 0.40f) / 0.15f);
+    else if (p->action == GAME_ACT_KICK) w = am_smoothstep(p->action_time / 0.12f);
     else return;
     w *= am_smoothstep((s->speed - 1.2f) / 1.6f);
+    if (w > 0.001f) {
+        float way = wrapAngle(yawOf(p->vel_x, p->vel_z) - s->bodyYaw);
+        w *= 1.0f - am_smoothstep((fabsf(way) - 1.4f) / 0.6f);   /* striking back over the shoulder: plant and turn */
+        legs = Clamp(way, -0.9f, 0.9f);
+    }
     if (w <= 0.001f) return;
+    if (p->action == GAME_ACT_KICK) {
+        Vector3 f = Vector3RotateByQuaternion((Vector3){ 0, 0, 1 }, s->pose[bonePelvis].rotation), at = s->pose[bonePelvis].translation;
+        Quaternion q;
+        open = atan2f(f.x, f.z) * STRIKE_RUN_TURN;
+        q = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, -open * w);
+        for (b = 0; b < MODEL_BONECOUNT(model); b++) turnBone(s, b, at, q);
+        legs = Clamp(legs + open * 0.35f, -1.0f, 1.0f);
+    }
+    legTurn = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, legs);
     clip = s->speed < 4.0f ? C_JOG : C_RUN;
     s->runPhase += dt * locomotionRate(s, clip);
     anim = &anims[clipIdx[clip]];
@@ -1704,10 +1727,12 @@ static void keepLegsRunning(AnimState *s, float dt)
                            s->pose[bonePelvis].translation);
     for (b = 0; b < MODEL_BONECOUNT(model); b++) {
         if (b == bonePelvis || boneUnder(b, boneThighL) || boneUnder(b, boneThighR)) {
-            s->pose[b].translation = Vector3Lerp(s->pose[b].translation,
-                                                 Vector3Lerp(A[b].translation, B[b].translation, a), w);
+            Vector3 hip = Vector3Lerp(A[bonePelvis].translation, B[bonePelvis].translation, a);
+            Vector3 at = Vector3Lerp(A[b].translation, B[b].translation, a);
+            at = Vector3Add(hip, Vector3RotateByQuaternion(Vector3Subtract(at, hip), legTurn));
+            s->pose[b].translation = Vector3Lerp(s->pose[b].translation, at, w);
             s->pose[b].rotation = QuaternionSlerp(s->pose[b].rotation,
-                                                  QuaternionSlerp(A[b].rotation, B[b].rotation, a), w);
+                QuaternionMultiply(legTurn, QuaternionSlerp(A[b].rotation, B[b].rotation, a)), w);
         } else s->pose[b].translation = Vector3Add(s->pose[b].translation, lift);
     }
 }
