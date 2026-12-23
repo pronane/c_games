@@ -231,6 +231,7 @@ test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard
 	python3 tests/review_video_tests.py
 	python3 tests/hand_reference_tests.py
 	python3 tests/model_import_tests.py
+	python3 tests/glb_image_format_tests.py
 	python3 tests/foot_probe_tests.py
 	python3 tests/pbr_render_tests.py
 	python3 tests/kick_lean_audit_tests.py
