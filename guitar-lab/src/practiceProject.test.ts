@@ -6,6 +6,11 @@ test('project starts unverified, snapshots notes and validates', () => {
   const p = newProject(seed); assert.equal(p.trust, 'unverified'); assert.equal(p.attempts.length, 0);
   p.notes[0].midi = 60; assert.equal(seed.notes[0].midi, 50); assert.equal(validateProject(p), p);
 });
+test('named lesson sections from a chart become practice sections', () => {
+  const p = newProject({ ...seed, sections: [{ name: 'Verse', start: 0, end: 12 }, { name: 'Chorus', start: 12, end: 24 }] });
+  assert.deepEqual(p.sections.map(s => s.name), ['Verse', 'Chorus']);
+  assert.equal(validateProject(p), p);
+});
 test('phrase uses half-open time bounds and scales offsets and durations, not pitch', () => {
   const p = newProject(seed); assert.deepEqual(phraseNotes(p, { id: 'x', name: 'chorus', start: 2, end: 3 }, .5), [{ time: 0, duration: 2, midi: 50 }]);
 });
