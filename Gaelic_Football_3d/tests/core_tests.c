@@ -429,12 +429,57 @@ static void test_tackle_wins_possession(void)
     assert(game.event == GAME_EVENT_TACKLE);
 }
 
+/* GAA-1102: nobody loses the ball, or is fouled, by a tackler who has not reached him. */
+static void test_tactical_tackles_land_at_contact(void)
+{
+    int seed, swings = 0, landed = 0, won = 0;
+    for (seed = 0; seed < 60; ++seed) {
+        GameState g;
+        int t;
+        game_set_teams(&g, 0, 1, 9);
+        g.tactical_ai = g.ai_support = 1;
+        game_start_half(&g, 1);
+        g.rng = 1000u + (unsigned)seed * 7919u;
+        g.ball_team = 0; g.ball_player = 9; g.has_ball = 1;
+        for (t = 0; t < 30; ++t) {
+            GamePlayer *p = &g.players[t / 15][t % 15];
+            p->z = 2.0f + (float)(t % 15) * 1.5f;
+            p->tackle_cooldown = 9.0f;
+        }
+        g.players[0][9].x = 62.0f; g.players[0][9].z = 60.0f; g.players[0][9].facing_x = 1.0f;
+        g.players[1][4].x = 66.5f; g.players[1][4].z = 60.2f; g.players[1][4].facing_x = -1.0f;
+        g.players[1][4].tackle_cooldown = 0.0f;
+        g.players[0][9].last_x = 62.0f - 6.5f / 60.0f; g.players[0][9].last_z = 60.0f;    /* on the run */
+        g.players[1][4].last_x = 66.5f + 3.0f / 60.0f; g.players[1][4].last_z = 60.2f;
+        g.restart_pending = g.throw_in_active = 0; g.restart_type = GAME_RESTART_NONE; g.protect_time = 0.0f;
+        g.ball.in_flight = 0;
+        for (t = 0; t < 90; ++t) {
+            GamePlayer before = g.players[1][4], carrier = g.players[0][9], *who = &g.players[1][4], *man = &g.players[0][9];
+            int had = g.ball_team == 0 && g.ball_player == 9, busy = man->action == GAME_ACT_KICK || man->action == GAME_ACT_HANDPASS;
+            float gap;
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            if (before.action != GAME_ACT_TACKLE && who->action == GAME_ACT_TACKLE) swings++;
+            if (!before.tackle_due || who->tackle_due) continue;
+            gap = hypotf(who->x - man->x, who->z - man->z);
+            if (had && !busy && (g.ball_team != 0 || man->stumble_time > carrier.stumble_time + 0.2f)) {
+                landed++;
+                won += g.ball_team != 0;
+                assert(gap < 1.5f);
+            }
+            break;
+        }
+    }
+    printf("tackles at contact: %d swings, %d landed, %d won the ball\n", swings, landed, won);
+    assert(swings >= 30 && landed >= 15 && won >= 5 && won < swings);
+}
+
 static void test_missed_cpu_tackle_keeps_off_ball_support(void)
 {
     GameState g;
     GameInput idle = {0};
     game_init(&g);
-    g.rng = 2u; /* deterministic missed frontal tackle */
+    int f;
+    g.rng = 2u; /* deterministic: he rides the frontal tackle */
     g.ai_support = 1;
     g.tactical_ai = 1;
     g.enforce_three_v_three = 0;
@@ -458,7 +503,15 @@ static void test_missed_cpu_tackle_keeps_off_ball_support(void)
     assert(g.players[1][4].action == GAME_ACT_TACKLE);
     assert(g.players[1][4].tackle_cooldown > 1.0f);
     assert(g.ball_team == 0 && g.ball_player == 9 && !g.restart_pending);
-    assert(g.event == GAME_EVENT_NONE && g.rng == 1017233273u);
+    /* The swing starts a stride away; nothing is settled until it lands (GAA-1102). */
+    assert(g.event == GAME_EVENT_NONE && g.rng == 2u && g.players[1][4].tackle_due == 1);
+    assert(g.players[0][8].ai_intent == GAME_AI_SUPPORT_CLOSE);
+    assert(g.players[0][7].ai_intent == GAME_AI_SUPPORT_DEEP);
+    for (f = 0; f < 15 && g.players[1][4].tackle_due; ++f)
+        game_update(&g, idle, 1.0f / 60.0f);
+    assert(!g.players[1][4].tackle_due && g.rng == 1017233273u);       /* one roll, at contact */
+    assert(hypotf(g.players[1][4].x - g.players[0][9].x, g.players[1][4].z - g.players[0][9].z) < 1.35f);
+    assert(g.ball_team == 0 && g.ball_player == 9 && !g.restart_pending && g.event == GAME_EVENT_NONE);
     assert(g.players[0][8].ai_intent == GAME_AI_SUPPORT_CLOSE);
     assert(g.players[0][7].ai_intent == GAME_AI_SUPPORT_DEEP);
 }
@@ -2872,6 +2925,7 @@ int main(void)
     test_cpu_can_take_a_point_attempt();
     test_tackle_wins_possession();
     test_cpu_tackles_home_carrier_after_closing_down();
+    test_tactical_tackles_land_at_contact();
     test_missed_cpu_tackle_keeps_off_ball_support();
     test_kick_curve_changes_ball_lateral_path();
     test_kicker_does_not_immediately_reclaim_own_kick();

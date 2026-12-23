@@ -1705,6 +1705,15 @@ footer span:first-child {
   font-size: 12px;
   color: #2f5a26;
 }
+.lesson-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.lesson-controls .part-picker {
+  max-width: 360px;
+}
 .record-row {
   display: flex;
   gap: 12px;
