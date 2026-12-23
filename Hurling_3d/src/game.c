@@ -20,6 +20,7 @@
 #define RUN_ACCEL 7.0f          /* m/s^2: standing to a sprint in a little over a second */
 #define RUN_BRAKE 10.0f         /* m/s^2: braking, and bending a run */
 #define RUN_ARRIVE_BRAKE 5.0f   /* m/s^2: easing into a position */
+#define MARK_LEAD 0.8f          /* s: how early a marker drops off a man running at goal */
 #define RUN_MOST (AI_SPEED * 1.1f)  /* quick counties and roles run a little over AI_SPEED */
 #define CPU_CARRY_SPEED 7.6f
 #define HANDPASS_SPEED 9.0f     /* m/s off the fist, plus a little with distance */
@@ -2166,7 +2167,11 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
             {
                 const GamePlayer *a = &game->players[att][best];
                 float mx, mz;
-                gaa_goalside_point(a->x, a->z, goal, GAME_PITCH_WIDTH * 0.5f, 1.8f, &mx, &mz);
+                /* A man running at goal gets away from a marker who aims for where he is now: drop off
+                 * early. A run upfield is not followed early, or the marker is drawn out of position. */
+                float in_x = goal > a->x ? fmaxf(a->vel_x, 0.0f) : fminf(a->vel_x, 0.0f);
+                gaa_goalside_point(clampf(a->x + (game->tactical_ai ? in_x * MARK_LEAD : 0.0f), 1.0f, GAME_PITCH_LENGTH - 1.0f),
+                                   a->z, goal, GAME_PITCH_WIDTH * 0.5f, 1.8f, &mx, &mz);
                 ai_move_to(game, &game->players[team][player], team, player, mx, mz, delta_time);
                 tactical_observe_target(&game->players[team][player].tactical_observation,
                                         game->tactical_tick, mx, mz, att, best);
