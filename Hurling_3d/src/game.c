@@ -2070,8 +2070,6 @@ static void shape_kickout(GameState *game, float delta_time, const int *chasers)
     depth = game->press_height == 2 ? 43.0f : game->press_height == 0 ? 70.0f : 54.0f;
     if (game->tactical_ai && game->tactical_shape[1 - kicking] == GAME_TACTIC_PRESS)
         depth = fminf(depth, 50.0f);
-    else if (game->tactical_ai && game->tactical_shape[1 - kicking] == GAME_TACTIC_SWEEPER)
-        depth = fmaxf(depth, 62.0f);
     line = (kicking == 0 ? 0.0f : GAME_PITCH_LENGTH) + dir * depth;
     for (i = 1; i < GAME_TEAM_SIZE; i++) {
         GamePlayer *m = &game->players[1 - kicking][i];
@@ -2979,7 +2977,7 @@ static void update_formation(GameState *game, float delta_time, const int *chase
                         : (player == 12 ? GAME_PITCH_WIDTH - 25.0f : 25.0f);
                 }
             } else if (shape == GAME_TACTIC_PRESS && player >= 4 && player <= 8) {
-                tx += dir * 16.0f;      /* high up, with room left behind */
+                tx += dir * 3.0f;
             }
             if (player == 0) {
                 SportsGoalTarget tgt = hurling_goal_target_for(team);
