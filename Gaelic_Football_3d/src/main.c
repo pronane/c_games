@@ -1094,9 +1094,9 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
 }
 
 /* ---- squad looks (v3.3): gaelic_player.parts lists, per mesh, which look (variant) it belongs to and its role
- * (body / kit / hair / brows / lashes / eyes).  Each player draws only his look's meshes; the kit texture goes on the
+ * (body / kit / boots / hair / brows / lashes / eyes).  Each player draws only his look's meshes; the kit texture goes on the
  * kit garments.  Without a .parts file the model is one look (mesh 0 takes the kit), as before. */
-enum { ROLE_BODY, ROLE_KIT, ROLE_HAIR, ROLE_BROWS, ROLE_LASHES, ROLE_EYES };
+enum { ROLE_BODY, ROLE_KIT, ROLE_HAIR, ROLE_BROWS, ROLE_LASHES, ROLE_EYES, ROLE_BOOTS };
 #define MAX_PARTS 512
 #define MAX_LOOKS 32
 static int partRole[MAX_PARTS], partLook[MAX_PARTS], partKitType[MAX_PARTS], nParts = 0, nLooks = 1;
@@ -1138,7 +1138,8 @@ static void loadParts(const char *glb)
         if (line[0] == '#' || sscanf(line, "%d %d %31s", &i, &v, role) != 3) continue;
         if (i < 0 || i >= MAX_PARTS || v < 0 || v >= MAX_LOOKS) continue;
         partRole[i] = !strcmp(role, "kit") ? ROLE_KIT : !strcmp(role, "hair") ? ROLE_HAIR : !strcmp(role, "brows") ? ROLE_BROWS :
-                      !strcmp(role, "lashes") ? ROLE_LASHES : !strcmp(role, "eyes") ? ROLE_EYES : ROLE_BODY;
+                      !strcmp(role, "lashes") ? ROLE_LASHES : !strcmp(role, "eyes") ? ROLE_EYES :
+                      !strcmp(role, "boots") ? ROLE_BOOTS : ROLE_BODY;
         partLook[i] = v;
         if (v > maxv) maxv = v;
         if (i + 1 > nParts) nParts = i + 1;
@@ -1148,6 +1149,7 @@ static void loadParts(const char *glb)
     nLooks = maxv + 1;
     groupLooks();
     for (i = 0; i < nParts; i++) {
+        if (partRole[i] == ROLE_BOOTS) partKitType[i] = 4;
         if (partRole[i] != ROLE_KIT || !model.meshes[i].vertices || model.meshes[i].vertexCount <= 0) continue;
         float minY = model.meshes[i].vertices[1], maxY = minY;
         for (int k = 1; k < model.meshes[i].vertexCount; k++) {
@@ -3028,12 +3030,12 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
             if (lod >= 1 && (role == ROLE_BROWS || role == ROLE_LASHES)) continue;
             if ((lod >= 2 || dist > hairCut) && role == ROLE_HAIR) continue;
             if (lod >= 2 && role == ROLE_EYES) continue;
-            int shRole = role == ROLE_KIT ? 1 : role == ROLE_BODY ? 2 : role == ROLE_HAIR ? 3 : role == ROLE_EYES ? 4 : 0;
+            int shRole = role == ROLE_KIT || role == ROLE_BOOTS ? 1 : role == ROLE_BODY ? 2 : role == ROLE_HAIR ? 3 : role == ROLE_EYES ? 4 : 0;
             setCharacterShaderUniforms(shRole, pbrTier, role == ROLE_KIT ? shirtNum : 0,
                                        role == ROLE_KIT ? s->grassStain : 0.0f,
                                        role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim,
                                        role == ROLE_KIT ? countyId : -1);
-            setCharacterKitPart(role == ROLE_KIT ? partKitType[first + i] : 0);
+            setCharacterKitPart(partKitType[first + i]);
             setCharacterGloveMode(role == ROLE_BODY ? gloveMode : 0);
             mat = model.materials[lm.meshMaterial[i]];
             if (role == ROLE_KIT) mat.maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];

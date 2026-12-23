@@ -36,5 +36,5 @@ rows = [line.split() for line in (model.parent / 'gaelic_player.parts').read_tex
         if line.strip() and not line.lstrip().startswith('#')]
 assert len(rows) == len(doc['meshes'])
 assert [int(row[0]) for row in rows] == list(range(len(doc['meshes'])))
-assert {int(row[1]) for row in rows} == set(range(9))
+assert {int(row[1]) for row in rows} == set(range(11))
 print(f'squad model import passed: {len(rows)} meshes, 52 joints, {len(names)} clips ({len(clips)} imported)')
