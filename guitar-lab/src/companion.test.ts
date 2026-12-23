@@ -11,7 +11,7 @@ import {
   validCode,
   wsUrl,
 } from "./companion";
-import { qrMatrix } from "./qr";
+import QRCode from "qrcode";
 import {
   currentState,
   deliverTake,
@@ -55,15 +55,14 @@ describe("companion protocol", () => {
 });
 
 describe("pairing QR", () => {
-  it("draws finder patterns on a square matrix", () => {
-    const matrix = qrMatrix("http://192.168.0.12:8000/?phone=1&code=AB23KM");
-    assert.equal(matrix.length, matrix[0].length);
-    assert.ok(matrix.length >= 21);
-    // Finder: dark border and dark 3×3 centre.
-    assert.equal(matrix[0][0], true);
-    assert.equal(matrix[0][6], true);
-    assert.equal(matrix[3][3], true);
-    assert.equal(matrix[1][1], false);
+  it("encodes the pairing URL as SVG", async () => {
+    const svg = await QRCode.toString("http://192.168.0.12:8000/?phone=1&code=AB23KM", {
+      type: "svg",
+      margin: 1,
+      width: 168,
+    });
+    assert.match(svg, /<svg /);
+    assert.match(svg, /192\.168\.0\.12|path|rect/);
   });
 });
 

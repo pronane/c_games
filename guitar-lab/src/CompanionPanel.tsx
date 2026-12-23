@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import QRCode from "qrcode";
 import {
   asState,
   concatChunks,
@@ -11,7 +12,6 @@ import {
   type TakeMeta,
 } from "./companion";
 import { currentState, deliverTake, dispatchCommand, onBus } from "./companionBus";
-import { qrSvg } from "./qr";
 
 /** TV/PC pairing panel: short code + QR, then relays phone commands into the studio. */
 export default function CompanionPanel() {
@@ -28,7 +28,24 @@ export default function CompanionPanel() {
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const phoneLink = code ? pairingUrl(pickOrigin(origin, lan, https), code) : "";
-  const qr = useMemo(() => (phoneLink ? qrSvg(phoneLink, 168) : ""), [phoneLink]);
+  const [qr, setQr] = useState("");
+  useEffect(() => {
+    if (!phoneLink) {
+      setQr("");
+      return;
+    }
+    let cancelled = false;
+    QRCode.toString(phoneLink, { type: "svg", margin: 1, width: 168, errorCorrectionLevel: "M" })
+      .then((svg) => {
+        if (!cancelled) setQr(svg);
+      })
+      .catch(() => {
+        if (!cancelled) setQr("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [phoneLink]);
 
   useEffect(() => {
     lanInfo()
