@@ -1099,8 +1099,31 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
 enum { ROLE_BODY, ROLE_KIT, ROLE_HAIR, ROLE_BROWS, ROLE_LASHES, ROLE_EYES };
 #define MAX_PARTS 512
 #define MAX_LOOKS 32
-static int partRole[MAX_PARTS], partKitType[MAX_PARTS], nParts = 0, nLooks = 1;
+static int partRole[MAX_PARTS], partLook[MAX_PARTS], partKitType[MAX_PARTS], nParts = 0, nLooks = 1;
 static int lookFirst[MAX_LOOKS], lookCount[MAX_LOOKS];
+
+/* Put every look's meshes side by side, keeping their order. Two looks have hair that was added at the end
+ * of the file; taking everything between their first and last mesh drew five players in one. */
+static void groupLooks(void)
+{
+    static Mesh mesh[MAX_PARTS];
+    static int mat[MAX_PARTS], role[MAX_PARTS];
+    int n = 0, v, i;
+    for (v = 0; v < nLooks; v++) {
+        lookFirst[v] = n;
+        for (i = 0; i < nParts; i++) {
+            if (partLook[i] != v) continue;
+            mesh[n] = model.meshes[i];
+            mat[n] = model.meshMaterial[i];
+            role[n++] = partRole[i];
+        }
+        lookCount[v] = n - lookFirst[v];
+    }
+    if (n != nParts) { TraceLog(LOG_WARNING, "GAME: %d of %d meshes have no look", nParts - n, nParts); nParts = n; }
+    memcpy(model.meshes, mesh, sizeof(Mesh) * (size_t)n);
+    memcpy(model.meshMaterial, mat, sizeof(int) * (size_t)n);
+    memcpy(partRole, role, sizeof(int) * (size_t)n);
+}
 
 static void loadParts(const char *glb)
 {
@@ -1110,19 +1133,20 @@ static void loadParts(const char *glb)
     char line[256], role[32]; int i, v, maxv = -1;
     for (int k = 0; k < MAX_LOOKS; k++) { lookFirst[k] = -1; lookCount[k] = 0; }
     memset(partKitType, 0, sizeof partKitType);
+    for (int k = 0; k < MAX_PARTS; k++) partLook[k] = -1;
     while (fgets(line, sizeof line, f)) {
         if (line[0] == '#' || sscanf(line, "%d %d %31s", &i, &v, role) != 3) continue;
         if (i < 0 || i >= MAX_PARTS || v < 0 || v >= MAX_LOOKS) continue;
         partRole[i] = !strcmp(role, "kit") ? ROLE_KIT : !strcmp(role, "hair") ? ROLE_HAIR : !strcmp(role, "brows") ? ROLE_BROWS :
                       !strcmp(role, "lashes") ? ROLE_LASHES : !strcmp(role, "eyes") ? ROLE_EYES : ROLE_BODY;
-        if (lookFirst[v] < 0) lookFirst[v] = i;
-        lookCount[v] = i - lookFirst[v] + 1;
+        partLook[i] = v;
         if (v > maxv) maxv = v;
         if (i + 1 > nParts) nParts = i + 1;
     }
     fclose(f);
     if (nParts > model.meshCount || maxv < 0) { nParts = 0; nLooks = 1; return; }
     nLooks = maxv + 1;
+    groupLooks();
     for (i = 0; i < nParts; i++) {
         if (partRole[i] != ROLE_KIT || !model.meshes[i].vertices || model.meshes[i].vertexCount <= 0) continue;
         float minY = model.meshes[i].vertices[1], maxY = minY;
@@ -1136,7 +1160,7 @@ static void loadParts(const char *glb)
     TraceLog(LOG_INFO, "GAME: %d squad looks in %d meshes", nLooks, nParts);
 }
 
-/* A view of the model holding only one look's meshes (they are contiguous in the GLB). */
+/* A view of the model holding only one look's meshes (groupLooks put them side by side). */
 static Model lookModel(int look)
 {
     Model m = model;
