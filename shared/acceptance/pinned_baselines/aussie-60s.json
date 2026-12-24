@@ -3,13 +3,13 @@
   "scenarioId": "ai-vs-ai-live-match",
   "seed": 20261030,
   "cameraPathId": "broadcast-camera-view:broadcast",
-  "simTraceSha256": "33cafbd360f051c6bc0d29f2f6c7424989f623a49ea9ec2f9dcfbe41907ded60",
-  "eventTraceSha256": "afa944e6e43ab7102ef990e58d5e80642e6dcdcdf33666594a1699c0c4b7f816",
+  "simTraceSha256": "4ddfacde5d0f8b72712134714971b0247b3975899146032e1793ce34a39ddb23",
+  "eventTraceSha256": "c2f622eed30c2b64974e501d81a8b6007b3528c41bbab6dcfef9a7701ba91437",
   "durationSeconds": 60,
   "provenance": {
-    "repoSha": "22dc92f28c467ad641f8926a4177e021297892e9",
+    "repoSha": "e019d29cc63fb3f780ec6796c2b825dd78f7c74f",
     "method": "node replication of the recorder setup (matchRecording.spec pattern: shipped AFL_SETTINGS, seed 20261030, attract, 3600 ticks, canonical trace formatters + Sha256), run in Node 22 and in Chromium 159 with identical hashes",
     "recordedUtc": "2026-12-24",
-    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for the match pace change: AI carriers run on from marks, carry at speed and kick on the run, deliberately. Re-pinned again for tackles: both men go to ground, and a ball jolted loose stays in play. Re-pinned again so that tackles, handballs, marks and free kicks come in real-game proportions. Re-pinned again: truer field kicks, and each mark announced once. Re-pinned again for ruck contests at ball-ups and throw-ins. Re-pinned again for the 2026 Laws, goal celebrations, set-shot run-ups, harder shots on the run, and tiredness with interchange. Re-pinned again for defenders who keep their man and stay goal-side, and receivers who lead into space. Re-pinned again for goals on the boundary, 170 m apart."
+    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for the match pace change: AI carriers run on from marks, carry at speed and kick on the run, deliberately. Re-pinned again for tackles: both men go to ground, and a ball jolted loose stays in play. Re-pinned again so that tackles, handballs, marks and free kicks come in real-game proportions. Re-pinned again: truer field kicks, and each mark announced once. Re-pinned again for ruck contests at ball-ups and throw-ins. Re-pinned again for the 2026 Laws, goal celebrations, set-shot run-ups, harder shots on the run, and tiredness with interchange. Re-pinned again for defenders who keep their man and stay goal-side, and receivers who lead into space. Re-pinned again for goals on the boundary, 170 m apart. Re-pinned again for marking contests and spoils."
   }
 }
