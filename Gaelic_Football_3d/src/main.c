@@ -114,8 +114,8 @@ static const KickTake KICK_CLIPS[KICK_TAKES] = {
     [KICK_JAB]     = { C_KICK_RUN,        C_LEFT_KICK_0,     0.16f, 0.43f, 0.50f },   /* short pass: stabbed, the leg recoils */
     [KICK_LONG]    = { C_MZ_0 + 1,        C_LEFT_KICK_0 + 1, 1.05f, 1.42f, 2.00f },   /* big punt, leg right up */
     [KICK_SHOT]    = { C_MZ_SHOOT_POINT,  C_LEFT_KICK_0 + 2, 0.44f, 0.80f, 1.35f },   /* measured, over the bar */
-    [KICK_HOOK]    = { C_MZ_HOOK_KICK,    C_LEFT_KICK_0 + 3, 0.90f, 1.25f, 1.78f },   /* swung across the body */
-    [KICK_OUTSIDE] = { C_MZ_OUTSIDE_KICK, C_LEFT_KICK_0 + 4, 0.80f, 1.14f, 1.68f },   /* off the outside of the boot */
+    [KICK_HOOK]    = { C_MZ_HOOK_KICK,    C_LEFT_KICK_0 + 3, 0.90f, 1.27f, 1.78f },   /* swung across the body */
+    [KICK_OUTSIDE] = { C_MZ_OUTSIDE_KICK, C_LEFT_KICK_0 + 4, 0.80f, 1.16f, 1.68f },   /* off the outside of the boot */
 };
 
 /* How each game action is played: clip, segment [start,end] (clip seconds),
@@ -1040,6 +1040,8 @@ static int kickTakeFor(int team, int idx, const GamePlayer *p, int *left)
         take = side > 7.0f ? KICK_HOOK : side < -9.0f ? KICK_OUTSIDE : KICK_SHOT;
     else if (p->release_speed < KICK_SHORT) take = KICK_JAB;
     else if (p->release_speed > KICK_FAR) take = KICK_LONG;
+    /* the everyday kick was captured on the run: from a stand its standing foot would skate */
+    if (take == KICK_RUN && p->vel_x * p->vel_x + p->vel_z * p->vel_z < 1.0f) take = KICK_SHOT;
     if (clipIdx[KICK_CLIPS[take].clip] < 0) take = KICK_RUN;
     *left = foot && clipIdx[KICK_CLIPS[take].left] >= 0;
     return take;
@@ -1112,9 +1114,14 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
                 const KickTake *k = &KICK_CLIPS[take];
                 float u = (p->action_time - simContact) / fmaxf(0.05f, simDur - simContact);
                 *clip = left ? k->left : k->clip;
-                if (u <= 0.0f) *t = k->start + (p->action_time / simContact) * (k->contact - k->start);
+                float in = Clamp(p->action_time / simContact, 0.0f, 1.0f), rate = 1.35f * (k->contact - k->start) / simContact;
+                /* the leg gathers speed all the way to the ball, then eases out of the follow-through */
+                if (u <= 0.0f) *t = k->start + (k->contact - k->start) * in * (0.65f + 0.35f * in);
                 else if (take == KICK_JAB) *t = k->contact + (k->end - k->contact) * sinf(fminf(u * 1.5f, 1.0f) * PI);
-                else *t = k->contact + fminf(u, 1.0f) * (k->end - k->contact);
+                else {
+                    float ease = Clamp(rate * (simDur - simContact) / (k->end - k->contact), 1.0f, 1.6f);
+                    *t = k->contact + (k->end - k->contact) * (1.0f - powf(1.0f - fminf(u, 1.0f), ease));
+                }
                 return;
             }
         }
@@ -2292,7 +2299,7 @@ static int kickStandingSide(int clip)
 }
 #define KICK_PLANT_HALF 0.10f   /* s held each side of contact */
 #define KICK_PLANT_EASE 0.05f
-#define KICK_PLANT_DIP 0.075f
+#define KICK_PLANT_DIP 0.092f
 static void plantKickingBase(AnimState *s, int clip)
 {
     int idx = (int)(s - as), side, thigh, calf, foot, toe, b;
@@ -2305,7 +2312,7 @@ static void plantKickingBase(AnimState *s, int clip)
     contact = game_action_contact(GAME_ACT_KICK);
     t = p->action_time;
     if (p->action != GAME_ACT_KICK || side < 0 || t < contact - KICK_PLANT_HALF - KICK_PLANT_EASE ||
-        t > contact + KICK_PLANT_HALF + KICK_PLANT_EASE || (s->speed < 0.8f && !s->kickPlantOn)) {
+        t > contact + KICK_PLANT_HALF + KICK_PLANT_EASE) {
         s->kickPlantOn = 0;
         return;
     }
@@ -2332,7 +2339,7 @@ static void plantKickingBase(AnimState *s, int clip)
     local = Vector3Scale(local, 1.0f / bodySize(s));
     local.y = 0.085f;
     old = s->pose[foot].translation;
-    local = Vector3Lerp(old, local, w);
+    local = Vector3Lerp((Vector3){ old.x, old.y + KICK_PLANT_DIP * w, old.z }, local, w);      /* the hips dip, not the boot */
     hip = s->pose[thigh].translation;
     L1 = Vector3Distance(hip, s->pose[calf].translation);
     L2 = Vector3Distance(s->pose[calf].translation, old);
@@ -2345,6 +2352,15 @@ static void plantKickingBase(AnimState *s, int clip)
         if (d > 1e-4f && flat > 0.0f) { local.x = hip.x + dx / d * flat; local.z = hip.z + dz / d * flat; }
     }
     solveArm(s->pose, thigh, calf, foot, -1, local, legPole(hip, s->pose[calf].translation, local), local);
+    if (toe >= 0)
+        s->pose[toe].translation = Vector3Add(s->pose[toe].translation, Vector3Subtract(s->pose[foot].translation, old));
+    /* nor does the boot swinging through dip into the grass */
+    thigh = side ? boneThighL : boneThighR; calf = side ? boneCalfL : boneCalfR;
+    foot = side ? boneFootL : boneFootR; toe = side ? boneToeL : boneToeR;
+    if (thigh < 0 || calf < 0 || foot < 0 || s->pose[foot].translation.y >= 0.085f) return;
+    old = s->pose[foot].translation;
+    local = (Vector3){ old.x, 0.085f, old.z };
+    solveArm(s->pose, thigh, calf, foot, -1, local, legPole(s->pose[thigh].translation, s->pose[calf].translation, local), local);
     if (toe >= 0)
         s->pose[toe].translation = Vector3Add(s->pose[toe].translation, Vector3Subtract(s->pose[foot].translation, old));
 }
