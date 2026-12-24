@@ -17,6 +17,7 @@ import { stepLocomotion } from './locomotion';
 import { goalWindow, normalSample, kickSpread } from './shot';
 import { TeamPlan } from './teamPlan';
 import { CARRIER_DOWN_S, TACKLER_DOWN_S, TackleFalls } from './tackleFall';
+import { RuckContest, type RuckInput } from './ruckContest';
 import { TackleProbe } from './tackleProbe';
 import { RulesEngine } from '../rules/engine';
 import { launchHandball, launchKick, stepBall, predictDrop } from './ball';
@@ -105,6 +106,7 @@ export class MatchSim {
   private cpuCarrierId = -1;
   private teamPlan = new TeamPlan();
   private falls = new TackleFalls();
+  readonly ruck = new RuckContest();
   /** The man under a tackle that ended in a ball-up: he has the ball until the umpire takes it. */
   private heldInId = -1;
   readonly tackleProbe = new TackleProbe();
@@ -251,6 +253,17 @@ export class MatchSim {
     this.pickControlled();
   }
 
+  /** At a ball-up the player has his ruckman. */
+  private takeTheRuck(): void {
+    const id = this.engine.state.nominatedRucks[this.humanTeam];
+    if (!this.attract && !this.holdControl && id !== null) this.setControlled(id);
+  }
+
+  private ruckInput(human: HumanIntent): RuckInput | null {
+    return this.attract ? null
+      : { playerId: this.controlledId, jump: human.tackle, aimX: human.moveX, aimZ: human.moveZ };
+  }
+
   /** The one place control actually changes — bumps the switch flash counter. */
   private setControlled(id: number): void {
     if (this.controlledId !== id) {
@@ -334,8 +347,11 @@ export class MatchSim {
       this.pickControlled();
     } else {
       this.liveTime += dt;
-      this.followPlay();
     }
+    const contested = this.ruck.on;
+    this.ruck.begin(s, this.engine.restartIn);
+    if (this.ruck.on) { if (!contested) this.takeTheRuck(); }
+    else if (s.phase === wasPhase) this.followPlay();
 
     if (s.phase === 'matchEnd') {
       // Observation-only: make the authoritative early-return hold visible to
@@ -404,7 +420,8 @@ export class MatchSim {
       if (p.id === this.controlledId) {
         p.disposalWindup = null;
         const assisted = { ...human };
-        this.applyMagnetism(p, assisted, b);
+        if (this.ruck.isRuck(s, p.id)) Object.assign(assisted, this.ruck.move(s, p)); // his stick aims the tap
+        else this.applyMagnetism(p, assisted, b);
         intent = humanToIntents(assisted, this.kickCharge);
         const moving = mag2(assisted) > 0.0001;
         const assistedTarget = human.handball ? this.handTargetId : human.kickReleased ? this.kickTargetId : -1;
@@ -440,6 +457,13 @@ export class MatchSim {
           owner: 'carrier', targetStatus: 'direction_only',
           aim: { x: p.disposalWindup.aimX, z: p.disposalWindup.aimZ },
           assignmentStatus: 'unavailable',
+        });
+      } else if (this.ruck.isRuck(s, p.id)) {
+        intent = { ...emptyIntent(), ...this.ruck.move(s, p) };
+        this.decisionObserver?.(p.id, { ...intent }, {
+          intent: 'ruck_contest', reason: 'authoritative ball-up: stands off, runs in and leaps',
+          owner: 'restart', targetStatus: 'observed', target: { x: s.restartX, z: s.restartZ },
+          assignmentStatus: 'not_applicable',
         });
       } else {
         intent = aiIntentFor(p, ctx);
@@ -484,6 +508,11 @@ export class MatchSim {
       const before = { x: b.x, z: b.z };
       const res = stepBall(b, dt, this.rng);
       this.engine.onBallFlight(dt);
+      const tapped = this.ruck.step(s, this.rng, this.ruckInput(human));
+      if (tapped) {
+        this.engine.onBallTouched(tapped.id);
+        this.engine.emit({ type: 'stat', playerId: tapped.id, text: 'hitout' });
+      }
       if (res.bounced) this.engine.onBallBounced();
 
       if (res.postHit) {
@@ -495,7 +524,7 @@ export class MatchSim {
         this.handleGoalLine(res.goalLineSide, before);
       } else if (res.crossedBoundary) {
         this.handleBoundary(before, b);
-      } else {
+      } else if (!this.ruck.on) { // nobody takes it out of the umpire's throw
         this.tryPickupOrCatch();
       }
     }
@@ -598,6 +627,8 @@ export class MatchSim {
         const d = Math.hypot(dx, dz);
         if (d > 0.001 && d < SEPARATION_RADIUS * 2) {
           const soft = (SEPARATION_RADIUS * 2 - d) * 0.4;
+          // Ruckmen go up body to body.
+          if (d > 0.9 && this.ruck.isRuck(this.engine.state, a.id) && this.ruck.isRuck(this.engine.state, c.id)) continue;
           const push = Math.min(soft, this.falls.separationCap(a.id, c.id, dt) ?? soft);
           if (push <= 0) continue;
           const nx = dx / d;

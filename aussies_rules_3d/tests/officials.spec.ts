@@ -42,7 +42,9 @@ describe('umpires and bench staff', () => {
         if (plan.holding) {
           holding = true;
           const { x, z } = plan.holding.body;
-          expect(Math.hypot(x - sim.state.restartX, z - sim.state.restartZ)).toBeLessThan(6);
+          // At a throw-in he is on the line, and the ball comes down well inside it.
+          const reach = sim.state.phase === 'throwIn' ? 16 : 6;
+          expect(Math.hypot(x - sim.state.restartX, z - sim.state.restartZ)).toBeLessThan(reach);
         }
       } else if (['ballUp', 'centreBallUp', 'throwIn'].includes(was)) {
         restarts++;

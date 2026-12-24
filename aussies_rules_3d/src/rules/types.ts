@@ -61,6 +61,8 @@ export interface PlayerState {
   down?: boolean;
   /** Tackles he has lunged into and missed, for the drawing side to show each one. */
   missedTackles?: number;
+  /** Leaps he has made at a ball-up or throw-in, for the drawing side to show each one. */
+  leaps?: number;
   /** Active AI disposal wind-up countdown until contact/release (#692). */
   disposalWindup?: DisposalWindup | null;
   /** Position on the field (x = goal-to-goal axis, z = wing axis), metres. */

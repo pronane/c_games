@@ -1,4 +1,4 @@
-import { ownedClip } from '../motion/ownedClips';
+import { RUCK_CLIP, ownedClip } from '../motion/ownedClips';
 import { playerModelYaw } from '../sim/locomotion';
 import { fallsBackwards } from '../sim/tackleFall';
 /**
@@ -48,6 +48,7 @@ export interface PlayerView {
   lodKits: LodKit[];
   /** How many of his missed tackles have been shown. */
   missedTackles: number;
+  leaps: number;
   /** Cached level so visibility is only flipped on change (-1 = force apply). */
   lodLevel: LodLevel | -1;
 }
@@ -413,6 +414,7 @@ export function createPlayerViews(
       motion,
       lodKits,
       missedTackles: p.missedTackles ?? 0,
+      leaps: p.leaps ?? 0,
       lodLevel: 0,
     });
   }
@@ -724,6 +726,11 @@ export function syncPlayerViews(
     if ((p.missedTackles ?? 0) !== view.missedTackles) {
       if ((p.missedTackles ?? 0) > view.missedTackles) triggerOneShot(view, 'missed_tackle');
       view.missedTackles = p.missedTackles ?? 0;
+    }
+    if ((p.leaps ?? 0) !== view.leaps) {
+      // From the crouch, so his hand is up when the ball comes down.
+      if ((p.leaps ?? 0) > view.leaps && !view.motion?.playMove(RUCK_CLIP)) triggerOneShot(view, 'mark_speccy');
+      view.leaps = p.leaps ?? 0;
     }
 
     const b = state.ball;

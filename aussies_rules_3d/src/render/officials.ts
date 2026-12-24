@@ -28,7 +28,9 @@ const FIRST_ID = 9000;
 /** Field umpires keep this far from the ball, one each side of play. */
 const FIELD_GAP = 9;
 /** He stands this far from the spot the ball is thrown up from. */
-const BALL_UP_REACH = 0.45;
+const BALL_UP_REACH = 0.75;
+/** Once the ball has left his hands he gets out from between the ruckmen. */
+const CLEAR_OUT_S = 0.15;
 /** Boundary umpires run just outside the line. */
 const LINE_GAP = 0.7;
 const GOAL_LINE_GAP = 1.3;
@@ -54,6 +56,8 @@ export class OfficialsPlan {
   private restart: { by: Official; move: typeof BALL_UP | typeof THROW_IN; thrown: boolean } | null = null;
 
   private phase = '';
+  /** Seconds since the last ball-up or throw-in was thrown. */
+  sinceThrow = 0;
 
   constructor(benchStaff = true) {
     let id = FIRST_ID;
@@ -84,6 +88,7 @@ export class OfficialsPlan {
       }
     }
     const waiting = state.phase === 'ballUp' || state.phase === 'centreBallUp' || state.phase === 'throwIn';
+    this.sinceThrow = waiting ? 0 : this.sinceThrow + dt;
     if (!waiting) this.restart = null;
     else if (!this.restart || this.phase !== state.phase) {
       const throwIn = state.phase === 'throwIn';
@@ -240,6 +245,7 @@ export class Officials {
       const [clip, phase] = o.signal.split('@');
       if (o.signalWait > 0) continue;
       if (o.signalWait > -dt - 1e-9) motion.playMove(clip, Number(phase ?? 0));
+      else if (clip === BALL_UP.clip && this.plan.sinceThrow > CLEAR_OUT_S) { motion.follow(null); o.signal = null; }
       else if (motion.move !== clip) o.signal = null; // finished: he can move off
     }
   }

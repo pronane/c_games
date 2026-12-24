@@ -39,6 +39,8 @@ MOVES = {
                               ball="Aerial", contact="reach", about="jumps and takes the ball above his head"),
     "afl_leaping_mark": dict(motion="mz_rugby_lineout", keep=(0.35, 1.75), category="Approach", ball="Aerial",
                              contact="reach", about="deep crouch and a straight leap, both arms overhead"),
+    "afl_ruck_tap": dict(motion="mz_hurling_strikes_high_catch", keep=(0.57, 1.85), category="Approach", ball="Aerial",
+                         contact="tap", about="a ruckman's leap: crouch, straight up, right arm at full stretch, hand over the ball"),
     # Several captures in a row: (motion, from, to, speed). Neighbours are cross-faded over JOIN frames.
     "afl_wrap_tackle": dict(parts=(("mz_rugby_tackle", 0.75, 2.45, 1.0), ("mz_rugby_get_up", 1.70, 2.75, 1.4)),
                             category="Tackle", ball="Contested", contact="tackle",
@@ -208,6 +210,9 @@ def build(rig):
             at = swing + int(np.argmax(ahead[swing:] >= 0.45))
         elif m["contact"] == "reach":     # hands at their highest
             at = int(np.argmax(P[:, ix["hand_l"], 1] + P[:, ix["hand_r"], 1]))
+        elif m["contact"] == "tap":       # the last moment his hand is still up at full stretch
+            hand = P[:, ix["hand_r"], 1]
+            at = int(np.nonzero(hand >= hand.max() - 0.04)[0][-1])
         elif m["contact"] is None:        # nothing is struck or caught
             at = 0
         else:                             # both hands out in front: he has hold of his man

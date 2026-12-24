@@ -124,8 +124,9 @@ export function homePosition(
     x = -dir * 28 + ballX * 0.36;
     z = dir * lane + ballZ * 0.24;
   } else if (p.role === 'ruck') {
-    x = ballX * 0.62 - dir * 4;
-    z = ballZ * 0.42;
+    // He follows the ball around the ground, to be at the next ball-up.
+    x = ballX * 0.85 - dir * 5;
+    z = ballZ * 0.7;
   } else if (p.role === 'midfielder') {
     if (slot === 6 || slot === 7) {
       x = ballX * 0.52;
