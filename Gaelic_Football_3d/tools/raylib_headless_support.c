@@ -1089,6 +1089,15 @@ void rlSetBlendFactorsSeparate(int srcRGB, int dstRGB, int srcAlpha, int dstAlph
 {
     (void)srcRGB; (void)dstRGB; (void)srcAlpha; (void)dstAlpha; (void)eqRGB; (void)eqAlpha;
 }
+/* Lettering and the score bug. */
+Font LoadFontEx(const char *name, int size, int *codepoints, int count) { (void)name; (void)size; (void)codepoints; (void)count; return (Font){ 0 }; }
+void UnloadFont(Font font) { (void)font; }
+Font GetFontDefault(void) { return (Font){ 0 }; }
+void DrawTextEx(Font font, const char *text, Vector2 at, float size, float spacing, Color tint) { (void)font; (void)text; (void)at; (void)size; (void)spacing; (void)tint; }
+Vector2 MeasureTextEx(Font font, const char *text, float size, float spacing) { (void)font; (void)spacing; return (Vector2){ text ? strlen(text) * size * 0.5f : 0.0f, size }; }
+Image ImageTextEx(Font font, const char *text, float size, float spacing, Color tint) { (void)font; (void)text; (void)size; (void)spacing; (void)tint; return (Image){ 0 }; }
+void DrawRectangleRec(Rectangle rec, Color color) { (void)rec; (void)color; }
+void DrawLineEx(Vector2 a, Vector2 b, float thick, Color color) { (void)a; (void)b; (void)thick; (void)color; }
 /* Painted sponsor boards. */
 Image ImageText(const char *text, int fontSize, Color color)
 {
