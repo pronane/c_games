@@ -73,11 +73,17 @@ like the CPU is glued to your back. It does not change the renderer to another e
   start from a stand. A chest-high pass is taken in stride, without a leap. A CPU carrier runs
   with solos and the odd bounce, bends around defenders, and hand-passes when he is closed down
   or has had his run; he kicks when a long ball is on. In space, or on a counter-attack, he keeps
-  going. Against a set defence the ball is worked around the 40 m arc and back until a man is free
+  going, and a side that takes the ball off the other goes straight at them until they are set. Against a set defence the ball is worked around the 40 m arc and back until a man is free
   inside, there is a gap to run at, or a clear two-pointer; the defenders get back, hold their
   line and stand the carrier up. Three men always stay in each half, and everybody but the kicker is
   outside the 20 m line and its arc until a kick-out is kicked. `make possession-probe` measures all of
   this over ten seeded AI matches and fails if carriers go back to standing still.
+- **Kick-outs.** About a quarter go short to a free back, the rest are fought for by marked men from the half-back
+  line out. The kicking side keeps about two in three.
+- **Marks and frees.** A mark near goal is pointed. A free from the right of the posts is taken by a left-footed
+  man, from the left by a right-footed one. He stands off the ball, looks at the posts, runs on to it and swings
+  through with his head down.
+- **Checked against real matches.** `make match-stats` prints our matches beside the GAA's own figures for 2026.
 - **CPU tackling.** A defender waits about 0.7 s inside range before he commits (0.2 s in the
   match AI, where the carrier keeps moving). About half of the clean tackles are ridden: the
   carrier is knocked off his stride but keeps the ball. A tackle
