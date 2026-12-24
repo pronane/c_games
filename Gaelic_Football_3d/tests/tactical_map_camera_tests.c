@@ -527,6 +527,80 @@ static void test_match_framing(void)
     assert(cuts <= SEEDS * 12);      /* only when the ball is placed for a restart: a few a minute at most */
 }
 
+/* ---------- 4c. the same gantry when you are playing ---------- */
+
+static void test_play_framing(void)
+{
+    enum { SEEDS = 10, TICKS = 7200 };
+    static float seen[SEEDS * TICKS], watched[SEEDS * TICKS];
+    int n = 0, near_you = 0, you_out = 0, ball_out = 0, seed, tick;
+    float open_plain = 0.0f, open_charging = 0.0f, zoom_worst = 0.0f;
+    for (seed = 0; seed < SEEDS; seed++) {
+        static GameState g;
+        TcsCamState cam;
+        TcsPlayLens lens;
+        float prev = 0.0f;
+        memset(&cam, 0, sizeof cam);
+        memset(&lens, 0, sizeof lens);
+        cam.mode = TCS_BROADCAST_FOLLOW;
+        start_ai_match(&g, 424242u + (unsigned)seed * 7919u);
+        for (tick = 0; tick < TICKS; tick++) {
+            float nx, ny, zc, fovy, best = 1e9f, bx, bz;
+            int t, i, you = 1, count = 0, tv = 0;
+            TcsVec3 me;
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            tcs_step_camera(&cam, &g, TCS_PREF_AUTO, 1.0f / 60.0f);
+            bx = g.ball.x; bz = g.ball.z;
+            for (i = 1; i < GAME_TEAM_SIZE; i++) {      /* roughly who auto-switching gives you */
+                const GamePlayer *p = &g.players[0][i];
+                float d = hypotf(p->x - bx, p->z - bz);
+                if (!p->off && d < best) { best = d; you = i; }
+            }
+            me = tcs_world_of(g.players[0][you].x, 1.0f, g.players[0][you].z);
+            fovy = tcs_play_lens(&lens, &cam, &g, me, 0, 1.0f, 1.0f / 60.0f);
+            project_ndc(cam.pos, cam.tgt, fovy, tcs_ball_world(&g), &nx, &ny, &zc);
+            ball_out += !(fabsf(nx) < 0.98f && fabsf(ny) < 0.98f);
+            if (tick > 0 && !cam.cut) zoom_worst = fmaxf(zoom_worst, fabsf(fovy - prev) / prev * 60.0f);
+            prev = fovy;
+            if (g.restart_pending || !tcs_carrier(&g)) continue;
+            if (best < 20.0f) {
+                near_you++;
+                project_ndc(cam.pos, cam.tgt, fovy, me, &nx, &ny, &zc);
+                you_out += !(fabsf(nx) < 1.0f && fabsf(ny) < 1.0f);
+            }
+            for (t = 0; t < GAME_MATCH_SIDE_COUNT; t++)
+                for (i = 0; i < GAME_TEAM_SIZE; i++) {
+                    const GamePlayer *p = &g.players[t][i];
+                    if (p->off) continue;
+                    project_ndc(cam.pos, cam.tgt, fovy, tcs_world_of(p->x, 0.9f, p->z), &nx, &ny, &zc);
+                    count += zc > 0.0f && fabsf(nx) < 1.0f && fabsf(ny) < 1.0f;
+                    project_ndc(cam.pos, cam.tgt, cam.fovy, tcs_world_of(p->x, 0.9f, p->z), &nx, &ny, &zc);
+                    tv += zc > 0.0f && fabsf(nx) < 1.0f && fabsf(ny) < 1.0f;
+                }
+            seen[n] = (float)count;
+            watched[n++] = (float)tv;
+        }
+        /* Hold a kick: the picture opens so that the far options can be seen. */
+        open_plain += lens.fovy;
+        for (tick = 0; tick < 60; tick++)
+            tcs_play_lens(&lens, &cam, &g, tcs_ball_world(&g), 1, 1.0f, 1.0f / 60.0f);
+        open_charging += lens.fovy;
+    }
+    qsort(seen, (size_t)n, sizeof seen[0], cmp_float);
+    qsort(watched, (size_t)n, sizeof watched[0], cmp_float);
+    printf("play framing (%d held frames): players in shot median %.0f (watching: %.0f), worst tenth %.0f; "
+           "your man out of shot %.1f%% of the time near play; ball out %d; fastest zoom %.2f a second; "
+           "lens %.1f, charging a kick %.1f deg\n",
+           n, seen[n / 2], watched[n / 2], seen[n / 10], 100.0f * (float)you_out / (float)near_you, ball_out,
+           zoom_worst, open_plain / SEEDS, open_charging / SEEDS);
+    fflush(stdout);
+    assert(ball_out == 0);
+    assert(seen[n / 2] >= watched[n / 2] + 2.0f);
+    assert((float)you_out < 0.03f * (float)near_you);
+    assert(zoom_worst < 3.0f);
+    assert(open_charging > open_plain * 1.1f);
+}
+
 /* ---------- 5. sim invariance over 3600 ticks ---------- */
 
 static void test_sim_invariance(void)
@@ -607,6 +681,7 @@ int main(void)
     test_context_labels();
     test_camera_sequences();
     test_match_framing();
+    test_play_framing();
     test_sim_invariance();
     test_score_card();
     printf("tactical_map_camera_tests: all passed\n");
