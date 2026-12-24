@@ -2705,7 +2705,7 @@ static float gaitShare(const AnimState *s, int clip)
     if (s->leapOn) return w;        /* leapBody lays the jump over it and hands back on landing */
     switch (p->action) {
     case GAME_ACT_NONE:
-        return p->jump_time > 0.0f || clip == C_STUMBLE || clip == C_CELEBRATE ? 0.0f : w;
+        return p->jump_time > 0.0f || clip == C_STUMBLE ? 0.0f : w;
     case GAME_ACT_HANDPASS: case GAME_ACT_SOLO: case GAME_ACT_BOUNCE: case GAME_ACT_TACKLE: return w;
     case GAME_ACT_CATCH:  return w * am_smoothstep((p->action_time - 0.02f) / 0.16f);
     case GAME_ACT_PICKUP: return w * am_smoothstep((p->action_time - 0.40f) / 0.15f);
@@ -4710,6 +4710,7 @@ static TcsCard specCard;                    /* #695 lower-third score card */
 static int specPrevGoals[2], specPrevPoints[2];
 static int specCardReady;
 
+static TcsCloseUp specClose = { .team = -1 };
 static void updateSpectatorCamera(float dt)
 {
     /* #695: raise/step the lower-third score card from sim score data. */
@@ -4746,6 +4747,12 @@ static void updateSpectatorCamera(float dt)
     cam.position = (Vector3){ specCam.pos.x, specCam.pos.y, specCam.pos.z };
     cam.target = (Vector3){ specCam.tgt.x, specCam.tgt.y, specCam.tgt.z };
     cam.fovy = specCam.fovy;
+    /* The gantry goes on following the play underneath, so coming back is a plain cut. */
+    if (specCamPref == TCS_PREF_AUTO && tcs_close_step(&specClose, &game, dt)) {
+        cam.position = (Vector3){ specClose.pos.x, specClose.pos.y, specClose.pos.z };
+        cam.target = (Vector3){ specClose.tgt.x, specClose.tgt.y, specClose.tgt.z };
+        cam.fovy = specClose.fovy;
+    }
 }
 
 /* Playing with the broadcast view: the television gantry, with a lens wide enough to pick a pass. */
@@ -6355,8 +6362,7 @@ static void onGameEvent(GameEvent ev)
         int k = GetRandomValue(0, 2);
         if (k == 0) commentarySay(ev, o[0], T, kp + 1); else if (k == 1) commentarySay(ev, o[1], kp + 1, T); else commentarySay(ev, o[2], T);
         scoreFlashT[t & 1] = 1.6f;
-        sfxPlay(SND_CHEER, 0.9f); crowdSurge(0.6f, 3.0f);
-        celebTeam = kt; celebIdx = kp; celebT = 2.6f;
+        sfxPlay(SND_CHEER, 0.9f); crowdSurge(0.6f, 3.0f);     /* no dance for a point: he turns and jogs out */
         break; }
     case GAME_EVENT_TWO_POINT:
         commentarySay(ev, "From outside the arc! Two points for %s - what a strike from #%d!", T, kp + 1);
