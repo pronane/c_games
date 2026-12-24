@@ -41,6 +41,7 @@ jobs:
       - run: python tools/test_gamemesh.py
       # #830: generated heroes fitted to a game skeleton (regions, budget, no cracks, pose, grip, helmet)
       - run: python tools/test_herofit.py
+      - run: python tools/test_squadfit.py
       - run: python tools/test_clipfit.py
       # v10.2: appearance keys -> MakeHuman targets, template re-skinning, software renderer, squad parts table
       - run: python tools/test_look.py

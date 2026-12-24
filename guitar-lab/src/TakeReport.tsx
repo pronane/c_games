@@ -7,15 +7,21 @@ import {
   worstLines,
   type Comparison,
 } from "./compare";
+import type { PracticePlan } from "./coach";
+import CoachPlan from "./CoachPlan";
 
 /** Stem, notation, and combined scores, then the notes and bars that didn't match. */
 export default function TakeReport({
   comparison,
   onPractise,
+  plan,
+  onPlanLoop,
 }: {
   comparison: Comparison;
   /** Loop these bars (slower) to practise them. */
   onPractise?: (first: number, last?: number) => void;
+  plan?: PracticePlan | null;
+  onPlanLoop?: (from: number, to: number, speed: number, grade?: PracticePlan["steps"][0]["grade"]) => void;
 }) {
   const report = shownReport(comparison);
   if (!report) return null;
@@ -33,6 +39,7 @@ export default function TakeReport({
   return (
     <div className="take-diff" aria-label="Take compared with the target">
       <p className="helper" role="note">Diagnostic estimates, not confirmed playing mistakes. Reference errors, separation, sustain and alignment can cause false warnings. Use Review → Practise → Retry to review the reference and confirm findings by ear.</p>
+      {plan && <CoachPlan plan={plan} onLoop={onPlanLoop} />}
       <div className="diff-scores">
         {cards.map((card) => (
           <div key={card.key} className={"diff-score" + (card.key === "combined" ? " combined" : "")}>

@@ -185,10 +185,10 @@
     },
     {
       "path": "assets/hurler_squad.glb",
-      "sha256": "28c06a606361c87641112129cd8abcf6a138c8b5936e8ede013126ed0c05b10d",
+      "sha256": "d81a7a58642dd2940facca0a076b7f81f8238bbdd894a810873b657fc1705c19",
       "asset_role": "hurler squad model (generated players) with authored animation data",
       "provenance_status": "generated_in_repo",
-      "source": "Six fictional players generated with Meshy on the project owner's paid plan, stored with prompts, task IDs and licence records in sprite_forge/library_owned/src/meshy/hero/hurling/v0..v5; helmet, faceguard and hurley are built in code. Skeleton and part of the clips come from tools/gen_hurler_squad.py, others from owned Meshy takes. The ground strike, strike from the hand, puck-out, jog, sprint and solo run are fitted from Carnegie Mellon motion capture takes 64_03, 124_07, 35_17 and 102_10 (mocap.cs.cmu.edu; free for research and commercial use). The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. The takes themselves are not in this repository.",
+      "source": "Six fictional players generated with Meshy on the project owner's paid plan, stored with prompts, task IDs and licence records in sprite_forge/library_owned/src/meshy/hero/hurling/v0..v5; helmet, faceguard and hurley are built in code. Skeleton and part of the clips come from tools/gen_hurler_squad.py, others from owned Meshy takes. The ground strike, strike from the hand, puck-out, lift, jog, sprint and solo run are fitted from Carnegie Mellon motion capture takes 64_03, 124_07, 35_17, 102_10 and 69_74 (mocap.cs.cmu.edu; free for research and commercial use). The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. The takes themselves are not in this repository.",
       "generation": "python3 tools/build_meshy_squad.py --cmu <cmu-mocap/data>",
       "rights_review": "PENDING - human likeness and rights review required. Source records state LicenseRef-Owned-Meshy, AI-generated, no real likeness.",
       "notes": "AI-generated, not a scan and not photogrammetry. No real player, club, county, sponsor or brand mark was requested in the prompts."

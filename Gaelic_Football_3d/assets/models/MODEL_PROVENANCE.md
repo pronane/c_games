@@ -1,5 +1,19 @@
 # Gaelic squad model provenance
 
+## Current players
+
+`gaelic_player.glb` is written by `tools/build_sforge_players.py` from the eleven footballers in
+`sprite_forge/library_owned/src/meshy/fitted/squad52` (`index.json` there lists each source, triangle count and hash). They
+come from the generated heroes `meshy/hero/gaelic/v0-v4` and `meshy/hero/hurling/v0-v5`: AI-generated, fictional, no real
+likeness, crest, sponsor or brand, `LicenseRef-Owned-Meshy`. No new Meshy generation was needed.
+
+The skeleton (CC0 MakeHuman, 52 joints) and all 97 clips are copied unchanged from the previous file, so contact times,
+motion sidecar and simulation are the same. Kit sheets are painted by `tools/paint_kit_sheets.py`.
+
+Everything below describes the earlier MakeHuman squad, kept for the history of the skeleton and clips.
+
+# History
+
 The squad GLB here was imported from the Gaelic Football 3D asset in
 [Sprite Forge integration PR #398](https://github.com/pronane/c_games/pull/398),
 at commit `f289c1b9dff93d5081e32218ba9c4ee87373e5cd` (an open PR at the

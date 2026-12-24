@@ -2608,6 +2608,8 @@ footer span:first-child {
   top: 50%;
   transform: translate(-50%, -50%);
   width: min(720px, 92vw);
+  max-height: 92vh;
+  overflow: auto;
   padding: 28px 32px;
   border-radius: 18px;
   background: rgba(8, 12, 20, 0.94);
@@ -2675,4 +2677,301 @@ footer span:first-child {
 }
 .play-along-launch {
   margin: 12px 0;
+}
+
+/* Phone companion, pairing panel, PWA / small-screen studio */
+.mobile-nav {
+  display: none;
+}
+.companion-panel .companion-pair {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.companion-code {
+  font-size: 42px;
+  letter-spacing: 0.18em;
+  font-weight: 800;
+  margin: 0 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.companion-qr {
+  background: #fff;
+  padding: 8px;
+  border: 1px solid #d5ddd0;
+  border-radius: 8px;
+}
+.phone-companion {
+  min-height: 100vh;
+  background: #101814;
+  color: #e9efe9;
+  padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+}
+.phone-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 12px;
+}
+.phone-card {
+  background: #1a2822;
+  border: 1px solid #314137;
+  border-radius: 14px;
+  padding: 16px;
+  margin: 0 0 12px;
+}
+.phone-card h1,
+.phone-card h2 {
+  margin: 0 0 8px;
+}
+.phone-card input,
+.phone-card select,
+.phone-card button {
+  min-height: 44px;
+  font-size: 16px;
+}
+.phone-card button,
+.phone-card select,
+.phone-sections button {
+  background: #24352d;
+  color: #e9efe9;
+  border: 1px solid #4d6356;
+  border-radius: 8px;
+}
+.phone-card button.primary {
+  background: #1f8a4c;
+  border-color: #7cff6b;
+  color: #fff;
+}
+.phone-card input[type="text"],
+.phone-card input:not([type]),
+.phone-card input[inputmode],
+#pair-code {
+  width: 100%;
+  letter-spacing: 0.2em;
+  font-size: 28px;
+  text-align: center;
+  margin: 8px 0 12px;
+  padding: 8px;
+}
+.phone-transport {
+  display: grid;
+  gap: 10px;
+}
+.phone-transport .primary,
+.phone-card .primary {
+  width: 100%;
+  justify-content: center;
+}
+.phone-loop,
+.phone-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.phone-sections button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 42%;
+  flex: 1;
+}
+.phone-meter {
+  height: 10px;
+  background: #0b120f;
+  border-radius: 99px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+.phone-meter i {
+  display: block;
+  height: 100%;
+  background: #7cff6b;
+}
+.phone-companion .helper,
+.phone-companion .notice-strong,
+.phone-companion label,
+.phone-companion .consent {
+  color: #e9efe9;
+  font-size: 15px;
+}
+.phone-companion .consent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.phone-companion .consent input {
+  width: 22px;
+  height: 22px;
+}
+.phone-companion .error {
+  color: #ffb4a8;
+}
+.phone-foot a {
+  color: #d9edbc;
+}
+.phone-companion .primary.recording {
+  background: #9b2f22;
+}
+
+@media (max-width: 760px) {
+  #song-lab,
+  #tab-lesson,
+  #practice-studio,
+  #compare,
+  #studio {
+    scroll-margin-top: 72px;
+  }
+  .mobile-nav {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    gap: 6px;
+    padding: 8px 0;
+    background: #f7f8f5;
+    overflow-x: auto;
+  }
+  .mobile-nav a {
+    flex: 1;
+    text-align: center;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #d5ddd0;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .song-lab,
+  .tab-lab,
+  .practice-studio,
+  .companion-panel,
+  .panel {
+    padding: 16px;
+  }
+  .transport,
+  .record-row,
+  .loop,
+  .score-controls,
+  .play-along-actions,
+  .segmented,
+  .presets {
+    flex-wrap: wrap;
+  }
+  .transport button,
+  .record-row button,
+  .song-lab .primary,
+  .tab-lab .primary,
+  .drop,
+  .companion-panel .primary,
+  .segmented button,
+  .presets button,
+  .song-lab button,
+  .tab-lab button,
+  .practice-studio button,
+  .panel button {
+    min-height: 44px;
+  }
+  .song-lab a,
+  .tab-lab a,
+  .practice-studio a,
+  .panel a,
+  .consent,
+  summary {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .consent input,
+  .panel input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+  }
+  select {
+    max-width: 100%;
+  }
+  .transport input[type="range"] {
+    width: 100%;
+  }
+  .score,
+  .tab-scroll,
+  .check-scroller,
+  .notation,
+  .engine .tab-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .companion-code {
+    font-size: 34px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+.bar-strip {
+  margin: 10px 0 14px;
+}
+.bar-strip small {
+  display: block;
+  margin-bottom: 6px;
+  opacity: 0.8;
+}
+.bar-strip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.bar-strip-row button {
+  min-width: 2em;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.bar-strip-row button.on {
+  background: #1f8a4c;
+  color: #fff;
+  border-color: #7cff6b;
+}
+.smart-loop,
+.coach-plan,
+.todays-practice {
+  margin: 12px 0;
+}
+.coach-plan h4,
+.todays-practice h2 {
+  margin: 0 0 6px;
+}
+.coach-plan ol,
+.coach-patterns {
+  margin: 8px 0;
+  padding-left: 1.2em;
+}
+.play-along-menu .bar-strip-row button {
+  background: #1b2433;
+  color: #fff;
+}
+.play-along-menu .consent,
+.play-along-menu .consent span,
+.play-along-menu .bar-strip,
+.play-along-menu .bar-strip small,
+.song-lab .play-along-menu .primary,
+.play-along-menu button.primary {
+  font-size: inherit;
+  color: #fff;
+}
+.play-along-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(72px, 16vw, 180px);
+  font-weight: 900;
+  color: #ffe14a;
+  text-shadow: 0 4px 18px #000;
+  pointer-events: none;
 }
