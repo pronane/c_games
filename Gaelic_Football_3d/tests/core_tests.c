@@ -2757,6 +2757,31 @@ static void test_gaelic_extra_time_and_11m_shootout(void)
     assert(game.event == GAME_EVENT_SHOOTOUT_WIN);
 }
 
+/* A shoot-out used to go on for ever: a low penalty counted as missed as soon as it was rolling, and
+ * everybody waiting at halfway was whistled for leaving a half short. */
+static void test_shootout_between_computer_sides_ends(void)
+{
+    int seed, scored = 0, kicks = 0;
+    for (seed = 1; seed <= 20; seed++) {
+        static GameState game;
+        int tick;
+        game_init(&game);
+        game.tactical_ai = game.enforce_three_v_three = game.advantage_enabled = 1;
+        game_start_shootout(&game);
+        game.rng = (unsigned)seed * 7919u;
+        for (tick = 0; tick < 60 * 120 && game.shootout_active; tick++) {
+            game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+            assert(game.event != GAME_EVENT_THREE_V_THREE);
+        }
+        assert(!game.shootout_active);
+        assert(game.shootout_winner == (game.shootout_score[0] > game.shootout_score[1] ? 0 : 1));
+        scored += game.shootout_score[0] + game.shootout_score[1];
+        kicks += game.shootout_kicks[0] + game.shootout_kicks[1];
+    }
+    printf("shoot-outs: 20 played to a winner, %d of %d penalties scored\n", scored, kicks);
+    assert(scored * 2 > kicks && scored < kicks);
+}
+
 static void test_gaelic_throw_in_early_entry_infringement(void)
 {
     GameState game;
@@ -3080,6 +3105,7 @@ int main(void)
     test_fist_pass_aloft_longer_handpass();
     test_gaelic_substitutions_bench_blood_and_black_card();
     test_gaelic_extra_time_and_11m_shootout();
+    test_shootout_between_computer_sides_ends();
     test_gaelic_throw_in_early_entry_infringement();
     test_gaelic_zonal_screen_and_keeper_overload();
     test_gaelic_two_point_arc_shot_and_fisted_point();

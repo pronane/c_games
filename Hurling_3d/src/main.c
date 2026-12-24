@@ -364,7 +364,10 @@ static float brPct(float *sorted, int n, float q)
     return sorted[idx];
 }
 
-#include "my_club.c"       /* #707 the player's own club: names, colours, jersey */
+#include "my_club.c"       /* #707 the player's own club: names, colours, jersey, players */
+/* The name of a man on the pitch: side 0 home, 1 away. One man, one name, wherever it is written. */
+static const char *sideSurname(int side, int idx) { return side < 0 || side > 1 ? "" : countySurname(side == 0 ? game.home_team : game.away_team, idx); }
+static int sideCounty(int side) { return side == 1 ? game.away_team : game.home_team; }
 #include "stadium.c"
 #include "sfx.c"
 #include "pad.c"
@@ -3766,7 +3769,6 @@ static LtCard lowerThird;
  * `sp_end` is called from the simulator's state, not the other way round. */
 static SpCeremony setPiece;
 static int lastRestartType = GAME_RESTART_NONE;
-static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];   /* defined below */
 
 static SpKind spKindForRestart(int type)
 {
@@ -3824,8 +3826,8 @@ static void setPieceWatch(void)
             int team = walking ? game.restart_walk_team : game.ball_team >= 0 ? game.ball_team : game.event_team;
             int player = walking ? game.restart_walk_player : game.ball_player;
             char taker[SP_TAKER_MAX];
-            if (team >= 0 && team < GAME_TEAM_COUNT && player >= 0 && player < GAME_TEAM_SIZE)
-                snprintf(taker, sizeof taker, "#%d %s", player + 1, COUNTY_SURNAMES[team][player]);
+            if (team >= 0 && team < 2 && player >= 0 && player < GAME_TEAM_SIZE)
+                snprintf(taker, sizeof taker, "#%d %s", player + 1, sideSurname(team, player));
             else
                 taker[0] = '\0';
             sp_begin(&setPiece, spKindForRestart(type), team, taker);
@@ -3835,17 +3837,16 @@ static void setPieceWatch(void)
     }
     sp_update(&setPiece, (float)1.0 / 60.0);
 }
-static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];   /* defined below */
 
 static void lowerThirdEvent(GameEvent ev)
 {
     int team = -1, player = -1;
     const char *what = NULL;
     switch (ev) {
-    case GAME_EVENT_GOAL:            team = game.ball_team >= 0 ? game.ball_team : game.event_team;
-                                     player = game.ball_player; what = "GOAL"; break;
-    case GAME_EVENT_POINT:           team = game.ball_team >= 0 ? game.ball_team : game.event_team;
-                                     player = game.ball_player; what = "POINT"; break;
+    case GAME_EVENT_GOAL:             team = game.last_release_team >= 0 ? game.last_release_team : game.event_team;      /* who struck it, not who has it now */
+                                     player = game.last_release_team >= 0 ? game.last_release_player : -1; what = "GOAL"; break;
+    case GAME_EVENT_POINT:            team = game.last_release_team >= 0 ? game.last_release_team : game.event_team;      /* who struck it, not who has it now */
+                                     player = game.last_release_team >= 0 ? game.last_release_player : -1; what = "POINT"; break;
     case GAME_EVENT_YELLOW_CARD:     team = game.card_team; player = game.card_player; what = "YELLOW CARD"; break;
     case GAME_EVENT_BLACK_CARD:      team = game.card_team; player = game.card_player; what = "BLACK CARD - SIN BIN"; break;
     case GAME_EVENT_RED_CARD:        team = game.card_team; player = game.card_player; what = "RED CARD"; break;
@@ -3853,16 +3854,16 @@ static void lowerThirdEvent(GameEvent ev)
     case GAME_EVENT_SUBSTITUTION:    team = game.event_team; player = game.ball_player; what = "SUBSTITUTION"; break;
     default: return;
     }
-    if (team < 0 || team >= GAME_TEAM_COUNT) return;
+    if (team < 0 || team > 1) return;
     char title[LT_TITLE_MAX], subtitle[LT_SUBTITLE_MAX], footer[LT_FOOTER_MAX];
     if (player >= 0 && player < GAME_TEAM_SIZE)
-        snprintf(title, sizeof title, "#%d %s", player + 1, COUNTY_SURNAMES[team][player]);
+        snprintf(title, sizeof title, "#%d %s", player + 1, sideSurname(team, player));
     else
-        snprintf(title, sizeof title, "%s", teamLabel(team));
-    snprintf(subtitle, sizeof subtitle, "%s  -  %s", what, teamLabel(team));
+        snprintf(title, sizeof title, "%s", teamLabel(sideCounty(team)));
+    snprintf(subtitle, sizeof subtitle, "%s  -  %s", what, teamLabel(sideCounty(team)));
     snprintf(footer, sizeof footer, "%d-%02d (%d)", game.team_goals[team], game.team_points[team],
              game.team_goals[team] * 3 + game.team_points[team]);
-    int accent = team == game.home_team ? 0 : team == game.away_team ? 1 : 2;
+    int accent = team;
     lt_show(&lowerThird, LT_KIND_EVENT, title, subtitle, footer, accent);
     TraceLog(LOG_INFO, "LOWER title=\"%s\" sub=\"%s\" shown=%u", title, subtitle, lowerThird.shown);
 }
@@ -4027,6 +4028,7 @@ static Vector3 ballDrawnPos(void)
 static TcsCamState specCam;
 static int specCamPref = TCS_PREF_AUTO;   /* auto/broadcast/tactical/close action (C key) */
 static TcsCard specCard;                    /* #695 lower-third score card */
+static char specScorer[24];                 /* and the man who struck it */
 static int specPrevGoals[2], specPrevPoints[2];
 static int specCardReady;
 
@@ -4039,9 +4041,10 @@ static void updateSpectatorCamera(float dt)
         specPrevPoints[0] = game.team_points[0]; specPrevPoints[1] = game.team_points[1];
         specCardReady = 1;
     } else {
-        tcs_card_on_scores(&specCard, specPrevGoals, specPrevPoints,
+        if (tcs_card_on_scores(&specCard, specPrevGoals, specPrevPoints,
                            game.team_goals, game.team_points,
-                           teamLabel(game.home_team), teamLabel(game.away_team));
+                           teamLabel(game.home_team), teamLabel(game.away_team)))
+            snprintf(specScorer, sizeof specScorer, "%s", specCard.team == game.last_release_team ? sideSurname(specCard.team, game.last_release_player) : "");
         specPrevGoals[0] = game.team_goals[0]; specPrevGoals[1] = game.team_goals[1];
         specPrevPoints[0] = game.team_points[0]; specPrevPoints[1] = game.team_points[1];
     }
@@ -4464,7 +4467,6 @@ static void drawCommentary(int sw, int sh)
 }
 
 static int passTarget(void);
-static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];
 static void drawTrainingHUD(int sw, int sh);
 
 /* ---- #1033 spectator HUD + compact hurling map (human variant keeps rings) - */
@@ -4579,15 +4581,6 @@ static void hudText(const char *text, float x, float y, float size, Color col)
 }
 static float hudWidth(const char *text, float size) { return MeasureTextEx(hudFont.texture.id ? hudFont : GetFontDefault(), text, size, size * 0.02f).x; }
 
-/* Ordinary surnames, handed out at random: no real panel. */
-static const char *shirtSurname(int team, int idx)
-{
-    static const char *N[2][GAME_TEAM_SIZE] = {
-        { "Tierney", "Mannion", "Devane", "Looney", "Harkin", "Scully", "Farrelly", "Noone", "Cusack", "Tuohy", "Garvey", "Lavelle", "Prunty", "Shiels", "Roche" },
-        { "Wrenn", "Culhane", "Dolan", "Mellett", "Igoe", "Rafter", "Tansey", "Bohan", "Clancy", "Hession", "Nestor", "Varley", "Ormonde", "Peyton", "Quilty" } };
-    return idx >= 0 && idx < GAME_TEAM_SIZE ? N[team ? 1 : 0][idx] : "";
-}
-
 /* Name and marker over the player on the ball.  It fades in, so quick hand-passes do not flicker. */
 static void drawCarrierTag(int sw, int sh)
 {
@@ -4602,7 +4595,7 @@ static void drawCarrierTag(int sw, int sh)
     if (shown < 0.35f) return;
     at = GetWorldToScreenEx(W(game.players[team][idx].x, 2.15f, game.players[team][idx].z), cam, sw, sh);
     if (at.x < 20 || at.x > sw - 20 || at.y < 40 || at.y > sh - 10) return;
-    snprintf(name, sizeof name, "%s", shirtSurname(team, idx));
+    snprintf(name, sizeof name, "%s", sideSurname(team, idx));
     for (char *c = name; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
     {
         float a = Clamp((shown - 0.35f) / 0.4f, 0, 1), w = 6.5f * k;
@@ -4663,11 +4656,13 @@ static void drawSpectatorHUD(int sw, int sh)
             /* #695 lower-third score card supersedes the context line. */
             Color bar = (specCard.team == 0) ? teamColours(game.home_team).primary
                                              : teamColours(game.away_team).primary;
-            int cw = (int)hudWidth(specCard.sub, 20) + 56;
+            char head[48];
+            snprintf(head, sizeof head, "%s%s%s", specCard.title, specScorer[0] ? "  " : "", specScorer);
+            int cw = (int)fmaxf(hudWidth(specCard.sub, 20), hudWidth(head, 24)) + 56;
             if (cw > sw - 178) cw = sw - 178;
             DrawRectangleRounded((Rectangle){ 10, sh - 66, cw, 44 }, 0.35f, 8, (Color){ 10, 14, 24, 215 });
             DrawRectangleRounded((Rectangle){ 10, sh - 66, 6, 44 }, 0.35f, 8, bar);
-            hudText(specCard.title, 26, sh - 64, 24, RAYWHITE);
+            hudText(head, 26, sh - 64, 24, RAYWHITE);
             hudText(specCard.sub, 26, sh - 43, 20, (Color){ 210, 220, 235, 255 });
         } else {
             const char *label = tcs_context_label(&game, replayActive, isHalf, isFull);
@@ -4738,7 +4733,7 @@ static void drawHUD(int sw, int sh)
     }
     if ((local2P || onlineActive) && !demo) {
         int p2s = game.team_selected[1];
-        const char *nm2 = TextFormat("P2 #%d %s", p2s + 1, COUNTY_SURNAMES[game.away_team][p2s]);
+        const char *nm2 = TextFormat("P2 #%d %s", p2s + 1, sideSurname(1, p2s));
         int w2 = MeasureText(nm2, 18);
         int x2 = sw - w2 - 48;
         DrawRectangle(x2, 44, w2 + 38, 26, (Color){ 0, 0, 0, 175 });
@@ -4769,7 +4764,7 @@ static void drawHUD(int sw, int sh)
     }
     if (!demo) {   /* controlled player */
         int sp = game.selected_player;
-        const char *nm = TextFormat("#%d %s  -  %s", sp + 1, COUNTY_SURNAMES[game.home_team][sp], game_player_role(sp));
+        const char *nm = TextFormat("#%d %s  -  %s", sp + 1, sideSurname(0, sp), game_player_role(sp));
         int w = MeasureText(nm, 20);
         DrawRectangle(660, 10, w + 46 > 250 ? w + 46 : 250, 66, (Color){ 0, 0, 0, 170 });
         DrawCircle(676, 25, 8, (Color){ 255, 220, 0, 255 });
@@ -4781,7 +4776,7 @@ static void drawHUD(int sw, int sh)
             DrawRectangle(662, 64, (int)(120 * Clamp(st, 0, 1)), 8, sc);
             DrawText("stamina", 788, 60, 14, sc);
         }
-        if (game.has_ball) { int t = passTarget(); if (t >= 0) DrawText(TextFormat("hand pass -> #%d %s", t + 1, COUNTY_SURNAMES[game.home_team][t]), 662, 44, 16, (Color){ 120, 235, 255, 255 }); }
+        if (game.has_ball) { int t = passTarget(); if (t >= 0) DrawText(TextFormat("hand pass -> #%d %s", t + 1, sideSurname(0, t)), 662, 44, 16, (Color){ 120, 235, 255, 255 }); }
         /* v3.2: your player is off screen -> an arrow at the edge pointing to him */
         GamePlayer *me = &game.players[0][sp];
         Vector3 wp = W(me->x, 1.0f, me->z);
@@ -4968,13 +4963,6 @@ static int inView(Vector3 p, float r)
 
 /* ---- who am I? selection ring, head marker and pass-target ring ------------- */
 static int showMarkers = 0;
-static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE] = {
-    { "Gallagher", "Doherty", "McGee", "Boyle", "Sweeney", "Bonner", "O'Donnell", "McHugh", "Gildea", "McFadden", "Brennan", "Kelly", "Mulreany", "Breslin", "Coyle" },
-    { "Walsh", "Murphy", "Ryan", "Byrne", "O'Brien", "Kavanagh", "Dunne", "Nolan", "Doyle", "Keane", "Brady", "Lynch", "Quinn", "Fitzgerald", "Moran" },
-    { "Connolly", "Hogan", "Maher", "Corbett", "McGrath", "Callanan", "Breen", "Barrett", "Ford", "Heffernan", "Hayes", "Morris", "Tynan", "Kehoe", "Whelan" },
-    { "Reid", "Mullen", "Cody", "Fennelly", "Blanchfield", "Deegan", "Donnelly", "Fogarty", "Lawlor", "Aylward", "Carey", "Ryan", "Walsh", "Hogan", "Buckley" }
-};
-
 static int passTarget(void)
 {
     return game.has_ball ? assistHand : -1;      /* v3.2: stick-direction pass assist */
@@ -5930,7 +5918,7 @@ static void drawSeasonHub(int sw, int sh)
             if (pi < 0 || pi >= GAME_TEAM_SIZE) pi = 0;
             DrawText(TextFormat("%d. %-12s #%-2d %-12s   %d-%02d (%d pts)",
                                 i + 1, teamLabel(top[i].county), top[i].jersey,
-                                COUNTY_SURNAMES[top[i].county][pi],
+                                countySurname(top[i].county, pi),
                                 top[i].goals, top[i].points, tot),
                      cx + 24, y0 + 30 + i * 30, 19, RAYWHITE);
         }
@@ -7846,11 +7834,32 @@ int main(int argc, char **argv)
                 else if (menuSel == 10) toggleRenderTier(1);
                 else if (menuSel == 11) cycleWeather(1, 1);
                 else if (menuSel == 12) { state = ST_SETTINGS; stateT = 0; settingsSel = 0; }
-                else if (menuSel == 13) { state = ST_CLUB; stateT = 0; clubSel = 0; clubTyping = 0; }
+                else if (menuSel == 13) { state = ST_CLUB; stateT = 0; clubSel = 0; clubTyping = 0; clubSquad = 0; }
                 confirm = 0;
             }
         }
-        if (state == ST_CLUB && clubTyping) {
+        if (state == ST_CLUB && clubSquad) {
+            static float squadStickHeld = 0;
+            float sy = padAxis(GAMEPAD_AXIS_LEFT_Y), sx = padAxis(GAMEPAD_AXIS_LEFT_X);
+            int stick = 0, back = IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
+            if (clubTyping) {
+                if (squadTypeName(confirm, back)) { clubTyping = 0; squadSave(MY_PLAYERS_FILE); }
+            } else {
+                if (fabsf(sy) > 0.6f || fabsf(sx) > 0.6f) { if (squadStickHeld <= 0) { stick = 1; squadStickHeld = 0.22f; } else squadStickHeld -= dt; }
+                else squadStickHeld = 0;
+                if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_UP) || (stick && sy < -0.6f)) squadSel = (squadSel + GAME_TEAM_SIZE - 1) % GAME_TEAM_SIZE;
+                if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN) || (stick && sy > 0.6f)) squadSel = (squadSel + 1) % GAME_TEAM_SIZE;
+                int step = (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || (stick && sx > 0.6f)) -
+                           (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT) || (stick && sx < -0.6f));
+                if (step) { squadStep(squadSel, step); squadSave(MY_PLAYERS_FILE); }
+                if (confirm) {
+                    clubTyping = 1;
+                    snprintf(clubTyped, sizeof clubTyped, "%s", myPlayers[squadSel]);
+                    while (GetCharPressed() > 0) { }
+                } else if (back) clubSquad = 0;
+            }
+            confirm = 0;
+        } else if (state == ST_CLUB && clubTyping) {
             if (clubTypeName(confirm, IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) {
                 clubTyping = 0;
                 hurling_club_profile_save_file(&myClub, MY_CLUB_FILE);
@@ -7866,13 +7875,14 @@ int main(int argc, char **argv)
             if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN) || (stick && sy > 0.6f)) clubSel = (clubSel + 1) % MY_CLUB_ROWS;
             int step = (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || (stick && sx > 0.6f)) -
                        (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT) || (stick && sx < -0.6f));
-            if (step) {
+            if (step && clubSel < 5) {
                 clubStep(clubSel, step);
                 hurling_club_profile_save_file(&myClub, MY_CLUB_FILE);
                 saveSettings();
                 rebuildTeamKits();
             }
-            if (confirm && clubSel == 1) {
+            if (confirm && clubSel == 5) { clubSquad = 1; squadSel = 0; }
+            else if (confirm && clubSel == 1) {
                 clubTyping = 1;
                 snprintf(clubTyped, sizeof clubTyped, "%.*s", MY_CLUB_NAME_MAX, myClub.name);
                 while (GetCharPressed() > 0) { }
