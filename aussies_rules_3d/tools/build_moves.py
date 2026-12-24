@@ -43,6 +43,10 @@ MOVES = {
                          contact="tap", about="a ruckman's leap: crouch, straight up, right arm at full stretch, hand over the ball"),
     "afl_spoil": dict(motion="mz_gaelic_fist_shoot", keep=(0.50, 1.80), category="Approach", ball="Aerial",
                       contact="tap", about="a defender's spoil: up on one leg, right fist over the pack, left arm low"),
+    "afl_fend_off": dict(motion="mz_rugby_hand_off", keep=(0.55, 1.50), category="Tackle", ball="Contested",
+                         contact="fend", about="runs on with the ball held in, right arm straight out into the tackler"),
+    "afl_fend_off_left": dict(motion="mz_rugby_hand_off", keep=(0.55, 1.50), category="Tackle", ball="Contested",
+                              contact="fend_left", mirror=True, about="the same, left and right swapped"),
     # Several captures in a row: (motion, from, to, speed). Neighbours are cross-faded over JOIN frames.
     "afl_wrap_tackle": dict(parts=(("mz_rugby_tackle", 0.75, 2.45, 1.0), ("mz_rugby_get_up", 1.70, 2.75, 1.4)),
                             category="Tackle", ball="Contested", contact="tackle",
@@ -154,6 +158,18 @@ def retarget(name, rig):
     return clip, dict(motion=os.path.relpath(path, REPO).replace(os.sep, "/"), sha256=sha(path), licence=record["licence"])
 
 
+def mirrored(rig, clip):
+    """Left and right swapped: every joint takes its opposite number's movement away from the bind pose."""
+    flip = np.diag([-1.0, 1.0, 1.0, 1.0])
+    W, bind = worlds(rig, clip), np.asarray(rig.bind, float)
+    out = np.empty_like(W)
+    for i, bone in enumerate(rig.bones):
+        other = {"_l": "_r", "_r": "_l"}.get(bone[-2:])
+        j = rig.bones.index(bone[:-2] + other) if other else i
+        out[:, i] = flip @ (W[:, j] @ np.linalg.inv(bind[j])) @ flip @ bind[i]
+    return rig.clip_from_worlds(clip.name, out, fps=clip.fps, loop=False)
+
+
 def resample(a, at):
     """Rows of `a` at fractional frames, straight-line between neighbours."""
     lo = np.clip(np.floor(at).astype(int), 0, len(a) - 2)
@@ -203,6 +219,8 @@ def build(rig):
                           licence="see afl_player.PROVENANCE.json")
         else:
             clip, source = retarget(m["motion"], rig)
+            if m.get("mirror"):
+                clip = mirrored(rig, clip)
         a, b = (int(round(t * clip.fps)) for t in m["keep"])
         b = min(b, clip.frames - 1)
         R = np.array(clip.R[a:b + 1], np.float32)
@@ -228,6 +246,9 @@ def build(rig):
         elif m["contact"] == "tap":       # the last moment his hand is still up at full stretch
             hand = P[:, ix["hand_r"], 1]
             at = int(np.nonzero(hand >= hand.max() - 0.04)[0][-1])
+        elif m["contact"] in ("fend", "fend_left"):  # his arm at its straightest
+            arm = ix["hand_l" if m["contact"] == "fend_left" else "hand_r"]
+            at = int(np.argmax(P[:, arm, 2] - P[:, ix["pelvis"], 2]))
         elif m["contact"] is None:        # nothing is struck or caught
             at = 0
         else:                             # both hands out in front: he has hold of his man

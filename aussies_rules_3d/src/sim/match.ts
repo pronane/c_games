@@ -86,6 +86,18 @@ const DEEP_SPOIL = 0.2;
 export const CHEST_MARK_Y = 1.0;
 /** The highest, metres. */
 export const OVERHEAD_REACH_Y = 2.65;
+/** He can only fend a man he can see: the cosine of the angle off the way he faces. */
+const FEND_CONE = -0.1;
+const FEND_MIN_PACE = 3;
+const FEND_PUSH = 3.5;
+/** On top of the chance a tackle slides off anyway, for the strongest runner. */
+const FEND_EXTRA = 0.35;
+/** He runs on this long before a computer player gets rid of it, so the arm is seen out. */
+const FEND_ARM_S = 0.55;
+/** The player's own fend: how long before the tackle it may be pressed, how often, and how well it works. */
+const FEND_WINDOW_S = 0.35;
+const FEND_AGAIN_S = 1;
+const FEND_TIMED_CHANCE = 0.65;
 /** Opponents under a dropping ball may stand this close. */
 const SHOULDER_TO_SHOULDER = 0.9;
 const CONTEST_METRES = 3;
@@ -130,6 +142,10 @@ export class MatchSim {
   readonly diagnostics = { tackles: 0, misses: 0, frees: 0, ballUps: 0, whistles: 0, liveSeconds: 0,
     freesByReason: {} as Record<string, number>, lastTackles: [] as { tackler: number; carrier: number; phase: string; distance: number; outcome: string }[] };
   private runSinceBounce = 0;
+  /** Seconds left in which the player's fend counts, and until he can try another. */
+  private fendPressT = 0;
+  private fendWaitT = 0;
+  private fendArmT = 0;
   /** The set shot being lined up: whether its taker has started his run, and who stands the mark. */
   private setShot: { kick: FreeKick; going: boolean; shooting: boolean; markId: number } | null = null;
   private heldTime = 0;
@@ -357,6 +373,9 @@ export class MatchSim {
     if (this.switchLockT > 0) this.switchLockT -= dt;
     if (this.looseSwitchCooldown > 0) this.looseSwitchCooldown -= dt;
     if (this.walkTimer > 0) this.walkTimer -= dt;
+    if (this.fendPressT > 0) this.fendPressT -= dt;
+    if (this.fendWaitT > 0) this.fendWaitT -= dt;
+    if (this.fendArmT > 0) this.fendArmT -= dt;
 
     if (s.phase === 'live') this.diagnostics.liveSeconds += dt;
     if (s.phase !== 'scoreCelebration') s.celebration = null;
@@ -898,6 +917,7 @@ export class MatchSim {
         const missChance = this.difficulty === 'afl' ? 0.2 : this.difficulty === 'club' ? 0.42 : 0.55;
         this.tackleProbe.record('attempt', nearestAi.id, carrier.id, nearestAiDist);
         const roll = this.rng();
+        if (this.fendsOff(nearestAi, carrier, roll, missChance)) return;
         if (roll < missChance) { this.tackleProbe.record('miss', nearestAi.id, carrier.id, nearestAiDist); this.diagnostics.misses++; nearestAi.missedTackles = (nearestAi.missedTackles ?? 0) + 1; return; } // committed but brought down nothing — the carrier slips clear
         this.commitTackle(nearestAi, carrier);
       }
@@ -905,6 +925,37 @@ export class MatchSim {
       this.observeCommitReset('noEligibleCpu');
       this.cpuTackleTimer = 0;
     }
+  }
+
+  /**
+   * A runner who can see the tackler may push him off, and hold on to a kick he has only just begun. The
+   * player brings one on with the tackle button, if he times it.
+   */
+  private fendsOff(tackler: PlayerState, carrier: PlayerState, roll: number, missChance: number): boolean {
+    const dx = tackler.x - carrier.x;
+    const dz = tackler.z - carrier.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const inView = (Math.cos(carrier.facing) * dx + Math.sin(carrier.facing) * dz) / d > FEND_CONE;
+    const swing = carrier.disposalWindup;
+    const committed = swing && (swing.asked || swing.remaining < swing.duration * 0.7);
+    if (!inView || committed || Math.hypot(carrier.vx, carrier.vz) < FEND_MIN_PACE) return false;
+    const pressed = carrier.id === this.controlledId && this.fendPressT > 0;
+    if (roll >= (pressed ? FEND_TIMED_CHANCE : missChance + (carrier.id === this.controlledId ? 0 : FEND_EXTRA * carrier.stats.strength))) return false;
+    carrier.disposalWindup = null;
+    this.tackleProbe.record('miss', tackler.id, carrier.id, d);
+    this.diagnostics.misses++;
+    this.engine.onFendOff(carrier.id);
+    carrier.fends = (carrier.fends ?? 0) + 1;
+    carrier.fendLeft = Math.cos(carrier.facing) * dz < Math.sin(carrier.facing) * dx;
+    this.fendPressT = 0;
+    this.fendArmT = FEND_ARM_S;
+    // The tackler is stopped and pushed back; the runner loses a little of his pace.
+    tackler.vx = Math.fround(carrier.vx * 0.3 + (dx / d) * FEND_PUSH);
+    tackler.vz = Math.fround(carrier.vz * 0.3 + (dz / d) * FEND_PUSH);
+    tackler.missedTackles = (tackler.missedTackles ?? 0) + 1;
+    carrier.vx = Math.fround(carrier.vx * 0.9);
+    carrier.vz = Math.fround(carrier.vz * 0.9);
+    return true;
   }
 
   private observeCommitReset(reason: string): void {
@@ -1039,6 +1090,10 @@ export class MatchSim {
   /** The button starts the swing; the ball goes when the swing meets it, unless he is caught first. */
   private humanActions(carrier: PlayerState, human: HumanIntent, dt: number): void {
     const s = this.engine.state;
+    if (human.tackle && this.fendWaitT <= 0) {
+      this.fendPressT = FEND_WINDOW_S;
+      this.fendWaitT = FEND_AGAIN_S;
+    }
     const swing = carrier.disposalWindup;
     if (swing?.asked) {
       swing.remaining -= dt;
@@ -1281,7 +1336,7 @@ export class MatchSim {
     const s = this.engine.state;
     const b = s.ball;
     const isCarrier = b.mode === 'held' && b.holderId === p.id;
-    if (!isCarrier) return;
+    if (!isCarrier || this.fendArmT > 0) return;
     if (intent.playOn && s.phase === 'freeKick') {
       this.engine.callPlayOn();
       return;

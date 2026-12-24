@@ -163,6 +163,74 @@
    }
   },
   {
+   "id": "afl_fend_off",
+   "category": "Tackle",
+   "ballState": "Contested",
+   "contactFraction": 0.2759,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 0.966667,
+   "about": "runs on with the ball held in, right arm straight out into the tackler",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_rugby_hand_off.json",
+    "sha256": "1cebcba6063a3ea8036196274231d520326ad49172d78b0e660973d648d1239c",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  },
+  {
+   "id": "afl_fend_off_left",
+   "category": "Tackle",
+   "ballState": "Contested",
+   "contactFraction": 0.2759,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 0.966667,
+   "about": "the same, left and right swapped",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_rugby_hand_off.json",
+    "sha256": "1cebcba6063a3ea8036196274231d520326ad49172d78b0e660973d648d1239c",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  },
+  {
    "id": "afl_wrap_tackle",
    "category": "Tackle",
    "ballState": "Contested",

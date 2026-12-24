@@ -52,6 +52,7 @@ export interface PlayerView {
   lodKits: LodKit[];
   /** How many of his missed tackles have been shown. */
   missedTackles: number;
+  fends: number;
   leaps: number;
   /** Moves he has made in the celebration under way. */
   celebrated: number;
@@ -420,6 +421,7 @@ export function createPlayerViews(
       motion,
       lodKits,
       missedTackles: p.missedTackles ?? 0,
+      fends: p.fends ?? 0,
       leaps: p.leaps ?? 0,
       celebrated: 0,
       lodLevel: 0,
@@ -527,6 +529,7 @@ export function pickApproachTiming(
 }
 
 export const SPOIL_CLIP = 'afl_spoil';
+export const FEND_CLIP = 'afl_fend_off';
 /** How far ahead a kick is followed to see who will meet it, seconds. */
 const SPOIL_LOOK_AHEAD = 0.8;
 
@@ -583,7 +586,9 @@ function seatCarryBall(view: PlayerView, hand: THREE.Object3D): { x: number; y: 
     }
   }
   const palm = hand.getWorldPosition(new THREE.Vector3());
-  if (other) palm.add(other.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+  const fending = view.motion?.move;
+  if (other && fending === FEND_CLIP) palm.copy(other.getWorldPosition(new THREE.Vector3())); // tucked in the hand that is not fending
+  else if (other && fending !== `${FEND_CLIP}_left`) palm.add(other.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
   _gripForward.set(0, 0, 1).applyQuaternion(view.root.quaternion);
   const ball = [palm.x, palm.y, palm.z];
   const nFingers = bones.length / 3;
@@ -846,6 +851,10 @@ export function syncPlayerViews(
     if ((p.missedTackles ?? 0) !== view.missedTackles) {
       if ((p.missedTackles ?? 0) > view.missedTackles) triggerOneShot(view, 'missed_tackle');
       view.missedTackles = p.missedTackles ?? 0;
+    }
+    if ((p.fends ?? 0) !== view.fends) {
+      if ((p.fends ?? 0) > view.fends) view.motion?.playToContact(p.fendLeft ? `${FEND_CLIP}_left` : FEND_CLIP, 0.1);
+      view.fends = p.fends ?? 0;
     }
     if ((p.leaps ?? 0) !== view.leaps) {
       // From the crouch, so his hand is up when the ball comes down.

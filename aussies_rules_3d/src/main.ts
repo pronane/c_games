@@ -1890,6 +1890,8 @@ class Game {
             if (e.playerId !== undefined) this.pendingContact = { playerId: e.playerId, kind: e.text };
             if (e.playerId === sim.controlledId) this.audio.kick(e.text === 'kick' ? 1 : 0.55);
             else if (Math.random() < 0.3) this.audio.kick(0.4);
+          } else if (e.text === 'fendOff') {
+            this.audio.kick(0.25);
           } else if (e.text === 'spoil') {
             if (e.playerId !== undefined) triggerSpoil(this.views.get(e.playerId));
             this.audio.kick(0.35);
@@ -2001,7 +2003,7 @@ class Game {
       const num = (id: number) => sim.state.players.find((p) => p.id === id)?.number ?? 0;
       const kickTo = sim.kickTargetId >= 0 ? ` → #${num(sim.kickTargetId)}` : '';
       const handTo = sim.handTargetId >= 0 ? ` → #${num(sim.handTargetId)}` : '';
-      return `YOU HAVE IT — ${key('kick')} kick${kickTo} · ${key('handball')} handball${handTo} · ${key('bounce')} bounce · ${key('sprint')} sprint`;
+      return `YOU HAVE IT — ${key('kick')} kick${kickTo} · ${key('handball')} handball${handTo} · ${key('bounce')} bounce · ${key('tackle')} fend off · ${key('sprint')} sprint`;
     }
     if (b.mode === 'loose') {
       return `LOOSE BALL — run at it (your best-placed player is chosen for you) · ${key('switchPlayer')} to switch`;

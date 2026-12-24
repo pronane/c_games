@@ -688,6 +688,13 @@ export class RulesEngine {
     }
   }
 
+  /** He has pushed a tackler off: that was his chance to get rid of it (Law 1.1). */
+  onFendOff(carrierId: number): void {
+    if (this.state.ball.holderId !== carrierId) return;
+    this.possession.shrugOrFend = true;
+    this.emit({ type: 'stat', playerId: carrierId, text: 'fendOff' });
+  }
+
   onTackle(tacklerId: number, carrierId: number, ctx: TackleContext): void {
     const s = this.state;
     const tackler = s.players.find((p) => p.id === tacklerId);
