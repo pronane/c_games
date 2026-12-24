@@ -5818,12 +5818,14 @@ static void drawHUD(int sw, int sh)
         DrawRectangle(660, 10, w + 46, 30, (Color){ 0, 0, 0, 170 });
         DrawCircle(676, 25, 8, (Color){ 255, 220, 0, 255 });
         DrawText(nm, 692, 15, 20, (Color){ 255, 230, 120, 255 });
+        /* the pass and stamina lines sit over the crowd, so they get the same dark panel as the name */
+        DrawRectangle(660, 40, w + 46 > 240 ? w + 46 : 240, 38, (Color){ 0, 0, 0, 170 });
         {
             float st = game.players[0][sp].stamina;
             Color sc = st > 0.55f ? (Color){ 80, 200, 90, 255 } : st > 0.28f ? (Color){ 230, 180, 40, 255 } : (Color){ 210, 50, 40, 255 };
             DrawRectangle(662, 64, 120, 8, (Color){ 0, 0, 0, 160 });
             DrawRectangle(662, 64, (int)(120 * Clamp(st, 0, 1)), 8, sc);
-            DrawText("stamina", 788, 60, 14, sc);
+            DrawText("stamina", 788, 60, 14, RAYWHITE);
         }
         if (game.has_ball) { int t = passTarget(); if (t >= 0) DrawText(TextFormat("hand pass -> #%d %s", t + 1, COUNTY_SURNAMES[game.home_team][t]), 662, 44, 16, (Color){ 120, 235, 255, 255 }); }
         /* v3.2: your player is off screen -> an arrow at the edge pointing to him */
@@ -5854,11 +5856,11 @@ static void drawHUD(int sw, int sh)
         Color pip = band == GAME_RING_RED ? (Color){ 220, 40, 30, 255 } :
                     band == GAME_RING_ORANGE ? (Color){ 255, 150, 30, 255 } :
                     (Color){ 190, 235, 190, 255 };
-        DrawRectangle(10, 82, 390, 30, (Color){ 0, 0, 0, 150 });
+        DrawRectangle(10, 82, 390, 30, (Color){ 0, 0, 0, 185 });
         DrawText("steps", 18, 89, 18, RAYWHITE);
         for (int i = 0; i < GAME_CARRY_STEPS; i++)
             DrawRectangle(78 + i * 18, 90, 14, 14, i < st ? pip : DARKGRAY);
-        DrawText(game.last_was_bounce ? "next: SOLO (R/B)" : "bounce ok (B)", 176, 89, 18, game.last_was_bounce ? ORANGE : LIME);
+        DrawText(game.last_was_bounce ? "next: SOLO (R/B)" : "bounce ok (B)", 176, 89, 18, game.last_was_bounce ? ORANGE : (Color){ 150, 255, 150, 255 });
     }
     if (game.restart_pending && game.card_time <= 0.0f) {
         const char *planName = game.kickout_plan == 1 ? "SHORT" : game.kickout_plan == 3 ? "WING" : "LONG";
