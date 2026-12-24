@@ -608,14 +608,14 @@ static int validate_hip_inertial(void)
 
 static int validate_hurley_contact(void)
 {
-    static const int acts[5] = {
-        GAME_ACT_SOLO, GAME_ACT_PICKUP, GAME_ACT_GROUND_KICK, GAME_ACT_KICK, GAME_ACT_KICKOUT
+    static const int acts[6] = {
+        GAME_ACT_SOLO, GAME_ACT_PICKUP, GAME_ACT_GROUND_KICK, GAME_ACT_KICK, GAME_ACT_KICKOUT, GAME_ACT_FREE_KICK
     };
-    static const char *names[5] = {
-        "solo", "pickup", "ground_kick", "kick", "kickout"
+    static const char *names[6] = {
+        "solo", "pickup", "ground_kick", "kick", "kickout", "free (lift and strike)"
     };
     game_init(&game);
-    for (int ai = 0; ai < 5; ai++) {
+    for (int ai = 0; ai < 6; ai++) {
         int act = acts[ai];
         AnimState *s = &as[9];
         GamePlayer *p = &game.players[0][9];
@@ -649,7 +649,7 @@ static int validate_hurley_contact(void)
                 float d = Vector3Distance(bas, ball);
                 if (d < minBasToBall) minBasToBall = d;
                 if (step == 10) atContact = d;
-                if (step == 4) backswing = d;
+                if (step == (act == GAME_ACT_FREE_KICK ? 8 : 4)) backswing = d;
             }
             sh = s->pose[boneArmUR].translation;
             el = s->pose[boneArmLR].translation;

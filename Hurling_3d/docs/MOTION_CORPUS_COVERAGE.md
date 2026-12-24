@@ -7,6 +7,26 @@ report** — every number is measured from the shipped assets
 `shared/arena_motion/manifests/hurling.manifest.json`). The deterministic
 cross-check is `sprite_forge/tools/test_hurling_corpus.py` (runs in CI).
 
+## What the game draws at contact (updated 24 December 2026)
+
+The clips below are the body. Since 24 December the game itself puts the hurley and the ball together on top of them, and
+`make test-motion-model` measures the result on the model that ships and fails if a limit is passed.
+
+| Action | How it is played | Hurley to ball at contact | Limit |
+|---|---|---|---|
+| Strike from the hand | Ball thrown up from the free hand, struck as it drops | 2 cm; 59 cm clear in the backswing | 12 cm; at least 30 cm |
+| Puck-out | The same, thrown higher | 0 cm; 68 cm clear | 12 cm; at least 30 cm |
+| Free, 65, penalty | Lifted with the hurley, tossed off it and struck (guide rule 2.5) | 2 cm; 61 cm clear | 12 cm; at least 30 cm |
+| Sideline cut, pull on the ground | Off the grass, standing beside it | 5 cm | 12 cm |
+| Lift | Hurley under the ball, both hands on it | 11 cm | 12 cm |
+| Solo | Ball hops on the flat of the hurley | 9 cm | 12 cm |
+| Hand pass | Slapped with the open palm | 0.30 s after he starts | ball must leave the hand first |
+| Hook, block-down, tackle | Settled when the hurley arrives | 5, 6, 22 cm from its mark | 25 cm |
+| Goalkeeper's save | Steps or dives, hurley to the ball's path | 2 to 10 cm | 35 cm |
+
+Still hand-made rather than captured: the hook, block and tackle body (`block_hook`), the hand pass, and the dive, which is the
+standing pose tipped over at the feet. There is no captured take of a hurler in the corpus.
+
 Two layers exist:
 
 * **game layer** — `assets/clips.json` (16 clips) + the runtime sidecar
@@ -22,7 +42,7 @@ Two layers exist:
 | overhead strike | `strike_overhead` | `strike` | sidecar `kick`: hurley_bas frame 17 / 0.567 s |
 | solo on hurley | `solo_run` | `solo` | **missing** (action `solo` contact=none; clip contact_s=null) |
 | jab / lift | `pickup_flick` | `lift` | **missing at action level** (`pickup` contact=none; clip contact_s=0.400) |
-| hand-pass | `handpass` | `hand_pass` | sidecar `handpass`: hand frame 7 / 0.233 s |
+| hand-pass | `handpass` | `hand_pass` | sidecar `handpass`: hand frame 9 / 0.300 s |
 | catch high | `catch_high` | `catch` | **missing at action level** (`catch` contact=none; clip contact_s=0.462) |
 | puck-out | `puckout` | `puckout` | sidecar `kickout`: hurley_bas frame 36 / 1.200 s |
 | shoulder | `shoulder_charge` | `shoulder` | **missing at action level** (`trip` contact=none; clip contact_s=0.360) |
