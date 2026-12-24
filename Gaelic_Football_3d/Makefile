@@ -193,6 +193,10 @@ possession-probe: $(SIM_LIB)
 played-match-probe: $(SIM_LIB)
 	$(CC) -std=c99 -O2 -Wall -Wextra -Werror $(FP_CFLAGS) $(SIM_INC) tools/played_match_probe.c $(SIM_LIB) -lm -o build/played_match_probe && ./build/played_match_probe --check
 
+# Twelve whole matches, throw-in to final whistle (#698): nothing breaks or gets stuck, and either side can win.
+full-match-probe: $(SIM_LIB)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror $(FP_CFLAGS) $(SIM_INC) tools/full_match_probe.c $(SIM_LIB) -lm -o build/full_match_probe && ./build/full_match_probe --check
+
 # #1045: planted feet do not slide, strides stay human, at every running speed.
 run-gait-tests:
 	mkdir -p build && $(CC) -std=c99 -O2 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/run_gait_tests.c -lm -o build/run_gait_tests && ./build/run_gait_tests
@@ -204,7 +208,7 @@ jump-arc-tests:
 ai-intent-contract-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ai_intent_ml_tests.c ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent.c -lm -o ai_intent_ml_tests && ./ai_intent_ml_tests
 
-test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests human-control-tests ai-match-ab carry-motion-tests possession-probe played-match-probe run-gait-tests jump-arc-tests ai-intent-contract-tests tactical-quota-probe-tests tactical-ownership-full-update-tests tactical-map-camera-tests
+test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests human-control-tests ai-match-ab carry-motion-tests possession-probe played-match-probe full-match-probe run-gait-tests jump-arc-tests ai-intent-contract-tests tactical-quota-probe-tests tactical-ownership-full-update-tests tactical-map-camera-tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -Isrc src/ball_presentation.c tests/ball_presentation_tests.c -lm -o ball_presentation_tests && ./ball_presentation_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_creation_suite_tests.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_match_settings.c -lm -o gaa_creation_suite_tests && ./gaa_creation_suite_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa -I../shared/sports_core ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o gaa_tests && ./gaa_tests
@@ -287,4 +291,4 @@ shots: $(TARGET)
 clean:
 	rm -f tactical_ownership_probe tactical_ownership_probe.exe build/tactical_quota_probe build/tactical_quota_probe_ref
 	rm -rf build/sim $(SIM_LIB) gaelic_football gaelic_football.exe core_tests core_tests.exe fixed_step_tests fixed_step_tests.exe gaa_tests gaa_tests.exe goal_defence_tests goal_defence_tests.exe motion_tests motion_tests.exe arena_motion_tests arena_motion_tests.exe motion_cache_tests motion_cache_tests.exe action_motion_tests action_motion_tests.exe release_visual_tests release_visual_tests.exe contact_ik_tests contact_ik_tests.exe motion_sidecar_tests motion_sidecar_tests.exe learned_match_tests learned_match_tests.exe learned_match_ab learned_match_ab.exe learned_match_ab_report.json matcher_sim_tests matcher_sim_tests.exe ai_intent_ml_tests ai_intent_ml_tests.exe ai_intent_ml_ab ai_intent_ml_ab.exe ai_intent_ml_ab_O0 ai_intent_ml_ab_O0.exe ai_acceptance_tests ai_acceptance_tests.exe ai_ab_report.json ai_ab_report_O0.json aiml_o2.txt aiml_o0.txt ai_sim_tests ai_sim_tests.exe ai_match_ab ai_match_ab.exe ai_outcome_collect ai_outcome_collect.exe motion_headless motion_headless.exe team_spacing_probe team_spacing_probe.exe v2_*.png human_control_tests human_control_tests.exe
-.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model team-spacing-probe clean human-control-tests tactical-ownership-probe tactical-quota-probe tactical-quota-probe-tests ai-match-ab carry-motion-tests possession-probe played-match-probe run-gait-tests ai-intent-contract-tests tactical-ownership-full-update-tests tactical-map-camera-tests
+.PHONY: sim-lib run shots test core-tests fixed-step-tests test-motion-model team-spacing-probe clean human-control-tests tactical-ownership-probe tactical-quota-probe tactical-quota-probe-tests ai-match-ab carry-motion-tests possession-probe played-match-probe full-match-probe run-gait-tests ai-intent-contract-tests tactical-ownership-full-update-tests tactical-map-camera-tests

@@ -111,6 +111,12 @@ like the CPU is glued to your back. It does not change the renderer to another e
 - **On the ground.** A carrier held by two men or more is often brought down on top of the ball, and a loose
   ball with men on both sides is fought for: up to two from each side get down over it until somebody comes up
   with it, it squirts out, or the referee blows. A man who goes down has to get up again.
+- **Whole matches.** `make full-match-probe` plays twelve full AI matches, throw-in to final whistle, and fails if
+  play breaks or gets stuck, one side always wins, the carrier is left alone or men swarm to the ball. It
+  found that a side set up to press won every match; the three team shapes are now within a couple of points
+  of each other. A foul on a man who is hemmed in is whistled, not played on, and most men who catch a
+  kick-out turn and go instead of stopping for the mark. Under a long dropping ball the next nearest man on
+  each side goes up too, and two more wait a few metres off for the break.
 - **High ball.** A landing marker sits on the drop. Jump timing is graded early / perfect /
   late. A clean take is the catch; a mistimed jump on a dropping ball spills it sideways.
 - **Stamina, aim, curl.** Sprinting drains a bar on the HUD and, once it is low, cuts your

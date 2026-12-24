@@ -222,7 +222,7 @@ static inline const char *tcs_context_label(const GameState *g, int isReplay, in
     if (isFullTime) return "Full-time";
     if (isHalfTime) return "Half-time";
     if (isReplay) return "Replay";
-    if (g->restart_pending) return tm_restart_label(g->restart_type);
+    if (g->restart_pending) return g->mark_play_on ? "Mark" : tm_restart_label(g->restart_type);
     if (g->event != GAME_EVENT_NONE && g->event_time > 0.0f) {
         switch (g->event) {
         case GAME_EVENT_GOAL:              return "Goal";

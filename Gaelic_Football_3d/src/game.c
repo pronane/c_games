@@ -1023,7 +1023,7 @@ static void kickout_spot(int team, int plan, float *x, float *z)
 #define FALL_PACE 0.5f              /* a fall takes 2.6 s in all, getting up included */
 #define FALL_LIES 0.52f             /* share of it at which he is flat on the grass */
 #define SCRAMBLE_NEAR 1.5f          /* metres from the ball: in on it */
-#define SCRAMBLE_RIVAL 2.8f         /* metres: an opponent this near will not let a man bend down and lift it */
+#define SCRAMBLE_RIVAL 3.2f         /* metres: an opponent this near will not let a man bend down and lift it */
 
 static int in_scramble(const GameState *game, const GamePlayer *p)
 {
@@ -1548,6 +1548,19 @@ static void apply_dissent(GameState *game, int team)
 }
 
 /* A foul by (off_team, off_idx) on the opposition at (x, z). */
+/* A man stopped, or with two on him, has no advantage to play: the whistle goes. */
+static int hemmed_in(const GameState *game, int team, int player)
+{
+    const GamePlayer *c;
+    int i, near = 0;
+    if (!game->tactical_ai || player < 0 || player >= GAME_TEAM_SIZE) return 0;
+    c = &game->players[team][player];
+    for (i = 0; i < GAME_TEAM_SIZE; i++)
+        near += !game->players[1 - team][i].off &&
+                distance_squared(game->players[1 - team][i].x, game->players[1 - team][i].z, c->x, c->z) < 4.0f * 4.0f;
+    return near > 1 || player_speed_now(c) < 2.0f;
+}
+
 static void commit_foul(GameState *game, int off_team, int off_idx, int victim,
                         int foul, float x, float z, GameEvent call)
 {
@@ -1559,7 +1572,7 @@ static void commit_foul(GameState *game, int off_team, int off_idx, int victim,
     const GaaSportProfile *profile = sport_profile();
     o->fouls_committed++;
     gaa_decide_foul(profile, off_team, off_idx, foul, o->fouls_committed,
-                    fouled, x, z, game->advantage_enabled, game->ball_team,
+                    fouled, x, z, game->advantage_enabled && !hemmed_in(game, fouled, victim), game->ball_team,
                     game->advantage_team, game->restart_pending, &decision);
     game->last_foul_type = decision.foul;
     if (decision.play_advantage) {
@@ -2766,9 +2779,9 @@ static void shape_kickout_for(GameState *game, float delta_time, const int *chas
         kickout_record_role(game, &game->players[kicking][idx],
                             initializers[kicking][idx], roles[kicking][idx]);
     }
-    depth = game->press_height == 2 ? 43.0f : game->press_height == 0 ? 70.0f : 54.0f;
+    depth = game->press_height == 2 ? 43.0f : game->press_height == 0 ? 70.0f : game->tactical_ai ? 42.0f : 54.0f;
     if (game->tactical_ai && game->tactical_shape[1 - kicking] == GAME_TACTIC_HIGH_PRESS)
-        depth = fminf(depth, 42.0f);
+        depth = fminf(depth, 43.0f);
     else if (game->tactical_ai && game->tactical_shape[1 - kicking] == GAME_TACTIC_ZONAL_12)
         depth = fmaxf(depth, 65.0f);
     line = (kicking == 0 ? 0.0f : GAME_PITCH_LENGTH) + dir * depth;
@@ -2926,7 +2939,7 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
         int taken[GAME_TEAM_SIZE] = { 0 };
         int shape = game->tactical_ai ? game->tactical_shape[team] : GAME_TACTIC_TRADITIONAL;
         int max_marker = shape == GAME_TACTIC_HIGH_PRESS ? 9 :
-                         shape == GAME_TACTIC_ZONAL_12 ? 3 : 6;
+                         shape == GAME_TACTIC_ZONAL_12 ? 3 : game->tactical_ai ? 9 : 6;
         if (game->ball_team != att) continue;
         for (player = 1; player <= max_marker; player++) {
             int best = -1; float bd = 26.0f * 26.0f;
@@ -2935,7 +2948,7 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
                 const GamePlayer *a = &game->players[att][k];
                 float d;
                 if (a->off || taken[k] || k == game->ball_player) continue;
-                if (fabsf(a->x - goal) > (shape == GAME_TACTIC_HIGH_PRESS ? 74.0f : 50.0f)) continue;
+                if (fabsf(a->x - goal) > (shape == GAME_TACTIC_HIGH_PRESS ? 74.0f : game->tactical_ai ? 62.0f : 50.0f)) continue;
                 d = distance_squared(a->x, a->z, game->players[team][player].x, game->players[team][player].z);
                 if (d < bd) { bd = d; best = k; }
             }
@@ -3026,6 +3039,7 @@ static int meet_flight(const GameState *game, const GamePlayer *runner, float sp
 #define LEAP_LASTS 0.70f
 #define LEAP_RIVAL 1.6f             /* a man of the other side in the air this near can break it */
 #define LEAP_BREAK 0.5f
+#define MARK_PLAYED_ON 0.7f         /* share of kick-out marks a computer player does not stop for */
 #define THROW_IN_STEP 2.6f          /* m/s: midfielders shuffling under the throw-in */
 
 static int leaps_to_meet(const GameState *game, int team, int player)
@@ -3073,7 +3087,8 @@ static int overhead_spot(const GameState *game, float *x, float *z)
 #define TACKLE_REACH 1.35f          /* metres at contact; further off he gets nothing */
 #define TACKLE_BODY_GAP 0.78f       /* where he runs to, just off his man */
 #define TACKLE_RUN_ACCEL 30.0f
-#define TACKLE_FOUL_SHARE 0.10f
+#define TACKLE_FOUL_SHARE 0.26f
+#define TACKLE_FOUL_HUMAN 0.10f
 #define TACKLE_WON_SHARE 0.6f       /* of the good ones; the rest are ridden */
 #define TACKLE_WON_HUMAN 0.8f       /* a person picked his moment, and nobody else swings for him */
 #define TACKLE_KNOCK_BACK 0.7f
@@ -3172,7 +3187,7 @@ static void land_tackle(GameState *game, int def, int tackler)
     roll = frand01(game);
     miss_at = heavy ? 0.62f : 0.74f;    /* a solo or bounce leaves less of it to ride */
     if (carrier->shielding) miss_at *= 0.45f;
-    foul_at = TACKLE_FOUL_SHARE / skill;                    /* better sides time it: fewer frees, more ball */
+    foul_at = (human_controls(game, def, tackler) ? TACKLE_FOUL_HUMAN : TACKLE_FOUL_SHARE) / skill;                    /* better sides time it: fewer frees, more ball */
     won_at = heavy ? 1.0f : human_controls(game, def, tackler) ? TACKLE_WON_HUMAN : fminf(TACKLE_WON_SHARE * skill, 0.85f);
     if (roll < foul_at) {
         int foul = pick_cynical_foul(game);
@@ -3329,6 +3344,38 @@ static void apply_shoves(GameState *game, float delta_time)
             to = fmaxf(sp - SHOVE_DECAY * delta_time, 0.0f);
             p->shove_x *= to / sp;
             p->shove_z *= to / sp;
+        }
+}
+
+/* A long ball dropping: besides the man who goes for it, the next nearest on each side goes up with him and
+ * two more wait a few metres off for the break. They spread out again as soon as somebody has it. */
+static void gather_under_high_ball(GameState *game, const int *chasers, float delta_time)
+{
+    static const float off[3] = { 0.8f, 2.8f, 3.6f };
+    float x, z;
+    int team, k, player;
+    if (!game->tactical_ai || game->ball_team >= 0 || !game->ball.in_flight || game->restart_pending ||
+        (!game->from_kickout && game->ball.height < 5.0f) || !overhead_spot(game, &x, &z) ||
+        x < 6.0f || x > GAME_PITCH_LENGTH - 6.0f || z < 2.0f || z > GAME_PITCH_WIDTH - 2.0f) return;
+    for (team = 0; team < 2; team++)
+        for (k = 0; k < 3; k++) {
+            float best = 24.0f * 24.0f, dx, dz, d;
+            int who = -1;
+            for (player = 1; player < GAME_TEAM_SIZE; player++) {
+                const GamePlayer *p = &game->players[team][player];
+                if (!ai_free(game, team, player, chasers)) continue;
+                if (team == game->last_release_team && player == game->last_release_player) continue;
+                d = distance_squared(p->x, p->z, x, z);
+                if (d < best) { best = d; who = player; }
+            }
+            if (who < 0) break;
+            dx = game->players[team][who].x - x;
+            dz = game->players[team][who].z - z;
+            d = fmaxf(sqrtf(dx * dx + dz * dz), 0.1f);
+            ai_move_to(game, &game->players[team][who], team, who, x + dx / d * off[k], z + dz / d * off[k], delta_time);
+            set_ai_intent(game, &game->players[team][who], GAME_AI_CONTEST_LOOSE,
+                          k ? "wait for the break" : "contest the high ball");
+            ai_handled[team][who] = 1;
         }
 }
 
@@ -3815,6 +3862,7 @@ position_off_ball:
     memset(ai_handled, 0, sizeof ai_handled);
     memset(ai_composite, 0, sizeof ai_composite);
     enforce_three_v_three_cover(game, delta_time);
+    gather_under_high_ball(game, chasers, delta_time);
     if (game->tactical_ai && !game->ai_support && !game->restart_pending) {
         update_tactical_formation_composite(game, chasers, delta_time);
     } else {
@@ -3957,7 +4005,7 @@ static void update_formation(GameState *game, float delta_time, const int *chase
                     tx = team == 0 ? GAME_PITCH_LENGTH - 18.0f : 18.0f;
                 }
             } else if (shape == GAME_TACTIC_HIGH_PRESS && player >= 4 && player <= 8) {
-                tx += dir * 9.0f;
+                tx += dir * 6.0f;
             }
             if (player == 0) {
                 if (game->tactical_ai && game->keeper_sweeper &&
@@ -5217,6 +5265,9 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
                     fabsf(c->x - gx) <= GAME_KICKOUT_LINE && travelled >= 20.0f)
                     mark = GAME_EVENT_ADVANCED_MARK;
             }
+            /* Most men who could stop and take the mark turn and go. */
+            if (mark == GAME_EVENT_KICKOUT_MARK && leaps_to_meet(game, catcher_team, catcher_player) &&
+                frand01(game) < MARK_PLAYED_ON) mark = GAME_EVENT_NONE;
             if (mark != GAME_EVENT_NONE) {
                 game->kickout_in_progress = 0;
                 game->kickout_team = -1;
