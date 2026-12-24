@@ -1,6 +1,6 @@
 import { predictDrop } from './ball';
-import { attackGoalX, clampInside, defendGoalX, inFrontOfGoals } from '../rules/field';
-import { slotOf, type MatchState, type PlayerState } from '../rules/types';
+import { attackDir, attackGoalX, clampInside, defendGoalX, inFrontOfGoals } from '../rules/field';
+import { slotOf, type Ends, type MatchState, type PlayerState } from '../rules/types';
 
 export type Difficulty = 'rookie' | 'club' | 'afl';
 
@@ -74,13 +74,18 @@ const LEAD_OPTIONS = [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [7, 7], [7, -7],
 /** More room than this is no extra use to him. */
 const OPEN_ENOUGH_METRES = 12;
 
-/** Where a man is marked from: a step or two goal-side of where he is about to be. */
-export function markingSpot(target: PlayerState, difficulty: Difficulty): { x: number; z: number } {
-  const cushion = difficulty === 'afl' ? 2.3 : difficulty === 'club' ? 2.5 : 3.0;
+/** With the ball this far off a defender starts to drop away from his man, to see both. */
+const LOOSE_FROM_METRES = 45;
+const LOOSE_AT_MOST = 3;
+
+/** Where a man is marked from: a step or two goal-side of where he is about to be, more while the ball is far away. */
+export function markingSpot(target: PlayerState, difficulty: Difficulty, ends: Ends, ball?: { x: number; z: number }): { x: number; z: number } {
+  const off = ball ? Math.hypot(ball.x - target.x, ball.z - target.z) - LOOSE_FROM_METRES : 0;
+  const cushion = (difficulty === 'afl' ? 2.3 : difficulty === 'club' ? 2.5 : 3.0) + Math.min(LOOSE_AT_MOST, Math.max(0, off * 0.15));
   const ahead = difficulty === 'afl' ? 0.4 : difficulty === 'club' ? 0.25 : 0;
   const x = target.x + target.vx * ahead;
   const z = target.z + target.vz * ahead;
-  const gx = defendGoalX(target.team === 0 ? 1 : 0) - x;
+  const gx = defendGoalX(target.team === 0 ? 1 : 0, ends) - x;
   const length = Math.hypot(gx, z) || 1;
   return clampInside(x + (gx / length) * cushion, z - (z / length) * cushion, 4);
 }
@@ -163,7 +168,7 @@ export class TeamPlan {
       let best = spot;
       let bestScore = -Infinity;
       for (const [dx, dz] of LEAD_OPTIONS) {
-        const at = clampInside(inFrontOfGoals(spot.x + (team === 0 ? dx : -dx), 6), spot.z + dz, 9);
+        const at = clampInside(inFrontOfGoals(spot.x + attackDir(team, state.ends) * dx, 6), spot.z + dz, 9);
         const score = Math.min(OPEN_ENOUGH_METRES, spaceAt(at.x, at.z, team)) - Math.hypot(at.x - spot.x, at.z - spot.z) * 0.2;
         if (score > bestScore) { bestScore = score; best = at; }
       }
@@ -172,9 +177,9 @@ export class TeamPlan {
 
     // --------------------------------------------- 2. Intent & Utility Score
     for (const team of [0, 1] as const) {
-      const dir = team === 0 ? 1 : -1;
-      const defendGoal = defendGoalX(team);
-      const attackGoal = attackGoalX(team);
+      const dir = attackDir(team, state.ends);
+      const defendGoal = defendGoalX(team, state.ends);
+      const attackGoal = attackGoalX(team, state.ends);
       const players = activePlayers
         .filter((p) => p.team === team && p.id !== carrier?.id)
         .sort(
@@ -206,7 +211,7 @@ export class TeamPlan {
           const length = Math.hypot(anchor.x, anchor.z) || 1;
           const ix = length > 1 ? -anchor.x / length : 1;
           const iz = length > 1 ? -anchor.z / length : 0;
-          const side = team === 0 ? 1 : -1;
+          const side = attackDir(team, state.ends);
           players.filter((p) => !state.nominatedRucks.includes(p.id)).slice(0, 2).forEach((p, rank) => {
             const lateral = side * (rank === 0 ? 2.5 : 4);
             const spot = clampInside(
@@ -254,9 +259,9 @@ export class TeamPlan {
                 ? 0.25
                 : p.role === 'midfielder' || p.role === 'ruck'
                   ? 0.25
-                  : p.role === 'fullback' && ballDistFromOwnGoal > 48
+                  : p.role === 'fullback' && ballDistFromOwnGoal > 59
                     ? -0.85
-                    : p.role === 'keyDefender' && ballDistFromOwnGoal > 60
+                    : p.role === 'keyDefender' && ballDistFromOwnGoal > 74
                       ? -0.45
                       : 0.08;
             const fatigue = p.stamina * 0.12;
@@ -339,20 +344,15 @@ export class TeamPlan {
               !assigned.has(p.id) &&
               (p.role === 'keyForward' || p.role === 'fullForward' || p.role === 'halfForward')
           );
-          const pocketSpots = [
-            clampInside(Math.min(attackGoal - dir * 16, Math.max(anchor.x + dir * 24, dir * 42)) * (dir === 1 ? 1 : 1), side * 18, 9),
-            clampInside(Math.min(attackGoal - dir * 18, Math.max(anchor.x + dir * 28, dir * 52)) * (dir === 1 ? 1 : 1), -side * 22, 9),
-          ];
           // Correct clamping toward attacking goal regardless of team direction:
           const clampForwardX = (rawX: number, minGoalDist: number) =>
             dir === 1
               ? Math.min(attackGoal - minGoalDist, rawX)
               : Math.max(attackGoal + minGoalDist, rawX);
           const leadTargets = [
-            clampInside(clampForwardX(Math.max(anchor.x * dir, 16) * dir + dir * 24, 16), side * 18, 9),
-            clampInside(clampForwardX(Math.max(anchor.x * dir, 22) * dir + dir * 30, 14), -side * 22, 9),
+            clampInside(clampForwardX(Math.max(anchor.x * dir, 26) * dir + dir * 26, 16), side * 18, 9),
+            clampInside(clampForwardX(Math.max(anchor.x * dir, 30) * dir + dir * 32, 14), -side * 22, 9),
           ];
-          void pocketSpots;
           leadTargets.slice(0, leadQuota).forEach((wanted, idx) => {
             const spot = opening(wanted, team);
             const avail = forwards.filter((p) => !assigned.has(p.id));
@@ -388,7 +388,7 @@ export class TeamPlan {
       // They stay with him while the ball is loose too, and only leave him to go and win it.
       const defending = carrier ? !attack : this.lastPossessingTeam !== null && this.lastPossessingTeam !== team;
       if (defending) {
-        const markRange = difficulty === 'afl' ? 68 : difficulty === 'club' ? 58 : 45;
+        const markRange = difficulty === 'afl' ? 84 : difficulty === 'club' ? 71 : 55;
         const opponents = activePlayers.filter(
           (p) => p.team !== team && p.id !== carrier?.id && Math.abs(p.x - defendGoal) < markRange
         );
@@ -398,7 +398,7 @@ export class TeamPlan {
         // Best pairs first, over the whole back line: the man he has, then the nearest, then the most dangerous.
         const pairs = defenders
           .flatMap((defender) => opponents.map((target) => {
-            const spot = markingSpot(target, difficulty);
+            const spot = markingSpot(target, difficulty, state.ends, b);
             const kept = previous.get(defender.id)?.targetId === target.id ? KEEP_HIS_MAN_METRES : 0;
             return { defender, target, spot, cost: Math.hypot(spot.x - defender.x, spot.z - defender.z)
               + Math.abs(target.x - defendGoal) * DANGER_WEIGHT - kept };
@@ -432,8 +432,8 @@ export class TeamPlan {
           const slot = slotOf(p);
           const coverX =
             p.role === 'fullback'
-              ? defendGoal + dir * (attack ? 24 : 15)
-              : defendGoal + dir * (attack ? 38 : 26);
+              ? defendGoal + dir * (attack ? 34 : 15)
+              : defendGoal + dir * (attack ? 50 : 28);
           const coverZ = p.role === 'fullback' ? 0 : slot === 1 ? -15 : 15;
           const spot = clampInside(coverX, coverZ, 5);
           assigned.add(p.id);

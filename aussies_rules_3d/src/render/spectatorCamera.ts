@@ -17,7 +17,7 @@
  * Deterministic: same state sequence + dt sequence => same pose sequence.
  */
 import { FIELD, type MatchState } from '../rules/types';
-import { attackGoalX, clampInside } from '../rules/field';
+import { attackGoalX, attackerAt, clampInside } from '../rules/field';
 import { contestContext } from './contestContext';
 
 export type SpectatorContextName =
@@ -88,7 +88,7 @@ export function chooseSpectatorContext(state: MatchState): Exclude<SpectatorCont
     case 'scoreCelebration':
       return 'goal-restart';
     case 'freeKick': {
-      const gx = attackGoalX(state.freeKick?.team ?? (b.x >= 0 ? 0 : 1));
+      const gx = attackGoalX(state.freeKick?.team ?? attackerAt(b.x, state.ends), state.ends);
       return Math.hypot(b.x - gx, b.z) < FIELD.arcRadius ? 'goal-restart' : 'broadcast-follow';
     }
     default: break;
@@ -243,7 +243,7 @@ export function stepSpectatorCamera(
   const ahead = Math.hypot(aheadX, aheadZ);
   const most = play.strict ? TARGET_LEAN : MAX_LOOK_AHEAD;
   if (ahead > most) { aheadX *= most / ahead; aheadZ *= most / ahead; }
-  const tgt2 = clampInside(clamp(b.x + aheadX, -80, 80), clamp(b.z + aheadZ, -68, 68), 2);
+  const tgt2 = clampInside(clamp(b.x + aheadX, -84, 84), clamp(b.z + aheadZ, -68, 68), 2);
   // Near the camera-side wing, aim a little infield: more ground, less dugout roof.
   const nearWing = clamp((tgt2.z - 45) / 25, 0, 1);
   const base = MODE_PARAMS[s.context];

@@ -244,7 +244,11 @@ export interface Celebration {
   t: number;
 }
 
+/** Which way the teams are playing: 1 when team 0 attacks +x, -1 when it attacks -x. They change ends each quarter. */
+export type Ends = 1 | -1;
+
 export interface MatchState {
+  ends: Ends;
   settings: MatchSettings;
   clock: MatchClock;
   scores: [MatchScore, MatchScore];
@@ -344,8 +348,8 @@ export const FIELD = {
   /** Boundary semi-axes: x = goal-to-goal, z = wing to wing. */
   boundaryA: 85.5,
   boundaryB: 73.0,
-  /** Goal line distance from centre along x. */
-  goalLineX: 69.0,
+  /** Goal line distance from centre along x. The behind posts stand on the boundary line, as at a real ground. */
+  goalLineX: 85.0,
   /** Half-distance between the goal posts (6.4 m apart). */
   goalPostHalf: 3.2,
   /** Behind posts sit 6.4 m outside the goal posts. */

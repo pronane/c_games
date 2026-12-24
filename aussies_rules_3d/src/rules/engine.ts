@@ -7,6 +7,7 @@
  */
 import {
   AFL_SETTINGS,
+  type Ends,
   BallState,
   FIELD,
   FreeKick,
@@ -22,7 +23,9 @@ import {
 } from './types';
 import type { TacticalPhysicsObserver } from './types';
 import {
+  attackDir,
   attackGoalX,
+  attackerAt,
   boundaryCrossing,
   clampInside,
   defendGoalX,
@@ -156,6 +159,7 @@ export class RulesEngine {
   constructor(settings: MatchSettings = AFL_SETTINGS) {
     this.rng = mulberry32(settings.seed);
     this.state = {
+      ends: 1,
       settings,
       clock: { quarter: 1, secondsRemaining: settings.quarterSeconds, running: false, timeOn: 0 },
       scores: [{ goals: 0, behinds: 0 }, { goals: 0, behinds: 0 }],
@@ -230,6 +234,7 @@ export class RulesEngine {
   }
 
   startMatch(): void {
+    this.state.ends = 1;
     this.state.clock.quarter = 1;
     this.state.clock.secondsRemaining = this.state.settings.quarterSeconds;
     this.state.scores = [{ goals: 0, behinds: 0 }, { goals: 0, behinds: 0 }];
@@ -250,16 +255,16 @@ export class RulesEngine {
   /** Place players in the 6-6-6 formation for a centre ball-up, matched to roles. */
   setupSixSixSix(): void {
     for (const team of [0, 1] as const) {
-      const dir = team === 0 ? 1 : -1;
+      const dir = attackDir(team, this.state.ends);
       const on = this.state.players.filter((p) => p.team === team && !p.onBench);
       // 6 defenders inside defensive 50, 6 mids/ruck in middle, 6 forwards inside attacking 50.
       const defendSlots: { x: number; z: number }[] = [
-        { x: -dir * 72, z: 0 },    // fullback
-        { x: -dir * 63, z: -13 },  // keyDefender
-        { x: -dir * 63, z: 13 },   // keyDefender
-        { x: -dir * 48, z: -26 },  // halfBack
-        { x: -dir * 48, z: 0 },    // halfBack
-        { x: -dir * 48, z: 26 },   // halfBack
+        { x: -dir * 80, z: 0 },    // fullback
+        { x: -dir * 72, z: -13 },  // keyDefender
+        { x: -dir * 72, z: 13 },   // keyDefender
+        { x: -dir * 60, z: -26 },  // halfBack
+        { x: -dir * 60, z: 0 },    // halfBack
+        { x: -dir * 60, z: 26 },   // halfBack
       ];
       // Middle corridor: every slot >= 50 m from BOTH goals with slack for +/-1 m jitter.
       const midSlots: { x: number; z: number }[] = [
@@ -271,12 +276,12 @@ export class RulesEngine {
         { x: dir * 12, z: 0 },     // midfielder
       ];
       const forwardSlots: { x: number; z: number }[] = [
-        { x: dir * 48, z: -26 },   // halfForward
-        { x: dir * 48, z: 0 },     // halfForward
-        { x: dir * 48, z: 26 },    // halfForward
-        { x: dir * 63, z: -13 },   // keyForward
-        { x: dir * 63, z: 13 },    // keyForward
-        { x: dir * 72, z: 0 },     // fullForward
+        { x: dir * 60, z: -26 },   // halfForward
+        { x: dir * 60, z: 0 },     // halfForward
+        { x: dir * 60, z: 26 },    // halfForward
+        { x: dir * 72, z: -13 },   // keyForward
+        { x: dir * 72, z: 13 },    // keyForward
+        { x: dir * 80, z: 0 },     // fullForward
       ];
       const buckets: Record<'def' | 'mid' | 'fwd', PlayerState[]> = { def: [], mid: [], fwd: [] };
       for (const p of on) {
@@ -327,7 +332,7 @@ export class RulesEngine {
     }
     // Audit self-check: the placement must satisfy the 6-6-6 law it implements.
     for (const team of [0, 1] as TeamId[]) {
-      const check = checkSixSixSix(this.state.players, team);
+      const check = checkSixSixSix(this.state.players, team, this.state.ends);
       if (!check.ok) {
         console.warn(
           `[laws] 6-6-6 centre placement violated for team ${team}:`,
@@ -479,11 +484,11 @@ export class RulesEngine {
 
   startKickIn(defendingTeam: TeamId): void {
     const s = this.state;
-    const gx = defendGoalX(defendingTeam);
+    const gx = defendGoalX(defendingTeam, s.ends);
     s.phase = 'kickIn';
     this.kickInTimer = 0;
     const taker = this.nearestPlayer(defendingTeam, gx, 0, true);
-    const spot = clampInside(gx + (defendingTeam === 0 ? 6 : -6), 0);
+    const spot = clampInside(gx + attackDir(defendingTeam, s.ends) * 6, 0);
     if (taker) {
       taker.x = spot.x;
       taker.z = spot.z;
@@ -538,7 +543,7 @@ export class RulesEngine {
         this.giveBallTo(t.id);
       }
     }
-    fk.isSetShot = isSetShot(fk);
+    fk.isSetShot = isSetShot(fk, s.ends);
     if (fk.isSetShot) {
       fk.shotClock = Math.max(fk.shotClock, FIELD.setShotSeconds);
       s.setShotDeadline = s.clock.secondsRemaining - fk.shotClock;
@@ -745,7 +750,7 @@ export class RulesEngine {
     if (!fk) return;
     const p = s.players.find((x) => x.id === playerId);
     if (!p || p.team === fk.team) return;
-    const upgraded = applyFiftyMetrePenalty(fk);
+    const upgraded = applyFiftyMetrePenalty(fk, this.state.ends);
     upgraded.reason = 'protectedArea';
     this.awardFreeKick(upgraded);
   }
@@ -849,14 +854,14 @@ export class RulesEngine {
     const s = this.state;
     const b = s.ball;
 
-    const scoringTeam: TeamId = crossX > 0 ? 0 : 1;
+    const scoringTeam: TeamId = attackerAt(crossX, s.ends);
     const otherTeam: TeamId = scoringTeam === 0 ? 1 : 0;
 
     // Physics may report a post strike; the pure law function classifies the
     // crossing either way, and both agree on the scoring outcome (a post hit
     // is a behind for the attacking side). One source of truth, fully tested.
     const kicker = b.kickedById === null ? undefined : s.players.find((p) => p.id === b.kickedById);
-    const classify = (z: number) => scoreLineOutcome(b, crossX, z, kicker?.team ?? null, opts.deliberateRush ?? false);
+    const classify = (z: number) => scoreLineOutcome(b, crossX, z, kicker?.team ?? null, opts.deliberateRush ?? false, s.ends);
     let outcome = classify(crossZ);
     if (outcome.kind === 'none' && opts.postHit) {
       // The physics post is a little wider (0.45 m) than the law's (0.3 m), so a
@@ -902,7 +907,7 @@ export class RulesEngine {
         this.emit({ type: 'behind', team: outcome.team, points: 1, x: crossX, z: crossZ });
         if (opts.deliberateRush) {
           // Law 18.11.3: from the middle of the goal line, or where it crossed the behind line.
-          const gx = attackGoalX(scoringTeam);
+          const gx = attackGoalX(scoringTeam, s.ends);
           const spot = { x: gx - Math.sign(gx), z: Math.abs(crossZ) <= FIELD.goalPostHalf ? 0 : crossZ };
           const taker = this.nearestPlayer(scoringTeam, spot.x, spot.z, true);
           this.awardFreeKick(
@@ -954,6 +959,7 @@ export class RulesEngine {
       return;
     }
     s.clock.quarter += 1;
+    s.ends = -s.ends as Ends; // Law 12.1
     s.clock.secondsRemaining = s.settings.quarterSeconds;
     s.clock.timeOn = 0;
     this.beginQuarter();
@@ -1014,7 +1020,7 @@ export class RulesEngine {
 
   /** Human/AI helper: where should a kick for goal be aimed? */
   targetGoalPoint(team: TeamId): { x: number; z: number } {
-    return { x: attackGoalX(team), z: 0 };
+    return { x: attackGoalX(team, this.state.ends), z: 0 };
   }
 
   /**

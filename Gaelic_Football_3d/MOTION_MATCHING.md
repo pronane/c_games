@@ -527,12 +527,12 @@ traces the differing pack, Meshy heuristic and runtime contact clocks.
   Hz, each with release-anchored previews. Run
   [48269910899](https://github.com/pronane/c_games/actions/runs/48269910899) is
   green across all 14 jobs at `b480e75d`.
-- Still open by choice: the two placed-ball kicks sit above 0.20 m (0.2026 m
-  kickout, 0.2437 m ground kick proxy; 0.2018 m rendered kickout) because the
-  drawn ball is placed from the contact bone rather than the rules' launch point,
-  and catch / pickup / bounce remain on the ordinary selector until their
-  hand-to-ball alignment can anchor an entry. Both are recorded as decisions, not
-  swallowed as targets.
+- The two placed-ball kicks now meet the 0.20 m target in the drawn game (0.166 m
+  kickout, 0.163 m ground kick): `meetPlacedBall()` brings the striking boot down to
+  a ball on the deck, which also lies still from the whistle until it is struck. The
+  headless proxy reads the bare clip and still reports 0.2026 m and 0.2437 m.
+- Still open by choice: catch / pickup / bounce remain on the ordinary selector until
+  their hand-to-ball alignment can anchor an entry.
 - Add authored/captured trajectory data and more licensed Gaelic actions before
   extending the matcher beyond these clips. The shipped GLB has no moving bounce
   clip; Mixamo metadata in the source bounce FBX is not evidence of a licence.

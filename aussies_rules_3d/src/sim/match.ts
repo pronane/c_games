@@ -16,7 +16,7 @@ import {
   TeamId,
   playerKickWindup,
 } from '../rules/types';
-import { attackGoalX, clampInside, defendGoalX, isOutOfBounds } from '../rules/field';
+import { attackDir, attackGoalX, attackerAt, clampInside, defendGoalX, isOutOfBounds } from '../rules/field';
 import { stepLocomotion } from './locomotion';
 import { goalWindow, normalSample, kickSpread } from './shot';
 import { TeamPlan } from './teamPlan';
@@ -302,7 +302,7 @@ export class MatchSim {
 
   /** Point-segment distance from a player to the carrier→goal line. */
   private bestGoalSideDefender(candidates: PlayerState[], carrier: PlayerState): PlayerState | null {
-    const gx = defendGoalX(this.humanTeam);
+    const gx = defendGoalX(this.humanTeam, this.engine.state.ends);
     let best: PlayerState | null = null;
     let bestScore = Infinity;
     for (const p of candidates) {
@@ -630,7 +630,7 @@ export class MatchSim {
     if (!kick || !carrier) { this.setShot = null; return; }
     if (this.setShot?.kick === kick) return;
     this.setShot = {
-      kick, going: false, markId: pickManOnTheMark(s.players, kick),
+      kick, going: false, markId: pickManOnTheMark(s.players, kick, s.ends),
       shooting: carrier.id === this.controlledId || takesSetShot(carrier, s, this.difficulty),
     };
   }
@@ -640,7 +640,7 @@ export class MatchSim {
     const shot = this.setShot;
     if (!shot || p.disposalWindup) return null;
     if (p.id === shot.markId && p.id !== this.controlledId) {
-      const at = manOnTheMark(shot.kick);
+      const at = manOnTheMark(shot.kick, this.engine.state.ends);
       const d = Math.hypot(at.x - p.x, at.z - p.z);
       const to = d > 0.5 ? at : { x: this.engine.state.ball.x, z: this.engine.state.ball.z };
       const pace = d > 0.5 ? Math.min(1, 0.25 + d / 8) : 0.06;
@@ -654,13 +654,13 @@ export class MatchSim {
       if (human.sprint && !human.kickHeld && Math.hypot(human.moveX, human.moveZ) > 0.2 && this.heldTime > MARK_GRACE_S) return null;
       const back = Math.hypot(p.x - shot.kick.markX, p.z - shot.kick.markZ);
       if (human.kickHeld) shot.going = true;
-      const step = runUp(p, shot.kick, 0, shot.going);
+      const step = runUp(p, shot.kick, 0, shot.going, this.engine.state.ends);
       const waiting = step.going && !human.kickHeld;
       if (waiting || (step.kick && back < 1.5)) return { moveX: step.moveX * 0.08, moveZ: step.moveZ * 0.08, sprint: false };
       shot.going = human.kickHeld;
       return step;
     }
-    const step = runUp(p, shot.kick, this.heldTime, shot.going);
+    const step = runUp(p, shot.kick, this.heldTime, shot.going, this.engine.state.ends);
     shot.going = step.going;
     return step.kick ? null : step; // from here his own decision to shoot takes over
   }
@@ -670,7 +670,7 @@ export class MatchSim {
     const s = this.engine.state;
     const fk = s.freeKick;
     if (s.phase !== 'freeKick' || !fk || fk.takerId !== p.id || s.ball.holderId !== p.id) return;
-    const goalX = attackGoalX(fk.team);
+    const goalX = attackGoalX(fk.team, s.ends);
     const len = Math.hypot(goalX - fk.markX, fk.markZ) || 1;
     const dx = (goalX - fk.markX) / len;
     const dz = -fk.markZ / len;
@@ -802,7 +802,7 @@ export class MatchSim {
         if (d < reach) { reach = d; spoiler = p; }
       }
       // Deep in attack the defence is set and puts a fist to everything it can reach.
-      const deep = Math.abs(attackGoalX(winner.team) - winner.x) < 45 ? DEEP_SPOIL : 0;
+      const deep = Math.abs(attackGoalX(winner.team, s.ends) - winner.x) < 45 ? DEEP_SPOIL : 0;
       if (spoiler && this.rng() < SPOIL_CHANCE + deep + 0.4 * (spoiler.stats.marking - winner.stats.marking)) {
         this.spoil(spoiler, b);
         return;
@@ -820,7 +820,7 @@ export class MatchSim {
   private spoil(p: PlayerState, b: BallState): void {
     this.engine.onBallTouched(p.id);
     // Punched away from the goal he is defending, with most of the flight taken off it.
-    const dir = p.team === 0 ? 1 : -1;
+    const dir = attackDir(p.team, this.engine.state.ends);
     b.vx = b.vx * 0.2 + dir * (1 + this.rng() * 3);
     b.vz = b.vz * 0.2 + dir * (this.rng() - 0.5) * 5;
     b.vy = -1;
@@ -971,7 +971,7 @@ export class MatchSim {
     const side = b.x > 0 ? 1 : -1;
     b.lastDisposal = 'none';
     b.kickedById = null;
-    const rushed = side * line === defendGoalX(carrier.team);
+    const rushed = side * line === defendGoalX(carrier.team, this.engine.state.ends);
     this.engine.onGoalLineCrossed(side * line, b.z, { deliberateRush: rushed && !this.underPressure(carrier) });
   }
 
@@ -989,7 +989,7 @@ export class MatchSim {
     const t = (crossX - before.x) / (b.x - before.x || 1);
     const crossZ = before.z + (b.z - before.z) * Math.max(0, Math.min(1, t));
 
-    const at = crossX > 0 ? 0 : 1; // team attacking this end
+    const at = attackerAt(crossX, s.ends);
     const defending: TeamId = at === 0 ? 1 : 0;
     const deliberateRush = this.lastTouchTeam() === defending && b.lastDisposal !== 'none' && !b.touched
       && isDeliberateRush(Math.abs(crossX - b.kickedFromX), this.disposedUnderPressure);
@@ -1082,7 +1082,7 @@ export class MatchSim {
     let dirX = Math.cos(carrier.facing);
     let dirZ = Math.sin(carrier.facing);
     if (asked.setShot) {
-      const goalX = attackGoalX(carrier.team);
+      const goalX = attackGoalX(carrier.team, s.ends);
       const dx = goalX - carrier.x;
       const dz = -carrier.z;
       const d = Math.hypot(dx, dz) || 1;
@@ -1248,7 +1248,7 @@ export class MatchSim {
     const spread = kickSpread(p, this.difficulty, { setShot, pressured }) * (w.shot ? 1 : FIELD_KICK_SPREAD);
     let { aimX, aimZ, power } = w;
     if (w.shot) {
-      const window = goalWindow(p.x, p.z, p.team);
+      const window = goalWindow(p.x, p.z, p.team, s.ends);
       aimX = window.dirX;
       aimZ = window.dirZ;
       power = Math.min(1, 0.55 + window.dist / 95);

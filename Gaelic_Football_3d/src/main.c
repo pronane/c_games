@@ -1084,9 +1084,10 @@ static int kickTakeFor(int team, int idx, const GamePlayer *p, int *left)
     return take;
 }
 
+static int ballOnTheGrass(int team, int idx);
 static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, float dt, int *clip, float *t)
 {
-    int carrying = game.ball_team == team && game.ball_player == idx;
+    int carrying = game.ball_team == team && game.ball_player == idx && !ballOnTheGrass(team, idx);
     int keeper = idx == 0;
     s->useBounce = 0;
     if (p->action == GAME_ACT_BOUNCE && clipBounce >= 0 && (useMeshy || s->speed < 1.15f)) {
@@ -1828,6 +1829,13 @@ static float carrierFendTarget(const AnimState *s, float *outSide)
     if (outSide) *outSide = side;
     return fmaxf(target, bestThreat);
 }
+/* Kicks that must come off the ground: the ball lies on the grass while he gets ready, not in his arms. */
+static int ballOnTheGrass(int team, int idx)
+{
+    return game.restart_pending && game.ball_team == team && game.ball_player == idx &&
+           game.players[team][idx].action == GAME_ACT_NONE && haveModel &&
+           (game.restart_type == GAME_RESTART_KICKOUT || game.restart_type == GAME_RESTART_PENALTY);
+}
 static float cradleWeight(const AnimState *s)
 {
     int idx = (int)(s - as), team, pi;
@@ -1851,7 +1859,7 @@ static float cradleWeight(const AnimState *s)
         if (u < 0.72f) return 0.0f;
         return Clamp((u - 0.72f) / 0.28f, 0.0f, 1.0f);
     }
-    if (p->action == GAME_ACT_NONE) return 1.0f;
+    if (p->action == GAME_ACT_NONE) return ballOnTheGrass(team, pi) ? 0.0f : 1.0f;
     if (p->action != GAME_ACT_CATCH && p->action != GAME_ACT_PICKUP) return 0.0f;
     dur = game_action_duration(p->action);
     u = dur > 0.05f ? p->action_time / dur : 1.0f;
@@ -2302,6 +2310,50 @@ static void holdSupportFoot(Transform *pose, int thigh, int calf, int foot, int 
       contactIkDriftAfter = ga_contact_ik_drift(before, after, off, yaw); }
     if (contactIkDriftAfter > contactIkWorstAfter) contactIkWorstAfter = contactIkDriftAfter;
     ++contactIkSamples;
+}
+
+/* A kick off the deck (kick-out, free, sideline). The clips were captured without a ball, and their boot passes
+ * 20 cm or so over one lying on the grass. The striking leg is brought to it for the moment of contact: how far is
+ * read once from the contact pose, and it eases in over the downswing and out again in the follow-through. The
+ * ball, the standing leg and the release are not touched. */
+#define PLACED_BOOT_GAP 0.14f   /* metres from the middle of the ball to the line of the boot when they touch */
+#define PLACED_EASE_IN 0.16f    /* seconds of downswing over which the leg comes to the ball */
+#define PLACED_EASE_OUT 0.12f
+static void meetPlacedBall(AnimState *s, int action, float actionTime)
+{
+    int foot = actionFoot[action], left = foot == boneFootL;
+    int thigh = left ? boneThighL : boneThighR, calf = left ? boneCalfL : boneCalfR, toe = left ? boneToeL : boneToeR;
+    float t = actionTime - game_action_contact(action), w, gap, along, reach, L1, L2, low;
+    Vector3 ball, ankle, tip, line, near, move, hip, target, old;
+    Transform *at;
+    if (foot < 0 || thigh < 0 || calf < 0 || toe < 0 || s->poseClip != ACTION_CLIPS[action].clip) return;
+    w = t < 0.0f ? 1.0f + t / PLACED_EASE_IN : 1.0f - t / PLACED_EASE_OUT;
+    if (w <= 0.0f) return;
+    w = w * w * (3.0f - 2.0f * w);
+    at = clipPose(s->poseClip, actionContactClip[action]);
+    ankle = at[foot].translation;
+    tip = at[toe].translation;
+    ball = (Vector3){ actionContactPos[action].x, BALL_R, actionContactPos[action].z + 0.08f };
+    line = Vector3Subtract(tip, ankle);
+    along = Clamp(Vector3DotProduct(Vector3Subtract(ball, ankle), line) / fmaxf(Vector3DotProduct(line, line), 1e-5f), 0.0f, 1.0f);
+    near = Vector3Add(ankle, Vector3Scale(line, along));
+    move = Vector3Subtract(ball, near);
+    gap = Vector3Length(move);
+    if (gap <= PLACED_BOOT_GAP) return;
+    move = Vector3Scale(move, (1.0f - PLACED_BOOT_GAP / gap) * w);
+    low = fminf(s->pose[foot].translation.y - 0.07f, s->pose[toe].translation.y - 0.02f);   /* never into the grass */
+    if (move.y < -low) move.y = fminf(-low, 0.0f);
+    hip = s->pose[thigh].translation;
+    L1 = Vector3Distance(hip, s->pose[calf].translation);
+    L2 = Vector3Distance(s->pose[calf].translation, s->pose[foot].translation);
+    if (L1 < 0.05f || L2 < 0.05f) return;
+    old = s->pose[foot].translation;
+    target = Vector3Add(old, move);
+    reach = (L1 + L2) * GA_LEG_MAX_REACH;
+    if (Vector3Distance(hip, target) > reach)
+        target = Vector3Add(hip, Vector3Scale(Vector3Subtract(target, hip), reach / Vector3Distance(hip, target)));
+    solveArm(s->pose, thigh, calf, foot, -1, target, legPole(hip, s->pose[calf].translation, target), target);
+    s->pose[toe].translation = Vector3Add(s->pose[toe].translation, Vector3Subtract(s->pose[foot].translation, old));
 }
 
 static void plantFeet(AnimState *s, float dt)
@@ -3337,33 +3389,39 @@ static Vector3 actionPathSample(const GaelicActionPath *path, float u)
     return out;
 }
 
-static Vector3 actionVisualOffset(const AnimState *s, int clip, float yaw)
+/* `at` is the moment of the action, in seconds. */
+static Vector3 actionVisualOffsetFor(const AnimState *s, int clip, float yaw, int action, float at)
 {
     const GaelicActionPath *path;
-    const GamePlayer *p;
     Vector3 local;
     float span, u, env;
     int idx;
     if (!actionPathEnabled || !s) return (Vector3){ 0, 0, 0 };
     idx = (int)(s - as);
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return (Vector3){ 0, 0, 0 };
-    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
-    if (p->action == GAME_ACT_NONE) return (Vector3){ 0, 0, 0 };
-    if (p->action == GAME_ACT_FALL) return (Vector3){ 0, 0, 0 };       /* he gets up where he fell, on top of the ball */
+    if (action == GAME_ACT_NONE) return (Vector3){ 0, 0, 0 };
+    if (action == GAME_ACT_FALL) return (Vector3){ 0, 0, 0 };       /* he gets up where he fell, on top of the ball */
     path = actionPathForClip(clip);
     if (!path) return (Vector3){ 0, 0, 0 };
-    span = game_action_duration(p->action);
+    span = game_action_duration(action);
     if (!(span > 1e-4f)) return (Vector3){ 0, 0, 0 };
-    u = Clamp(p->action_time / span, 0.0f, 1.0f);
+    u = Clamp(at / span, 0.0f, 1.0f);
     env = am_smoothstep(Clamp(u / 0.15f, 0.0f, 1.0f)) *
           am_smoothstep(Clamp((1.0f - u) / 0.15f, 0.0f, 1.0f));
     if (env <= 0.0f) return (Vector3){ 0, 0, 0 };
     local = actionPathSample(path, u);
     /* The path stands in for travel the simulation used to leave out. A player who is really
      * running already has it (#1046). */
-    if (p->action == GAME_ACT_KICK) env *= 1.0f - am_smoothstep((s->speed - 0.8f) / 1.6f);
+    if (action == GAME_ACT_KICK) env *= 1.0f - am_smoothstep((s->speed - 0.8f) / 1.6f);
     local.x *= env; local.z *= env;
     return Vector3RotateByAxisAngle(local, (Vector3){ 0, 1, 0 }, yaw);
+}
+static Vector3 actionVisualOffset(const AnimState *s, int clip, float yaw)
+{
+    int idx = s ? (int)(s - as) : -1;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return (Vector3){ 0, 0, 0 };
+    { const GamePlayer *p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+      return actionVisualOffsetFor(s, clip, yaw, p->action, p->action_time); }
 }
 
 static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, float dt, int clip, float t)
@@ -3396,6 +3454,11 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
             if (support >= 0 && s->poseClip >= C_LEFT_KICK_0 && s->poseClip <= C_LEFT_KICK_LAST) support = 1;
             if (support == 0) holdSupportFoot(s->pose, boneThighL, boneCalfL, boneFootL, boneToeL, yaw, visual);
             else if (support == 1) holdSupportFoot(s->pose, boneThighR, boneCalfR, boneFootR, boneToeR, yaw, visual);
+        }
+        {
+            const GamePlayer *kp = &game.players[charIdx / GAME_TEAM_SIZE][charIdx % GAME_TEAM_SIZE];
+            if (kp->action == GAME_ACT_KICKOUT || kp->action == GAME_ACT_GROUND_KICK || kp->action == GAME_ACT_FREE_KICK)
+                meetPlacedBall(s, kp->action, kp->action_time);
         }
     }
     Model lm = lookModel(lookOf(s));
@@ -3483,13 +3546,10 @@ static float poseYaw(const AnimState *s, const GamePlayer *p)
     return s->yawInit ? s->bodyYaw : yawOf(p->facing_x, p->facing_z);
 }
 
-/* The release-contact target is 0.20 m for every action group. Two placed-ball
- * kicks do not meet it today: the drawn ball sits where the contact bone was at
- * contact, and that bone is an ankle about 0.15 m above a ball resting on the
- * deck, so the closest the drawn boot gets is ~0.20-0.24 m. They are held at
- * their measured value instead of being waved through by a wider target, and are
- * called out in MOTION_MATCHING.md as an open item - moving the drawn ball is a
- * visible presentation change and needs the owner, not a quiet threshold bump. */
+/* The release-contact target is 0.20 m for every action group, and the drawn game
+ * meets it: meetPlacedBall() brings the boot down to a ball on the deck (0.17 m
+ * kick-out, 0.16 m ground kick). The two placed kicks keep a 0.25 m ceiling for the
+ * headless proxy, which measures the bare clip without that step. */
 static float releaseContactCeiling(int action)
 {
     return (action == GAME_ACT_KICKOUT || action == GAME_ACT_GROUND_KICK) ? 0.25f : 0.200f;
@@ -3553,13 +3613,30 @@ static Vector3 handsMid(const AnimState *s, const GamePlayer *p)
 }
 
 static Vector3 carriedBallRaw(int team, int idx);
+/* A dead ball stays where it is until it is struck: on the grass where the kicker's boot will meet it. */
+static Vector3 placedBall(const AnimState *s, const GamePlayer *p, int action)
+{
+    float yaw = poseYaw(s, p);
+    Vector3 c = Vector3Scale(actionContactPos[action], bodySize(s));
+    c.z += 0.08f;
+    c = Vector3Add(Vector3RotateByAxisAngle((Vector3){ c.x, 0, c.z }, (Vector3){ 0, 1, 0 }, yaw),
+                   actionVisualOffsetFor(s, ACTION_CLIPS[action].clip, yaw, action, game_action_contact(action)));
+    return W(p->x + c.x, BALL_R, p->z + c.z);
+}
 /* The carried ball rides the same presentation offset as the body, so holding the ball through an
  * action does not detach it from the hands. Flight uses the sim position and is untouched. */
 static Vector3 carriedBall(int team, int idx)
 {
+    if (ballOnTheGrass(team, idx)) {        /* where he will strike it */
+        int action = game.restart_type == GAME_RESTART_KICKOUT ? GAME_ACT_KICKOUT : GAME_ACT_GROUND_KICK;
+        return placedBall(&as[team * GAME_TEAM_SIZE + idx], &game.players[team][idx], action);
+    }
     Vector3 base = carriedBallRaw(team, idx);
     const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
     const GamePlayer *p = &game.players[team][idx];
+    if (p->action == GAME_ACT_KICKOUT || p->action == GAME_ACT_GROUND_KICK ||
+        (p->action == GAME_ACT_FREE_KICK && ACTION_CLIPS[GAME_ACT_FREE_KICK].clip == C_KICK_PLACE))
+        return placedBall(s, p, p->action);
     return Vector3Add(base, actionVisualOffset(s, s->poseClip, poseYaw(s, p)));
 }
 static Vector3 carriedBallRaw(int team, int idx)
@@ -3619,17 +3696,8 @@ static Vector3 carriedBallRaw(int team, int idx)
         if (u < 0.4f) return Vector3Lerp(bounceHand, ground, (u / 0.4f) * (u / 0.4f));
         return Vector3Lerp(ground, hands, sqrtf((u - 0.4f) / 0.6f));
     }
-    case GAME_ACT_KICKOUT: case GAME_ACT_GROUND_KICK: {
-        /* placed ball: sits where the kicking foot meets it on the contact frame */
-        Vector3 c = Vector3RotateByAxisAngle(actionContactPos[p->action], (Vector3){ 0, 1, 0 }, yaw);
-        return Vector3Add(W(p->x, BALL_R, p->z), (Vector3){ c.x + f.x * 0.08f, 0, c.z + f.z * 0.08f });
-    }
     case GAME_ACT_FREE_KICK:
     case GAME_ACT_KICK: {
-        if (p->action == GAME_ACT_FREE_KICK && ACTION_CLIPS[GAME_ACT_FREE_KICK].clip == C_KICK_PLACE) {
-            Vector3 c = Vector3RotateByAxisAngle(actionContactPos[p->action], (Vector3){ 0, 1, 0 }, yaw);
-            return Vector3Add(W(p->x, BALL_R, p->z), (Vector3){ c.x + f.x * 0.08f, 0, c.z + f.z * 0.08f });
-        }
         /* drop punt: held in the forward guiding hand opposite the kicking foot, then dropped cleanly onto the toe/instep */
         float contact = game_action_contact(p->action);
         float dropT = 0.15f;

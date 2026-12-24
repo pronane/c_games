@@ -24,7 +24,7 @@ function watch(seed: number, seconds: number): BackLine {
       if (job.kind !== 'mark') continue;
       const me = by.get(id)!;
       const man = by.get(job.targetId!)!;
-      const towardsGoal = defendGoalX(me.team) > man.x ? 1 : -1;
+      const towardsGoal = defendGoalX(me.team, 1) > man.x ? 1 : -1;
       marking++;
       if ((me.x - man.x) * towardsGoal >= -2) goalSide++;
       gap += Math.hypot(me.x - man.x, me.z - man.z);
@@ -34,7 +34,7 @@ function watch(seed: number, seconds: number): BackLine {
     had = has;
     const carrier = ball.mode === 'held' ? by.get(ball.holderId!) : undefined;
     if (!carrier) continue;
-    const goal = defendGoalX(carrier.team === 0 ? 1 : 0);
+    const goal = defendGoalX(carrier.team === 0 ? 1 : 0, 1);
     for (const f of players) {
       if (f.onBench || f.team !== carrier.team || f.id === carrier.id || Math.abs(f.x - goal) > 50) continue;
       forwards++;
@@ -68,9 +68,9 @@ describe('the back line (#489)', () => {
   it('marks from the goal side at both ends', () => {
     const { state } = start();
     for (const p of state.players.filter((q) => !q.onBench)) {
-      const goal = defendGoalX(p.team === 0 ? 1 : 0);
+      const goal = defendGoalX(p.team === 0 ? 1 : 0, 1);
       if (Math.abs(p.x - goal) < 4) continue;
-      const spot = markingSpot(p, 'afl');
+      const spot = markingSpot(p, 'afl', 1);
       expect(Math.hypot(spot.x - goal, spot.z)).toBeLessThan(Math.hypot(p.x - goal, p.z));
     }
   });

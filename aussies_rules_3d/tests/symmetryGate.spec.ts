@@ -55,8 +55,8 @@ it('mirrors centre slots for the away team', () => {
     expect(away, `away shirt for ${home.number}`).toBeTruthy();
     near(away!.x, -home.x, 1e-6);
     near(away!.z, -home.z, 1e-6);
-    const slot = homePosition(home, 0, 0, 'centreBallUp');
-    const mirrored = homePosition(away as PlayerState, 0, 0, 'centreBallUp');
+    const slot = homePosition(home, 0, 0, 'centreBallUp', 1);
+    const mirrored = homePosition(away as PlayerState, 0, 0, 'centreBallUp', 1);
     near(mirrored.x, -slot.x, 1e-6);
     near(mirrored.z, -slot.z, 1e-6);
   }

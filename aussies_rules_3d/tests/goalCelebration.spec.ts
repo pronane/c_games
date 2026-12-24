@@ -125,7 +125,7 @@ describe('a set shot', () => {
     const sim = match();
     const fk = award(sim, team, x, z);
     const man = sim.state.players.find((p) => p.id === fk.takerId)!;
-    const goalX = attackGoalX(team);
+    const goalX = attackGoalX(team, 1);
     let furthest = 0;
     let onTheMark = 9;
     let pace = 0;

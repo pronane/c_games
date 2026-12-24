@@ -344,9 +344,11 @@ export class Hud {
     g.closePath();
     g.stroke();
 
-    // goal lines
-    g.strokeStyle = 'rgba(255,255,255,0.2)';
+    // goal lines: the one your side is kicking to this quarter stands out
     for (const side of [-1, 1]) {
+      const yours = side === state.ends;
+      g.strokeStyle = yours ? '#7fd0ff' : 'rgba(255,255,255,0.2)';
+      g.lineWidth = yours ? 3 : 2;
       const gx = W / 2 + ((side * FIELD.goalLineX) / (FIELD.boundaryA + 4)) * (W / 2 - 6);
       g.beginPath();
       g.moveTo(gx, H * 0.28);

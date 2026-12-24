@@ -16,16 +16,11 @@ Order: advantage first, because it is the one a watcher notices.
 
 ## Where the goals stand
 
-The goal line is 69 m from the middle and the boundary is 85.5 m, so there are 16 m of field behind each goal.
-On a real ground the goals are on the boundary. Moving them to about 85 m would make the ground 170 m from goal
-to goal, close to the MCG, with more kicks between goals and fewer goals. It moves every position, the camera and
-the match balance, so it is a piece of work of its own.
-
-**Recommended:** yes, next, before any more tuning of scoring.
+Decided 24 December 2026: on the boundary, 170 m apart. Built.
 
 ## Changing ends (Law 12.1)
 
-Teams attack the same end all match. **Recommended:** yes, together with the goals, since both touch the same code.
+Decided 24 December 2026: yes, each quarter. Built.
 
 ## The shape of the ball in the physics (#677, #694)
 
