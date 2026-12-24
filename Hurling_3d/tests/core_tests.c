@@ -2098,6 +2098,47 @@ static void test_hurling_legal_hook_and_block_down(void)
     game_set_action_timing(GAME_ACT_KICK, old_contact, old_duration);
 }
 
+/* #1047: in a real match a tackle or hook is settled when the hurley arrives, not on the tick he starts to swing. */
+static void test_contests_settle_when_the_hurley_arrives(void)
+{
+    float old_contact = game_action_contact(GAME_ACT_KICK), old_duration = game_action_duration(GAME_ACT_KICK);
+    int strike;
+    game_set_action_timing(GAME_ACT_KICK, 0.5667f, 1.2f);
+    for (strike = 0; strike < 2; strike++) {
+        unsigned seed;
+        int seen = 0;
+        for (seed = 1; seed < 40 && !seen; seed++) {
+            GameState game;
+            GameInput home = { 0 }, away = { 0 };
+            int i, started = -1;
+            game_init(&game);
+            game.tactical_ai = 1;
+            game.rng = seed * 7919u;
+            for (i = 0; i < GAME_TEAM_SIZE; i++) { game.players[0][i].x = 6.0f; game.players[1][i].x = 134.0f; }
+            game.selected_player = 6; game.team_selected[1] = 9;
+            game.players[1][9].x = 70.0f; game.players[1][9].z = 44.0f; game.players[1][9].facing_x = -1.0f; game.players[1][9].facing_z = 0.0f;
+            game.players[0][6].x = strike ? 71.4f : 68.6f; game.players[0][6].z = 44.2f;
+            game.players[0][6].facing_x = strike ? -1.0f : 1.0f; game.players[0][6].facing_z = 0.0f;
+            game.ball_team = game.prev_ball_team = 1; game.ball_player = game.prev_ball_player = 9;
+            game.ball.x = 70.0f; game.ball.z = 44.0f; game.ball.height = 1.05f;
+            for (i = 0; i < 60 && !seen && !game.restart_pending; i++) {
+                away.kick = strike && i == 0;
+                home.tackle = i == (strike ? 1 : 0);
+                game_update_two(&game, &home, &away, 1.0f / 60.0f);
+                if (game.duel_kind != GAME_DUEL_NONE && started < 0) started = i;
+                if (game.event == (strike ? GAME_EVENT_HOOK : GAME_EVENT_TACKLE)) {
+                    assert(started >= 0 && i - started >= 6);
+                    assert(game.ball_team < 0 && game.ball.in_flight);       /* loose, not in the tackler's hand */
+                    assert(!strike || game_swing_stopped(&game.players[1][9]));
+                    seen = 1;
+                }
+            }
+        }
+        assert(seen);
+    }
+    game_set_action_timing(GAME_ACT_KICK, old_contact, old_duration);
+}
+
 static void test_hurling_air_bat_doubling(void)
 {
     GameState game;
@@ -2304,6 +2345,7 @@ int main(void)
     test_hurling_assist_profiles();
     test_hurling_seeded_ai_match_pacing();
     test_hurling_legal_hook_and_block_down();
+    test_contests_settle_when_the_hurley_arrives();
     test_hurling_air_bat_doubling();
     test_hurling_jab_vs_roll_lift_and_ground_pull();
     {
