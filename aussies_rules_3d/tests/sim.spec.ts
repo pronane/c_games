@@ -103,6 +103,8 @@ describe('match simulation smoke tests', () => {
     intent.kickHeld = false;
     intent.kickReleased = true;
     sim.update(1 / 60, intent);
+    intent.kickReleased = false;
+    for (let i = 0; i < 14; i++) sim.update(1 / 60, intent); // the swing
     expect(sim.state.ball.mode).not.toBe('held');
   });
 

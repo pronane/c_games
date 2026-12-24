@@ -1,5 +1,5 @@
 import { RUCK_CLIP, ownedClip } from '../motion/ownedClips';
-import { playerModelYaw } from '../sim/locomotion';
+import { MODEL_FORWARD, playerModelYaw } from '../sim/locomotion';
 import { fallsBackwards } from '../sim/tackleFall';
 import { inHuddle } from '../sim/celebration';
 import { lineAt } from '../rules/field';
@@ -441,6 +441,14 @@ export function playAnim(view: PlayerView, anim: PlayerAnim, fade = 0.18): void 
   view.current = anim;
 }
 
+/** How far the ball has dropped from his hands to his boot, 0 to 0.72, while a kick is on its way. */
+export function kickDrop(windup: PlayerState['disposalWindup'], heldCharge: number): number {
+  const drawn = Math.min(1, Math.max(0, windup?.asked?.charge ?? heldCharge)) * 0.65;
+  if (windup?.kind !== 'kick') return windup ? 0 : drawn;
+  const swung = Math.min(1, Math.max(0, 1 - windup.remaining / Math.max(0.05, windup.duration)));
+  return drawn + (0.72 - drawn) * swung;
+}
+
 /** Gait / disposal intent + contact countdown for the motion engine (#675 / #692). */
 export function pickDisposalTiming(
   p: PlayerState,
@@ -568,6 +576,9 @@ function seatCarryBall(view: PlayerView, hand: THREE.Object3D): { x: number; y: 
   return { x: ball[0], y: ball[1], z: ball[2] };
 }
 
+/** How far in front of him the ball comes down to be kicked, metres. */
+const BALL_DROP_AHEAD = 0.42;
+
 /** Sample rendered contact bone (`hand_r` / `foot_r`, with optional drop blend) in world space. */
 export function getPlayerContactBoneWorldPos(
   view: PlayerView | undefined,
@@ -588,6 +599,11 @@ export function getPlayerContactBoneWorldPos(
       const f = foot.getWorldPosition(new THREE.Vector3());
       f.y += 0.10;
       h.lerp(f, Math.min(1, Math.max(0, kickDropBlend)));
+      // He drops it in front of him: it does not follow hand or boot while they are drawn back.
+      const body = view.root.getWorldPosition(new THREE.Vector3());
+      const forward = new THREE.Vector3(...MODEL_FORWARD).applyQuaternion(view.root.getWorldQuaternion(new THREE.Quaternion()));
+      const behind = BALL_DROP_AHEAD - ((h.x - body.x) * forward.x + (h.z - body.z) * forward.z);
+      if (behind > 0) h.addScaledVector(forward, behind * Math.min(1, kickDropBlend * 3));
       return { x: h.x, y: h.y, z: h.z };
     }
     if (foot) {

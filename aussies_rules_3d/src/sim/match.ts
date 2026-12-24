@@ -6,12 +6,15 @@
 import {
   AI_DISPOSAL_WINDUP_S,
   BallState,
+  DisposalWindup,
   FIELD,
   FreeKick,
   MatchEvent,
   MatchSettings,
+  PLAYER_HANDBALL_WINDUP_S,
   PlayerState,
   TeamId,
+  playerKickWindup,
 } from '../rules/types';
 import { attackGoalX, clampInside, defendGoalX, isOutOfBounds } from '../rules/field';
 import { stepLocomotion } from './locomotion';
@@ -422,7 +425,7 @@ export class MatchSim {
         continue;
       }
       if (p.disposalWindup) {
-        const stillCarrier = b.mode === 'held' && b.holderId === p.id && p.id !== this.controlledId;
+        const stillCarrier = b.mode === 'held' && b.holderId === p.id && (p.id !== this.controlledId || !!p.disposalWindup.asked);
         if (!stillCarrier) p.disposalWindup = null;
       }
       if (p.down) { // where he goes is the tackle's business: see falls.step
@@ -449,7 +452,6 @@ export class MatchSim {
           owner: p.id === this.controlledId ? 'human' : 'restart', targetStatus: 'not_applicable', assignmentStatus: 'not_applicable',
         });
       } else if (p.id === this.controlledId) {
-        p.disposalWindup = null;
         const assisted = { ...human };
         if (this.ruck.isRuck(s, p.id)) Object.assign(assisted, this.ruck.move(s, p)); // his stick aims the tap
         else this.applyMagnetism(p, assisted, b);
@@ -582,7 +584,7 @@ export class MatchSim {
 
     // ------------------------------------------------- human disposals
     if (carrier && carrier.id === this.controlledId) {
-      this.humanActions(carrier, human);
+      this.humanActions(carrier, human, dt);
     }
 
     // charging
@@ -1020,22 +1022,45 @@ export class MatchSim {
 
   // --------------------------------------------------------------- actions
 
-  private humanActions(carrier: PlayerState, human: HumanIntent): void {
+  /** The button starts the swing; the ball goes when the swing meets it, unless he is caught first. */
+  private humanActions(carrier: PlayerState, human: HumanIntent, dt: number): void {
+    const s = this.engine.state;
+    const swing = carrier.disposalWindup;
+    if (swing?.asked) {
+      swing.remaining -= dt;
+      if (swing.remaining > 0) return;
+      carrier.disposalWindup = null;
+      this.releaseHuman(carrier, swing.kind, swing.asked);
+      return;
+    }
+    if (!human.handball && !human.kickReleased) return;
+    const kind = human.handball ? 'handball' : 'kick';
+    const charge = this.kickCharge;
+    if (kind === 'kick') this.kickCharge = 0;
+    const duration = kind === 'kick' ? playerKickWindup(charge) : PLAYER_HANDBALL_WINDUP_S;
+    carrier.disposalWindup = {
+      kind, remaining: duration, duration,
+      aimX: Math.cos(carrier.facing), aimZ: Math.sin(carrier.facing), power: 0.25 + charge * 0.75,
+      asked: {
+        charge, aimZ: human.aimZ, targetId: kind === 'kick' ? this.kickTargetId : this.handTargetId,
+        setShot: s.phase === 'freeKick' && !!s.freeKick?.isSetShot,
+      },
+    };
+  }
+
+  private releaseHuman(carrier: PlayerState, kind: 'kick' | 'handball', asked: NonNullable<DisposalWindup['asked']>): void {
     const s = this.engine.state;
     const b = s.ball;
-    if (human.handball || human.kickReleased) {
-      this.kickGraceId = carrier.id;
-      this.kickGraceT = 0.85;
-      this.disposedUnderPressure = this.underPressure(carrier);
-    }
+    this.kickGraceId = carrier.id;
+    this.kickGraceT = 0.85;
+    this.disposedUnderPressure = this.underPressure(carrier);
+    const chosen = s.players.find((p) => p.id === asked.targetId && !p.onBench && !p.down) ?? null;
 
-    if (human.handball) {
+    if (kind === 'handball') {
       let dirX = Math.cos(carrier.facing);
       let dirZ = Math.sin(carrier.facing);
       let power = 0.55;
-      const target = this.handTargetId >= 0
-        ? s.players.find((p) => p.id === this.handTargetId) ?? null
-        : null;
+      const target = chosen;
       if (target) {
         const dist = Math.hypot(target.x - carrier.x, target.z - carrier.z);
         // strike it where he will be, not where he stands
@@ -1053,49 +1078,43 @@ export class MatchSim {
       return;
     }
 
-    if (human.kickReleased) {
-      const power = 0.25 + this.kickCharge * 0.75;
-      this.kickCharge = 0;
-      const setShot = s.phase === 'freeKick' && s.freeKick?.isSetShot;
-      let dirX = Math.cos(carrier.facing);
-      let dirZ = Math.sin(carrier.facing);
-      if (setShot) {
-        const goalX = attackGoalX(carrier.team);
-        const dx = goalX - carrier.x;
-        const dz = -carrier.z;
-        const d = Math.hypot(dx, dz) || 1;
-        dirX = dx / d;
-        dirZ = dz / d;
-        // human aim offset bends the shot
-        dirZ += human.aimZ * 0.12;
-        const dist = Math.hypot(goalX - carrier.x, carrier.z);
-        const p2 = Math.min(1, 0.5 + dist / 95 + this.kickCharge * 0.1);
-        this.engine.onKick(carrier.id);
-        [dirX, dirZ] = this.spray(carrier, dirX, dirZ, true);
-        launchKick(b, carrier.x + dirX * 0.5, 1.15, carrier.z + dirZ * 0.5, dirX, dirZ, p2, 1, this.rng);
-        this.runSinceBounce = 0;
-        return;
-      }
-      const target = this.kickTargetId >= 0
-        ? s.players.find((p) => p.id === this.kickTargetId) ?? null
-        : null;
-      let finalPower = power;
-      if (target) {
-        // power fitted to the lead point; your charge still adds 18%
-        const flightLoft = 0.34;
-        const flightT = (8 + power * 52) / (Math.cos(flightLoft) * Math.sqrt(((8 + power * 52) * 9.81) / Math.sin(2 * flightLoft)) * 1.15);
-        const lx = target.x + target.vx * flightT * 0.85;
-        const lz = target.z + target.vz * flightT * 0.85;
-        const dd = Math.hypot(lx - carrier.x, lz - carrier.z) || 1;
-        dirX = (lx - carrier.x) / dd;
-        dirZ = (lz - carrier.z) / dd;
-        finalPower = Math.min(1, Math.max(0.15, (dd - 8) / 52) * (1 + this.kickCharge * 0.18));
-      }
+    const power = 0.25 + asked.charge * 0.75;
+    let dirX = Math.cos(carrier.facing);
+    let dirZ = Math.sin(carrier.facing);
+    if (asked.setShot) {
+      const goalX = attackGoalX(carrier.team);
+      const dx = goalX - carrier.x;
+      const dz = -carrier.z;
+      const d = Math.hypot(dx, dz) || 1;
+      dirX = dx / d;
+      dirZ = dz / d;
+      // human aim offset bends the shot
+      dirZ += asked.aimZ * 0.12;
+      const dist = Math.hypot(goalX - carrier.x, carrier.z);
+      const p2 = Math.min(1, 0.5 + dist / 95);
       this.engine.onKick(carrier.id);
-      [dirX, dirZ] = this.spray(carrier, dirX, dirZ, false, target !== null);
-      launchKick(b, carrier.x + dirX * 0.5, 1.15, carrier.z + dirZ * 0.5, dirX, dirZ, finalPower, 1, this.rng);
+      [dirX, dirZ] = this.spray(carrier, dirX, dirZ, true);
+      launchKick(b, carrier.x + dirX * 0.5, 1.15, carrier.z + dirZ * 0.5, dirX, dirZ, p2, 1, this.rng);
       this.runSinceBounce = 0;
+      return;
     }
+    const target = chosen;
+    let finalPower = power;
+    if (target) {
+      // weighted to reach him where he will be, however long the kick was held
+      const flightLoft = 0.34;
+      const flightT = (8 + power * 52) / (Math.cos(flightLoft) * Math.sqrt(((8 + power * 52) * 9.81) / Math.sin(2 * flightLoft)) * 1.15);
+      const lx = target.x + target.vx * flightT * 0.85;
+      const lz = target.z + target.vz * flightT * 0.85;
+      const dd = Math.hypot(lx - carrier.x, lz - carrier.z) || 1;
+      dirX = (lx - carrier.x) / dd;
+      dirZ = (lz - carrier.z) / dd;
+      finalPower = Math.min(1, Math.max(0.15, (dd - 8) / 52));
+    }
+    this.engine.onKick(carrier.id);
+    [dirX, dirZ] = this.spray(carrier, dirX, dirZ, false, target !== null);
+    launchKick(b, carrier.x + dirX * 0.5, 1.15, carrier.z + dirZ * 0.5, dirX, dirZ, finalPower, 1, this.rng);
+    this.runSinceBounce = 0;
   }
 
   /** The player's kicks stray as everyone's do: more on the run and under pressure, less for a good kicker. */

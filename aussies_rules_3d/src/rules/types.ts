@@ -36,6 +36,17 @@ export interface DisposalWindup {
   power: number;
   /** A shot at goal, aimed and sprayed as one. */
   shot?: boolean;
+  /** Set when the player pressed the button: what he asked for, carried out when boot or fist meets ball. */
+  asked?: { charge: number; aimZ: number; targetId: number; setShot: boolean };
+}
+
+/**
+ * How long the player's own disposals take to leave him, seconds. The leg is already drawn back while
+ * he holds the kick, so a long press goes sooner after he lets go.
+ */
+export const PLAYER_HANDBALL_WINDUP_S = 0.16;
+export function playerKickWindup(charge: number): number {
+  return Math.max(0.08, 0.22 - 0.14 * Math.min(1, Math.max(0, charge)));
 }
 
 export const AI_DISPOSAL_WINDUP_S = {
