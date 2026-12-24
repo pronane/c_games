@@ -619,8 +619,38 @@ select {
   }
 }
 
-/* gamepad focus ring for menus (A = activate, B = back) */
-.screen button.focused {
+/* taller than a small window: scroll inside the panel, so Back can always be reached */
+.panel {
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.controls-grid button.key {
+  display: inline-block;
+  min-width: 64px;
+  padding: 2px 8px;
+  margin: 1px 4px 1px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+.controls-grid h3 small {
+  font-size: 11px;
+  letter-spacing: 0;
+  opacity: 0.8;
+}
+#key-list {
+  list-style: none;
+  padding-left: 0;
+}
+#key-status {
+  min-height: 1.4em;
+  font-size: 12px;
+}
+
+/* the item a pad or the arrow keys have chosen (A = activate, B = back, left and right change a setting) */
+.screen .focused {
   outline: 3px solid #ffd23f;
   outline-offset: 2px;
   transform: translateY(-1px);

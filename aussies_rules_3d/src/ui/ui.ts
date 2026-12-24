@@ -357,19 +357,23 @@ export class Hud {
       py: H / 2 + (z / (FIELD.boundaryB + 4)) * (H / 2 - 6),
     });
 
+    const carrier = state.ball.mode === 'held' ? state.ball.holderId : null;
     for (const p of state.players) {
       if (p.onBench) continue;
       const { px, py } = toPx(p.x, p.z);
-      g.fillStyle = p.team === 0 ? '#7fd0ff' : '#ff8f8f';
-      if (p.id === controlledId) {
-        g.fillStyle = '#ffd23f';
+      // Told apart by shape as well as colour: yours are dots, theirs triangles, your man has a ring.
+      const mine = p.id === controlledId;
+      g.fillStyle = mine ? '#ffd23f' : p.team === 0 ? '#7fd0ff' : '#ff8f8f';
+      g.beginPath();
+      if (p.team === 0) g.arc(px, py, mine ? 4.4 : 3, 0, Math.PI * 2);
+      else { g.moveTo(px, py - 4); g.lineTo(px - 3.6, py + 3); g.lineTo(px + 3.6, py + 3); }
+      g.fill();
+      if (mine || p.id === carrier) {
+        g.strokeStyle = mine ? '#ffd23f' : '#ffffff';
+        g.lineWidth = 1.5;
         g.beginPath();
-        g.arc(px, py, 5, 0, Math.PI * 2);
-        g.fill();
-      } else {
-        g.beginPath();
-        g.arc(px, py, 3, 0, Math.PI * 2);
-        g.fill();
+        g.arc(px, py, 7, 0, Math.PI * 2);
+        g.stroke();
       }
     }
 
