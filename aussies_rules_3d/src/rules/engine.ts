@@ -316,7 +316,7 @@ export class RulesEngine {
     // The away rng draws above are still consumed so later calls stay in order.
     for (const home of this.state.players) {
       if (home.team !== 0 || home.onBench) continue;
-      const away = this.state.players.find((p) => p.team === 1 && !p.onBench && slotOf(p) === slotOf(home));
+      const away = this.state.players.find((p) => p.team !== home.team && !p.onBench && slotOf(p) === slotOf(home));
       if (!away) continue;
       away.x = -home.x;
       away.z = -home.z;
