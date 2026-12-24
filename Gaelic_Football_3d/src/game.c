@@ -1168,7 +1168,9 @@ static void clear_radius(GameState *game, int kicker_team, int kicker,
             if (team == kicker_team && player == kicker) continue;
             if (game->restart_type == GAME_RESTART_PENALTY && player == 0 &&
                 team != kicker_team) continue;        /* keeper stays on the line */
-            if (game->restart_type == GAME_RESTART_KICKOUT && kickout_depth(kicker_team, member->x) < KICKOUT_LINE_CLEAR) {
+            /* (left out of the legacy planner, which only the baseline traces run) */
+            if (game->tactical_ai && game->restart_type == GAME_RESTART_KICKOUT &&
+                kickout_depth(kicker_team, member->x) < KICKOUT_LINE_CLEAR) {
                 /* straight out over the line, and out in front of the ring if he was behind the ball */
                 float off = fminf(fabsf(member->z - cz), radius), depth;
                 depth = fmaxf(KICKOUT_LINE_CLEAR, GAME_KICKOUT_LINE + 0.05f + sqrtf(radius * radius - off * off));
