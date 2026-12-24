@@ -127,16 +127,6 @@ static inline TcsVec3 tcs_context_point(const GameState *g)
     return tcs_ball_world(g);
 }
 
-static inline int tcs_is_mark_event(const GameState *g)
-{
-    if (g->mark_play_on) return 1;
-    /* mark_clock counts down 15s only while held on mark and remains >0 afterwards in traces;
-       fresh-clock (>14.5s) is bounded and never latches possession forever. */
-    if (g->mark_clock > 14.5f) return 1;
-    if (g->event_time > 1.0f && g->event == GAME_EVENT_KICKOUT_MARK) return 1;
-    return 0;
-}
-
 /* Pure live auto context among TW / BF / CC / GR (never returns replay-cutaway). */
 static inline int tcs_auto_context(const GameState *g)
 {
@@ -147,7 +137,6 @@ static inline int tcs_auto_context(const GameState *g)
     int onPitchNearLoose = 0;
 
     if (g->restart_pending || g->penalty_active) return TCS_GOAL_RESTART;
-    if (tcs_is_mark_event(g)) return TCS_CLOSE_CONTEST;
 
     /* Goalmouth contest (only when kickout taker is not simply standing in square on a restart). */
     if ((bx < 14.0f || bx > GAME_PITCH_LENGTH - 14.0f) &&
@@ -218,7 +207,6 @@ static inline const char *tcs_context_label(const GameState *g, int isReplay, in
         case GAME_EVENT_GOAL:              return "Goal";
         case GAME_EVENT_POINT:             return "Point";
         case GAME_EVENT_WIDE:              return "Wide";
-        case GAME_EVENT_KICKOUT_MARK:      return "Mark";
         case GAME_EVENT_KICKOUT:           return "Puck-out";
         case GAME_EVENT_FREE:              return "Free";
         case GAME_EVENT_65M_FREE:          return "65m free";

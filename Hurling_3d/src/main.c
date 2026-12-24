@@ -799,11 +799,6 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         *t = fminf(ac->start + p->action_time * ac->rate, ac->end);
         return;
     }
-    if (game.mark_play_on && game.restart_pending && game.ball_team == team && game.ball_player == idx) {
-        *clip = keeper ? C_KEEPER_HIGH_CATCH : C_CATCH;   /* arm up: the mark has been claimed */
-        *t = keeper ? 0.95f : 1.05f;
-        return;
-    }
     if (p->jump_time > 0.0f) {
         /* plant, rise to the catch at the highest point, then start to come down */
         float u = 1.0f - p->jump_time / 0.75f;
@@ -4359,8 +4354,7 @@ static void drawHUD(int sw, int sh)
         if (game.restart_type == GAME_RESTART_KICKOUT) {
             snprintf(kickLine, sizeof kickLine, "PUCK-OUT %s   press %s   (d-pad / 7 8 9, U)", planName, pressName);
             r = kickLine;
-        } else r = game.restart_type == GAME_RESTART_FREE ? (game.mark_play_on ?
-        TextFormat("MARK  %.0fs   strike or play on (R)   opponents 13m", game.mark_clock) : "FREE PUCK  (R = play on)") :
+        } else r = game.restart_type == GAME_RESTART_FREE ? "FREE PUCK" :
         game.restart_type == GAME_RESTART_SIDELINE ? "SIDELINE CUT" :
         game.restart_type == GAME_RESTART_65M ? "65m FREE" :
                         game.restart_type == GAME_RESTART_PENALTY ? "PENALTY: aim, F / Y shoot" : "RESTART";
@@ -4750,7 +4744,7 @@ static void drawWorld(float dt)
     lightingBegin(cam, (float)GetTime());
     if (!(benchSkip & 1)) drawStadium();
     if (game.restart_pending && game.restart_type != GAME_RESTART_KICKOUT)
-        DrawCircle3D(W(game.ball.x, 0.04f, game.ball.z), GAME_KICKOUT_ARC_RADIUS, (Vector3){ 1, 0, 0 }, 90, (Color){ 255, 255, 255, 120 });
+        DrawCircle3D(W(game.ball.x, 0.04f, game.ball.z), game_restart_ring(&game), (Vector3){ 1, 0, 0 }, 90, (Color){ 255, 255, 255, 120 });
     if (game.ball_team < 0 && game.ball.in_flight && game.ball.height > 1.3f) {
         float lx, lz;
         landingPoint(&lx, &lz, NULL);
@@ -4921,8 +4915,7 @@ static void onGameEvent(GameEvent ev)
                       game.card_player + 1, teamName(game.card_team));
         sfxPlay(SND_WHISTLE_DOUBLE, 1.0f); sfxPlay(SND_ROAR, 0.6f); crowdSurge(0.7f, 3.0f); break;
     case GAME_EVENT_SIN_BIN_OVER: commentarySay(ev, "The sin bin is over - %s back to full strength.", T); break;
-    case GAME_EVENT_KICKOUT_MARK: commentarySay(ev, "Clean catch from the puck-out - mark to %s.", T); sfxPlay(SND_WHISTLE, 0.6f); break;
-    case GAME_EVENT_DISSENT: commentarySay(ev, "Dissent! The free is brought forward fifty metres."); sfxPlay(SND_WHISTLE_DOUBLE, 0.8f); sfxPlay(SND_OOH, 0.6f); break;
+    case GAME_EVENT_DISSENT: commentarySay(ev, "Dissent! The free is brought forward thirteen metres."); sfxPlay(SND_WHISTLE_DOUBLE, 0.8f); sfxPlay(SND_OOH, 0.6f); break;
     case GAME_EVENT_PENALTY: commentarySay(ev, "Penalty to %s!", T); sfxPlay(SND_WHISTLE_DOUBLE, 0.9f); crowdSurge(0.7f, 4.0f); break;
     case GAME_EVENT_PENALTY_SAVED: commentarySay(ev, "Saved! The keeper guesses right!"); sfxPlay(SND_ROAR, 0.8f); crowdSurge(0.8f, 3.0f); break;
     case GAME_EVENT_KEEPER_SAVE: commentarySay(ev, "What a stop with the hurley by the goalkeeper!"); sfxPlay(SND_ROAR, 0.7f); crowdSurge(0.7f, 2.5f); break;
@@ -4938,7 +4931,7 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_65M_FREE: commentarySay(ev, "65-metre free for %s.", T); sfxPlay(SND_WHISTLE, 0.6f); break;
     case GAME_EVENT_SIDELINE: commentarySay(ev, "Out over the sideline, %s ball.", T); break;
     case GAME_EVENT_THROW_IN: commentarySay(ev, "The referee throws it in and we're under way!"); sfxPlay(SND_WHISTLE, 0.9f); crowdSurge(0.5f, 2.0f); break;
-    case GAME_EVENT_SOLO_AND_GO: commentarySay(ev, "Quick free taken - play on by %s.", T); break;
+    case GAME_EVENT_HAND_SCORE: commentarySay(ev, "Scored with the hand - it doesn't count. Free out to %s.", T); sfxPlay(SND_WHISTLE, 0.7f); break;
     case GAME_EVENT_THROW_IN_FOUL: commentarySay(ev, "Early entry at the throw-in - free to %s.", T); sfxPlay(SND_WHISTLE, 0.7f); break;
     case GAME_EVENT_SUBSTITUTION: commentarySay(ev, "Fresh legs on for %s!", T); break;
     case GAME_EVENT_BLOOD_SUB: commentarySay(ev, "Temporary blood replacement for %s.", T); break;
@@ -5136,7 +5129,7 @@ static void newMatch(void)
     replayHead = replayCount = replayActive = replayPending = 0;
     game.on_release = onRelease;
     game.sin_bin_seconds = gaa_sin_bin_real_seconds(gaa_profile_hurling());
-    /* #825 referee strictness: how often dissent adds 50m (normal = today's 5%). */
+    /* #825 referee strictness: how often dissent adds 13m (normal = today's 5%). */
     game.dissent_chance = matchSettings.referee_strictness == 0 ? 0.02f :
                           matchSettings.referee_strictness == 2 ? 0.12f : 0.05f;
     camMode = matchSettings.camera_preset >= 0 && matchSettings.camera_preset <= 5 ? matchSettings.camera_preset : 0;
@@ -6308,16 +6301,16 @@ static void shotScript34(int frame, int *state, float *stateT, int *introDemo)
     }
     if (frame == 340) TakeScreenshot("/opt/cursor/artifacts/v34_kickout.png");
     if (frame == 360) {
-        game.restart_pending = 1; game.restart_type = GAME_RESTART_FREE; game.mark_play_on = 1;
-        game.mark_clock = 12.4f; game.ball_team = 0; game.ball_player = me;
+        game.restart_pending = 1; game.restart_type = GAME_RESTART_FREE;
+        game.ball_team = 0; game.ball_player = me;
         game_select_player(&game, me);
         game.players[0][me].x = 110; game.players[0][me].z = 40; game.players[0][me].facing_x = 1;
         game.players[0][me].action = GAME_ACT_NONE;
         camMode = 5;
     }
-    if (frame == 390) TakeScreenshot("/opt/cursor/artifacts/v34_mark.png");
+    if (frame == 390) TakeScreenshot("/opt/cursor/artifacts/v34_free.png");
     if (frame == 410) {
-        game.restart_pending = 0; game.mark_play_on = 0; game.ball_team = -1; game.ball_player = -1;
+        game.restart_pending = 0; game.ball_team = -1; game.ball_player = -1;
         game.ball.in_flight = 1; game.ball.x = 80; game.ball.z = 42; game.ball.height = 14;
         game.ball.velocity_x = 8; game.ball.velocity_z = 0; game.ball.velocity_y = 2;
         game.players[0][me].x = 96; game.players[0][me].z = 42; game.players[0][me].jump_time = 0.55f;
