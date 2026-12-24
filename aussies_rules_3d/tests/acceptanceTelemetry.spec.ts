@@ -44,7 +44,7 @@ function player(id: number, team: 0 | 1, x: number, z: number, role = 'midfielde
 }
 
 function state(players: PlayerState[], holderId: number | null, ballX = 0, phase = 'live'): MatchState {
-  return {
+  return { ends: 1,
     players,
     ball: { x: ballX, y: 0.3, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, holderId },
     phase,

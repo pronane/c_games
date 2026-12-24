@@ -95,26 +95,26 @@ describe('AFL 2026 rules boundary conditions (#699)', () => {
 
   it('advances 50 m penalty outside 50 and brings inside-50 marks to top of goal square', () => {
     const outside = makeFreeKick(0, 1, 0, 0, 'mark');
-    const upOut = applyFiftyMetrePenalty(outside);
+    const upOut = applyFiftyMetrePenalty(outside, 1);
     expect(upOut.x).toBeCloseTo(50, 5);
     expect(upOut.fiftyMetres).toBe(true);
 
     const inside = makeFreeKick(0, 1, FIELD.goalLineX - 25, 0, 'mark');
-    const upIn = applyFiftyMetrePenalty(inside);
+    const upIn = applyFiftyMetrePenalty(inside, 1);
     expect(upIn.x).toBeCloseTo(FIELD.goalLineX - FIELD.goalSquareDepth, 5);
     expect(upIn.isSetShot).toBe(true);
   });
 
   it('enforces 8.0 s kick-in clock and goal-square boundaries', () => {
     const gx = FIELD.goalLineX;
-    expect(inGoalSquare(gx - FIELD.goalSquareDepth, FIELD.goalPostHalf, 1)).toBe(true);
-    expect(inGoalSquare(gx - FIELD.goalSquareDepth - 0.01, 0, 1)).toBe(false);
-    expect(inGoalSquare(gx - 2, FIELD.goalPostHalf + 0.01, 1)).toBe(false);
+    expect(inGoalSquare(gx - FIELD.goalSquareDepth, FIELD.goalPostHalf, 1, 1)).toBe(true);
+    expect(inGoalSquare(gx - FIELD.goalSquareDepth - 0.01, 0, 1, 1)).toBe(false);
+    expect(inGoalSquare(gx - 2, FIELD.goalPostHalf + 0.01, 1, 1)).toBe(false);
 
-    expect(decideKickIn(makeBall(), 1, gx - 4, 0, null, null, false, false, 8.0)).toEqual({
+    expect(decideKickIn(makeBall(), 1, gx - 4, 0, null, null, false, false, 8.0, 1)).toEqual({
       kind: 'ok',
     });
-    expect(decideKickIn(makeBall(), 1, gx - 4, 0, null, null, false, false, 8.01)).toEqual({
+    expect(decideKickIn(makeBall(), 1, gx - 4, 0, null, null, false, false, 8.01, 1)).toEqual({
       kind: 'freeKick',
       reason: 'kickInNotCleared',
       toTeam: 0,
@@ -175,30 +175,30 @@ describe('AFL 2026 rules boundary conditions (#699)', () => {
   it('enforces goal-line post tolerances and where a deliberate rushed behind is kicked from', () => {
     const gx = FIELD.goalLineX;
     // scoreLineOutcome uses a 0.3 m post-strike tolerance around goalPostHalf (3.2 m)
-    expect(scoreLineOutcome(makeBall({ mode: 'loose', holderId: null }), gx, 2.89, 0, false)).toEqual({
+    expect(scoreLineOutcome(makeBall({ mode: 'loose', holderId: null }), gx, 2.89, 0, false, 1)).toEqual({
       kind: 'goal',
       team: 0,
       points: 6,
     });
-    expect(scoreLineOutcome(makeBall({ mode: 'loose', holderId: null }), gx, 2.91, 0, false)).toEqual({
+    expect(scoreLineOutcome(makeBall({ mode: 'loose', holderId: null }), gx, 2.91, 0, false, 1)).toEqual({
       kind: 'goalPost',
       behindTeam: 0,
     });
-    expect(scoreLineOutcome(makeBall({ mode: 'loose', holderId: null }), gx, 3.2, 0, false)).toEqual({
+    expect(scoreLineOutcome(makeBall({ mode: 'loose', holderId: null }), gx, 3.2, 0, false, 1)).toEqual({
       kind: 'goalPost',
       behindTeam: 0,
     });
-    expect(scoreLineOutcome(makeBall({ mode: 'loose', holderId: null }), gx, 3.51, 0, false)).toEqual({
+    expect(scoreLineOutcome(makeBall({ mode: 'loose', holderId: null }), gx, 3.51, 0, false, 1)).toEqual({
       kind: 'behind',
       team: 0,
       points: 1,
     });
-    expect(scoreLineOutcome(makeBall({ mode: 'loose', holderId: null }), gx, 9.6, 0, false)).toEqual({
+    expect(scoreLineOutcome(makeBall({ mode: 'loose', holderId: null }), gx, 9.6, 0, false, 1)).toEqual({
       kind: 'behindPostOnFull',
       freeKickTeam: 1,
     });
     expect(
-      scoreLineOutcome(makeBall({ mode: 'loose', holderId: null, bounced: true }), gx, 9.6, 0, false)
+      scoreLineOutcome(makeBall({ mode: 'loose', holderId: null, bounced: true }), gx, 9.6, 0, false, 1)
     ).toEqual({
       kind: 'behindPostBounced',
     });
@@ -227,8 +227,8 @@ describe('AFL 2026 rules boundary conditions (#699)', () => {
     const e = new RulesEngine(FAST);
     e.buildTeams();
     e.startMatch();
-    expect(checkSixSixSix(e.state.players, 0).ok).toBe(true);
-    expect(checkSixSixSix(e.state.players, 1).ok).toBe(true);
+    expect(checkSixSixSix(e.state.players, 0, 1).ok).toBe(true);
+    expect(checkSixSixSix(e.state.players, 1, 1).ok).toBe(true);
   });
 
   it('enforces the 2026 75-rotation interchange cap while keeping 18 on field', () => {

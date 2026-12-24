@@ -54,7 +54,7 @@ function makeBall(overrides: Partial<BallState> = {}): BallState {
 describe('AFL goal-line and scoring-post behaviour (#321)', () => {
   it('detects behind vs goal trajectories from validated FIELD dimensions', () => {
     const ball = makeBall({ x: FIELD.goalLineX - 20, z: FIELD.goalPostHalf + 2.0, vx: 22, vy: 5 });
-    const pred = predictGoalLineCrossing(ball, 1);
+    const pred = predictGoalLineCrossing(ball, 1, 1);
     expect(pred.valid).toBe(true);
     expect(pred.crossing?.kind).toBe('behind');
   });
@@ -62,7 +62,7 @@ describe('AFL goal-line and scoring-post behaviour (#321)', () => {
   it('uses goal-line spoil touch rather than soccer-style keeper catches', () => {
     const def = makeDefender(1);
     const ball = makeBall();
-    const d = decideGoalLineDefence(def, ball, { underPressure: false });
+    const d = decideGoalLineDefence(def, ball, 1, { underPressure: false });
     expect(d.willIntercept).toBe(true);
     expect(d.action).toBe('spoilTouch');
   });
@@ -70,7 +70,7 @@ describe('AFL goal-line and scoring-post behaviour (#321)', () => {
   it('rushes behind only when under pressure inside the 9m goal square', () => {
     const def = makeDefender(1);
     const ball = makeBall({ x: FIELD.goalLineX - 6 });
-    const d = decideGoalLineDefence(def, ball, { underPressure: true });
+    const d = decideGoalLineDefence(def, ball, 1, { underPressure: true });
     expect(d.action).toBe('rushBehind');
   });
 

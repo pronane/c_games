@@ -45,11 +45,11 @@ describe('field geometry (MCG-scale oval)', () => {
 
   it('goal squares are 9 m deep from the goal line and goal-post wide', () => {
     // team 0 defends the -x end, team 1 defends the +x end
-    expect(inGoalSquare(-FIELD.goalLineX + 5, 0, 0)).toBe(true);
-    expect(inGoalSquare(-FIELD.goalLineX + 12, 0, 0)).toBe(false);
-    expect(inGoalSquare(-FIELD.goalLineX + 5, FIELD.goalPostHalf + 1, 0)).toBe(false);
-    expect(inGoalSquare(FIELD.goalLineX - 5, 0, 1)).toBe(true);
-    expect(inGoalSquare(-FIELD.goalLineX + 5, 0, 1)).toBe(false);
+    expect(inGoalSquare(-FIELD.goalLineX + 5, 0, 0, 1)).toBe(true);
+    expect(inGoalSquare(-FIELD.goalLineX + 12, 0, 0, 1)).toBe(false);
+    expect(inGoalSquare(-FIELD.goalLineX + 5, FIELD.goalPostHalf + 1, 0, 1)).toBe(false);
+    expect(inGoalSquare(FIELD.goalLineX - 5, 0, 1, 1)).toBe(true);
+    expect(inGoalSquare(-FIELD.goalLineX + 5, 0, 1, 1)).toBe(false);
   });
 
   it('centre square is 50 m x 50 m and centre circle radius 10 m', () => {
@@ -60,9 +60,9 @@ describe('field geometry (MCG-scale oval)', () => {
   });
 
   it('50 m arcs are 50 m from the goal line centre', () => {
-    expect(insideAttackArc(FIELD.goalLineX - 40, 0, 0)).toBe(true);
-    expect(insideAttackArc(FIELD.goalLineX - 51, 0, 0)).toBe(false);
-    expect(insideAttackArc(-FIELD.goalLineX + 40, 0, 1)).toBe(true);
+    expect(insideAttackArc(FIELD.goalLineX - 40, 0, 0, 1)).toBe(true);
+    expect(insideAttackArc(FIELD.goalLineX - 51, 0, 0, 1)).toBe(false);
+    expect(insideAttackArc(-FIELD.goalLineX + 40, 0, 1, 1)).toBe(true);
   });
 
   it('betweenArcs is the corridor outside both 50 m arcs (2026 lasso zone)', () => {
@@ -72,10 +72,10 @@ describe('field geometry (MCG-scale oval)', () => {
   });
 
   it('scoreAtCrossing classifies goal/behind gaps', () => {
-    expect(scoreAtCrossing(FIELD.goalLineX, 0)).toEqual({ kind: 'goal', team: 0 });
-    expect(scoreAtCrossing(FIELD.goalLineX, 6)).toEqual({ kind: 'behind', team: 0 });
-    expect(scoreAtCrossing(FIELD.goalLineX, 12)).toBeNull();
-    expect(scoreAtCrossing(-FIELD.goalLineX, -2)).toEqual({ kind: 'goal', team: 1 });
+    expect(scoreAtCrossing(FIELD.goalLineX, 0, 1)).toEqual({ kind: 'goal', team: 0 });
+    expect(scoreAtCrossing(FIELD.goalLineX, 6, 1)).toEqual({ kind: 'behind', team: 0 });
+    expect(scoreAtCrossing(FIELD.goalLineX, 12, 1)).toBeNull();
+    expect(scoreAtCrossing(-FIELD.goalLineX, -2, 1)).toEqual({ kind: 'goal', team: 1 });
   });
 
   it('boundaryCrossing interpolates the exact crossing point', () => {

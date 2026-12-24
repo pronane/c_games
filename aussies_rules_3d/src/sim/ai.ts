@@ -3,9 +3,9 @@
  * utility-scored support leads, goal-side marking and difficulty-scaled tactics.
  */
 import { markingSpot, type Difficulty, type TeamJob } from './teamPlan';
-import { MatchState, PlayerState, TeamId, slotOf } from '../rules/types';
+import { type Ends, MatchState, PlayerState, TeamId, slotOf } from '../rules/types';
 import type { TacticalDecisionObservation, TacticalDecisionObserver } from '../rules/types';
-import { attackGoalX, clampInside, defendGoalX, inFrontOfGoals, insideAttackArc, metresInside } from '../rules/field';
+import { attackDir, attackGoalX, clampInside, defendGoalX, inFrontOfGoals, insideAttackArc, metresInside } from '../rules/field';
 import { decideGoalLineDefence } from './goalLine';
 import { MAX_SHOT_METRES, goalChance, goalWindow, kickSpread } from './shot';
 // #831 shared learned tactical scorer (TS port of shared/sports_core/ai_intent_ml.c).
@@ -85,9 +85,10 @@ export function homePosition(
   p: PlayerState,
   ballX: number,
   ballZ: number,
-  phase: string
+  phase: string,
+  ends: Ends
 ): { x: number; z: number } {
-  const dir = p.team === 0 ? 1 : -1; // team 0 attacks +x
+  const dir = attackDir(p.team, ends);
   const slot = slotOf(p);
 
   if (phase === 'centreBallUp') {
@@ -190,8 +191,8 @@ export function takesSetShot(p: PlayerState, s: MatchState, difficulty: Difficul
   const fk = s.freeKick;
   if (!fk?.isSetShot || fk.takerId !== p.id) return false;
   if (s.clock.siren) return true;
-  if (!insideAttackArc(fk.markX, fk.markZ, p.team)) return false;
-  const window = goalWindow(fk.markX, fk.markZ, p.team);
+  if (!insideAttackArc(fk.markX, fk.markZ, p.team, s.ends)) return false;
+  const window = goalWindow(fk.markX, fk.markZ, p.team, s.ends);
   return window.dist < MAX_SHOT_METRES - SET_SHOT_SHORT
     && goalChance(window.half * (window.dist / (window.dist + SET_SHOT_SHORT)), kickSpread(p, difficulty, { setShot: true, pressured: false })) >= SHOT_CHANCE_TAKE;
 }
@@ -202,7 +203,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
   const s = ctx.state;
   const b = s.ball;
   const diff = DIFF[ctx.difficulty];
-  const dir = p.team === 0 ? 1 : -1;
+  const dir = attackDir(p.team, ctx.state.ends);
 
   if (p.onBench) return intent;
 
@@ -212,7 +213,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
 
   // ------------------------------------------------------------- carrier
   if (ctx.carrierId === p.id && b.mode === 'held') {
-    const goalX = attackGoalX(p.team);
+    const goalX = attackGoalX(p.team, ctx.state.ends);
     const distGoal = Math.hypot(goalX - p.x, 0 - p.z);
     const pressured = isPressured(p, ctx);
 
@@ -242,8 +243,8 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     // or a long shot under pressure is worked to a better spot instead.
     // After the siren there is nothing else to do with it.
     const lastKick = standing && !!s.clock.siren;
-    if (inFront && (lastKick || (insideAttackArc(p.x, p.z, p.team) && distGoal < MAX_SHOT_METRES)) && (!standing || settled)) {
-      const window = goalWindow(p.x, p.z, p.team);
+    if (inFront && (lastKick || (insideAttackArc(p.x, p.z, p.team, s.ends) && distGoal < MAX_SHOT_METRES)) && (!standing || settled)) {
+      const window = goalWindow(p.x, p.z, p.team, s.ends);
       const chance = goalChance(window.half, kickSpread(p, ctx.difficulty, { setShot: standing, pressured }));
       if (lastKick || chance >= (standing || pressured ? SHOT_CHANCE_TAKE : SHOT_CHANCE_OPEN)) {
         intent.wantKick = true;
@@ -381,7 +382,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
   ) {
     // A marker follows the man himself, not where he was when the job was given.
     const man = job.kind === 'mark' ? s.players.find((q) => q.id === job.targetId && !q.onBench) : undefined;
-    const at = man ? markingSpot(man, ctx.difficulty, b) : job;
+    const at = man ? markingSpot(man, ctx.difficulty, s.ends, b) : job;
     const spot = clampInside(at.x, at.z, man ? 4 : 6);
     const d = Math.hypot(spot.x - p.x, spot.z - p.z);
     if (d > 1.5) {
@@ -404,7 +405,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
 
   // ------------------------------------------------ AFL goal-line spoil / guard
   if (p.role === 'fullback' && b.mode === 'loose') {
-    const gl = decideGoalLineDefence(p, b, { underPressure: isPressured(p, ctx) });
+    const gl = decideGoalLineDefence(p, b, s.ends, { underPressure: isPressured(p, ctx) });
     if (gl.willIntercept) {
       intent.moveX = normalize(gl.targetX - p.x);
       intent.moveZ = normalize(gl.targetZ - p.z);
@@ -424,7 +425,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     ctx.possessingTeam !== p.team &&
     (p.role === 'fullback' || p.role === 'keyDefender' || p.role === 'halfBack')
   ) {
-    const ownGoalX = defendGoalX(p.team);
+    const ownGoalX = defendGoalX(p.team, ctx.state.ends);
     const defenders = s.players
       .filter(
         (q) =>
@@ -475,7 +476,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
   }
 
   // ------------------------------------------------------------- shape up
-  const home = homePosition(p, b.x, b.z, s.phase);
+  const home = homePosition(p, b.x, b.z, s.phase, s.ends);
   const hx = home.x - p.x;
   const hz = home.z - p.z;
   const d = Math.hypot(hx, hz);
@@ -574,8 +575,8 @@ export function bestKickTarget(
   p: PlayerState,
   ctx: AiContext
 ): { x: number; z: number; player: PlayerState } | null {
-  const dir = p.team === 0 ? 1 : -1;
-  const goalX = attackGoalX(p.team);
+  const dir = attackDir(p.team, ctx.state.ends);
+  const goalX = attackGoalX(p.team, ctx.state.ends);
   const allowSwitch = ctx.difficulty === 'afl';
   const minForward = allowSwitch ? -12 : -4;
   // #831: in learned/hybrid mode the shared scorer ranks candidates
@@ -658,8 +659,8 @@ function bestHandballTarget(p: PlayerState, ctx: AiContext): { x: number; z: num
 
 /** Run direction that opens the best kicking lane. */
 function bestRunGap(p: PlayerState, ctx: AiContext): { x: number; z: number } {
-  const dir = p.team === 0 ? 1 : -1;
-  let bestX = dir;
+  const dir = attackDir(p.team, ctx.state.ends);
+  let bestX: number = dir;
   let bestZ = -p.z * 0.02;
   let bestScore = -Infinity;
   const speed = Math.hypot(p.vx, p.vz);

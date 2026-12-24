@@ -1,5 +1,5 @@
 /** Field geometry for the MCG-scale oval. Pure functions, metres. */
-import { FIELD } from './types';
+import { FIELD, type Ends } from './types';
 
 /**
  * Distance from the centre to the boundary in the direction `angle` (a true
@@ -44,13 +44,23 @@ export function metresInside(x: number, z: number): number {
   return (1 - t) * Math.min(a, b);
 }
 
-/** Which goal end a team attacks: team 0 attacks +x, team 1 attacks -x. */
-export function attackGoalX(team: 0 | 1): number {
-  return team === 0 ? FIELD.goalLineX : -FIELD.goalLineX;
+/** The way a team is kicking, along x: it depends on the quarter (Law 12.1). */
+export function attackDir(team: 0 | 1, ends: Ends): Ends {
+  return team === 0 ? ends : (-ends as Ends);
 }
 
-export function defendGoalX(team: 0 | 1): number {
-  return -attackGoalX(team);
+/** Which goal a team attacks this quarter. */
+export function attackGoalX(team: 0 | 1, ends: Ends): number {
+  return attackDir(team, ends) * FIELD.goalLineX;
+}
+
+export function defendGoalX(team: 0 | 1, ends: Ends): number {
+  return -attackGoalX(team, ends);
+}
+
+/** Who is attacking the goal at this end. */
+export function attackerAt(x: number, ends: Ends): 0 | 1 {
+  return x * ends > 0 ? 0 : 1;
 }
 
 /**
@@ -63,13 +73,13 @@ export function inFrontOfGoals(x: number, margin = 4): number {
 }
 
 /** Inside the 50 m arc of the goal a team attacks (or defends). */
-export function insideAttackArc(x: number, z: number, team: 0 | 1): boolean {
-  const gx = attackGoalX(team);
+export function insideAttackArc(x: number, z: number, team: 0 | 1, ends: Ends): boolean {
+  const gx = attackGoalX(team, ends);
   return Math.hypot(x - gx, z) <= FIELD.arcRadius;
 }
 
-export function insideDefendArc(x: number, z: number, team: 0 | 1): boolean {
-  return insideAttackArc(x, z, team === 0 ? 1 : 0);
+export function insideDefendArc(x: number, z: number, team: 0 | 1, ends: Ends): boolean {
+  return insideAttackArc(x, z, team === 0 ? 1 : 0, ends);
 }
 
 /**
@@ -93,8 +103,8 @@ export type ScoreCrossing =
  * Decide what a ball crossing the goal line at (x≈±goalLineX, z) scored.
  * `team` is the team attacking that end.
  */
-export function scoreAtCrossing(crossX: number, z: number): ScoreCrossing {
-  const side = crossX > 0 ? 0 : 1; // team attacking this goal
+export function scoreAtCrossing(crossX: number, z: number, ends: Ends): ScoreCrossing {
+  const side = attackerAt(crossX, ends);
   const az = Math.abs(z);
   if (az <= FIELD.goalPostHalf) return { kind: 'goal', team: side };
   if (az <= FIELD.behindPostHalf) return { kind: 'behind', team: side };
@@ -111,8 +121,8 @@ export function postHitAt(_x: number, z: number): 'goalPost' | 'behindPost' | nu
 }
 
 /** Goal square test: within 9 m of the goal line, between the goal posts. */
-export function inGoalSquare(x: number, z: number, defendingTeam: 0 | 1): boolean {
-  const gx = defendGoalX(defendingTeam);
+export function inGoalSquare(x: number, z: number, defendingTeam: 0 | 1, ends: Ends): boolean {
+  const gx = defendGoalX(defendingTeam, ends);
   const depth = Math.abs(x - gx);
   return depth <= FIELD.goalSquareDepth && Math.abs(z) <= FIELD.goalPostHalf;
 }

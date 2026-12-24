@@ -19,7 +19,7 @@ None of its small ones is in the game yet.
 | 7.2, AFL 2026 | Five on the bench, 75 rotations | Yes: tired players are changed after goals and at the breaks, not while the ball is live | `RulesEngine.interchange`, `planChanges` | `interchange`, `lawsBoundary` |
 | 10.3 | Four quarters of 20 minutes, clock stopped for scores | Yes | `AFL_SETTINGS`, `RulesEngine.step` | `engine` |
 | 10.5, 16.5 | A kick on its way, or a mark or free kick given before the siren, still counts | Yes | `RulesEngine.kickStillToSettle` | `restartPaths` |
-| 12.1(d) | Teams change ends each quarter | **No** | teams always attack the same end | - |
+| 12.1(d) | Teams change ends each quarter | Yes | `RulesEngine.startNextQuarter`, `attackDir` | `changeEnds`, `restartPaths` |
 | 12.2.2 | Start and restart after a goal with a ball thrown up in the middle | Yes | `completeCelebration`, `RuckContest` | `restartPaths`, `ruckContest` |
 | 13.1 | 6-6-6 starting positions | Yes | `setupSixSixSix`, `checkSixSixSix` | `engine`, `lawsBoundary` |
 | 13.2, AFL 2026 | Only the ruckmen contest it, and may not cross early | Part: only the two go up, but an early crossing is not penalised (#496) | `RuckContest`, `ruckCrossedCentre` | `ruckContest`, `lawsBoundary` |

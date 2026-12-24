@@ -3,6 +3,7 @@
  * its ruckman. They stand off while the umpire has the ball, run in under it and leap, and whoever
  * gets a hand to it first taps it down to a team-mate.
  */
+import { attackDir } from '../rules/field';
 import type { BallState, MatchState, PlayerState, TeamId } from '../rules/types';
 import { GRAVITY } from './ball';
 
@@ -88,7 +89,7 @@ export class RuckContest {
 
   /** Where a ruckman runs this tick, as a stick direction. */
   move(state: MatchState, p: PlayerState): { moveX: number; moveZ: number; sprint: boolean } {
-    const side = p.team === 0 ? -1 : 1; // each on the side of his own goal
+    const side = -attackDir(p.team, state.ends); // each on the side of his own goal
     const left = this.thrown ? secondsToTap(state.ball) : Infinity;
     const off = this.thrown && left < LEAP_S + 0.45 ? TAKE_OFF : STAND_OFF;
     const dx = state.restartX + side * off - p.x;

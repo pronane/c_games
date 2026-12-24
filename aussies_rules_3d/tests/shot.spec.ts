@@ -15,7 +15,7 @@ const player = () => {
 describe('shots at goal (#1053)', () => {
   const set = { setShot: true, pressured: false };
   const chance = (metres: number, z: number, opts = set) =>
-    goalChance(goalWindow(FIELD.goalLineX - metres, z, 0).half, kickSpread(player(), 'afl', opts));
+    goalChance(goalWindow(FIELD.goalLineX - metres, z, 0, 1).half, kickSpread(player(), 'afl', opts));
 
   it('gets harder with distance, angle and pressure', () => {
     expect(chance(20, 0)).toBeGreaterThan(chance(35, 0));
@@ -33,8 +33,8 @@ describe('shots at goal (#1053)', () => {
   });
 
   it('looks the same from both ends', () => {
-    const a = goalWindow(40, 12, 0);
-    const b = goalWindow(-40, -12, 1);
+    const a = goalWindow(40, 12, 0, 1);
+    const b = goalWindow(-40, -12, 1, 1);
     expect(b.half).toBeCloseTo(a.half, 12);
     expect(b.dirX).toBeCloseTo(-a.dirX, 12);
     expect(b.dirZ).toBeCloseTo(-a.dirZ, 12);

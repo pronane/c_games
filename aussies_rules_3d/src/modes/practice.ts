@@ -133,7 +133,7 @@ export const DRILLS: readonly Drill[] = [
     ask: (key) => `Kick a goal: he walks back, hold ${key('kick')} to run him in, ${key('aimLeft')} and ${key('aimRight')} to aim, let go to kick`,
     setup(sim, d) {
       const you = d.place(mate(sim, 16), 40, 6, 0);
-      sim.engine.awardFreeKick(makeFreeKick(0, you.id, attackGoalX(0) - 28, 5, 'mark', { isMark: true }));
+      sim.engine.awardFreeKick(makeFreeKick(0, you.id, attackGoalX(0, sim.state.ends) - 28, 5, 'mark', { isMark: true }));
       return you;
     },
     check: (sim, events, d) => {

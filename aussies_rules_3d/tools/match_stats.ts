@@ -85,7 +85,7 @@ export function measureMatch(seed: number, seconds: number): MatchStats {
           const p = s.players.find(q => q.id === e.playerId);
           if (p && shooting.has(p.id)) {
             out.shots++;
-            shotDistance += Math.hypot(attackGoalX(p.team as TeamId) - p.x, p.z);
+            shotDistance += Math.hypot(attackGoalX(p.team as TeamId, sim.state.ends) - p.x, p.z);
             if (s.players.some(q => q.team !== p.team && !q.onBench && Math.hypot(q.x - p.x, q.z - p.z) < 3.2)) {
               out.shotsUnderPressure++;
             }
