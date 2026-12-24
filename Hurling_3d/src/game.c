@@ -2923,6 +2923,136 @@ static int meet_flight(const GameState *game, const GamePlayer *runner, float sp
     return 0;
 }
 
+/* ---- High balls. Tactical AI only: a computer player goes up to meet the sliotar where he can reach it. He used to
+ * take it anywhere within 2.1 m and up to 4.2 m off the ground, as he left it. One man goes for it with his free hand;
+ * his marker may go up with the hurley instead, which reaches higher, to break it down. ------------------------- */
+#define LEAP_TOP 2.75f              /* m: ball height at full stretch of the hand, at the top of a good leap */
+#define LEAP_HURLEY_TOP 2.95f       /* m: and of a hurley: as high as the drawn player gets it */
+#define LEAP_LOW 1.95f              /* below this he takes it with his feet on the ground */
+#define LEAP_NEAR 1.05f             /* m from him, along the ground, that his hand covers */
+#define LEAP_HURLEY_NEAR 1.35f
+#define LEAP_LEAD 0.42f             /* s from going up to being at the top */
+#define LEAP_HANDS_UP 0.22f         /* s before his hand is above his head */
+#define LEAP_LASTS 0.70f
+#define LEAP_RIVAL 2.4f             /* m: near enough to be contesting it */
+#define LEAP_BREAKS_OWN_HALF 0.60f  /* how often a man goes up to break it: more often near his own goal */
+#define LEAP_BREAKS_FAR_HALF 0.25f
+#define LEAP_HURLEY_MEETS 0.60f     /* how often the hurley gets to it when he does */
+#define PUCKOUT_LONG 55.0f          /* m from his own end line: men of both sides will be under it */
+#define THROW_IN_STEP 2.6f          /* m/s: midfielders shuffling in under the throw-in */
+#define LEAP_FUMBLE 0.22f           /* two hands up for the same ball and it breaks off them */
+
+static int leaps_to_meet(const GameState *game, int team, int player)
+{
+    return game->tactical_ai && !human_controls(game, team, player);
+}
+
+/* Seconds until the ball is in his reach overhead, or -1 if it is not going to be. */
+static float leap_meets(const GameState *game, const GamePlayer *m)
+{
+    float t;
+    for (t = 0.0f; t < 0.6f; t += 1.0f / 60.0f) {
+        float vy = game->ball.velocity_y - GAME_BALL_GRAVITY * t;
+        float h = game->ball.height + game->ball.velocity_y * t - 0.5f * GAME_BALL_GRAVITY * t * t;
+        if (h < LEAP_LOW) { if (vy < 0.0f) return -1.0f; continue; }
+        if (h > LEAP_TOP) continue;
+        if (distance_squared(m->x + m->vel_x * t, m->z + m->vel_z * t, game->ball.x + game->ball.velocity_x * t,
+                             game->ball.z + game->ball.velocity_z * t) <= LEAP_NEAR * LEAP_NEAR)
+            return t;
+    }
+    return -1.0f;
+}
+
+/* Where a dropping ball comes down into reach. Returns 0 if it already has, or never gets that high. */
+static int overhead_spot(const GameState *game, float *x, float *z)
+{
+    float vy = game->ball.velocity_y, over = vy * vy + 2.0f * GAME_BALL_GRAVITY * (game->ball.height - (LEAP_TOP - 0.3f)), t;
+    if (over <= 0.0f) return 0;
+    t = (vy + sqrtf(over)) / GAME_BALL_GRAVITY;
+    if (t <= 0.0f) return 0;
+    *x = game->ball.x + game->ball.velocity_x * t;
+    *z = game->ball.z + game->ball.velocity_z * t;
+    return 1;
+}
+
+static int leap_rival(const GameState *game, int team, const GamePlayer *m, float within, int in_the_air)
+{
+    int i, who = -1;
+    float best = within * within;
+    for (i = 0; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *o = &game->players[1 - team][i];
+        float d = distance_squared(o->x, o->z, m->x, m->z);
+        if (o->off || (in_the_air && o->jump_time <= 0.0f) || d >= best) continue;
+        best = d;
+        who = i;
+    }
+    return who;
+}
+
+/* Nobody near and it is dropping on him: he waits for it with his feet on the ground. */
+static int drops_to_him(const GameState *game, int team, const GamePlayer *m)
+{
+    float h = STRIDE_CATCH_HIGH - 0.45f, over = game->ball.velocity_y * game->ball.velocity_y + 2.0f * GAME_BALL_GRAVITY * (game->ball.height - h), t;
+    if (over < 0.0f || (game->from_kickout && team != game->last_release_team) || leap_rival(game, team, m, LEAP_RIVAL, 0) >= 0) return 0;
+    t = (game->ball.velocity_y + sqrtf(over)) / GAME_BALL_GRAVITY;
+    return distance_squared(m->x + m->vel_x * t, m->z + m->vel_z * t, game->ball.x + game->ball.velocity_x * t,
+                            game->ball.z + game->ball.velocity_z * t) < STRIDE_CATCH_RADIUS * STRIDE_CATCH_RADIUS;
+}
+
+/* One roll serves both sides, turned round for the side the ball is not travelling towards. Rolling in team order would
+ * favour a side; this way a mirrored match plays the same, and men who go up together tend to choose differently. */
+static float high_ball_roll(const GameState *game, int team, float roll)
+{
+    int with_it = (goal_x_of(team) > GAME_PITCH_LENGTH * 0.5f) == (game->ball.velocity_x > 0.0f);
+    return with_it ? roll : 1.0f - roll;
+}
+
+static void go_up(GameState *game, int team, GamePlayer *m, float roll)
+{
+    int own_half = (goal_x_of(1 - team) < GAME_PITCH_LENGTH * 0.5f) == (m->x < GAME_PITCH_LENGTH * 0.5f);
+    m->jump_time = LEAP_LASTS;
+    m->leap_hurley = GAME_LEAP_HAND;
+    if (leap_rival(game, team, m, LEAP_RIVAL, 0) >= 0 &&
+        high_ball_roll(game, team, roll) < (own_half ? LEAP_BREAKS_OWN_HALF : LEAP_BREAKS_FAR_HALF)) m->leap_hurley = GAME_LEAP_HURLEY;
+}
+
+/* A hurley up for it gets there before any hand can. Returns 1 when it breaks the ball down. */
+static int break_high_ball(GameState *game)
+{
+    int team, i, bt = -1, bp = -1;
+    float best = LEAP_HURLEY_NEAR * LEAP_HURLEY_NEAR;
+    if (!game->tactical_ai || game->ball_team >= 0 || !game->ball.in_flight || game->restart_pending ||
+        game->ball.height > LEAP_HURLEY_TOP || game->ball.height < LEAP_LOW) return 0;
+    for (team = 0; team < 2; team++)
+        for (i = 1; i < GAME_TEAM_SIZE; i++) {
+            const GamePlayer *m = &game->players[team][i];
+            float d = distance_squared(m->x, m->z, game->ball.x, game->ball.z);
+            if (m->off || m->leap_hurley != GAME_LEAP_HURLEY || m->jump_time <= 0.0f || LEAP_LASTS - m->jump_time < LEAP_HANDS_UP ||
+                !leaps_to_meet(game, team, i) || d > best + 1e-3f) continue;
+            if (bt >= 0 && d > best - 1e-3f && high_ball_roll(game, team, 0.0f) > 0.5f) continue;      /* level: the side it is travelling with */
+            if (game->kickout_in_progress && team == game->kickout_team) continue;
+            best = d;
+            bt = team;
+            bp = i;
+        }
+    if (bt < 0) return 0;
+    game->players[bt][bp].leap_hurley = GAME_LEAP_SPENT;        /* one swing at it */
+    if (frand01(game) >= LEAP_HURLEY_MEETS) return 0;
+    {
+        float up = goal_x_of(bt) > GAME_PITCH_LENGTH * 0.5f ? 1.0f : -1.0f, side = gaa_lateral_offset(bt, frand01(game) < 0.5f ? -1.0f : 1.0f);
+        float height = game->ball.height;
+        knock_ball_loose(game, up * 3.6f, side * 4.4f, 0.8f, 0.10f, bt);
+        game->ball.height = height;         /* off the hurley up there, then down among them */
+    }
+    game->from_kickout = 0;
+    game->kickout_in_progress = 0;
+    game->kickout_team = -1;
+    game->contest_grade = 4;
+    game->contest_time = 1.8f;
+    set_event(game, GAME_EVENT_BREAKING_BALL);
+    return 1;
+}
+
 static int update_cpu_players_impl(GameState *game, float delta_time)
 {
     int team;
@@ -2952,7 +3082,22 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
             /* One roll shared by both midfielders, so the break mirrors. */
             float roll = frand01(game);
             for (team = 0; team < 2; team++) {
-                GamePlayer *m = &game->players[team][7];
+                /* the front man of the two, not a shirt number */
+                int front = game->tactical_ai && (game->players[team][7].off || (!game->players[team][8].off &&
+                            fabsf(game->players[team][8].x - GAME_PITCH_LENGTH * 0.5f) < fabsf(game->players[team][7].x - GAME_PITCH_LENGTH * 0.5f))) ? 8 : 7;
+                GamePlayer *m = &game->players[team][front];
+                if (leaps_to_meet(game, team, front)) {     /* in under it, then up for it as it drops */
+                    float ox, oz, meets, gap;
+                    if (m->off) continue;
+                    if (m->jump_time > 0.0f) { m->jump_time = fmaxf(0.0f, m->jump_time - delta_time); continue; }
+                    meets = leap_meets(game, m);
+                    if (meets >= 0.0f && meets <= LEAP_LEAD) { go_up(game, team, m, roll); continue; }
+                    if (!overhead_spot(game, &ox, &oz)) continue;
+                    gap = ox + clampf(m->x - ox, -0.45f, 0.45f) - m->x;
+                    m->x += clampf(gap, -THROW_IN_STEP * delta_time, THROW_IN_STEP * delta_time);
+                    m->movement = fabsf(gap) > 0.02f ? THROW_IN_STEP / PLAYER_SPEED : 0.0f;
+                    continue;
+                }
                 if (m->jump_time > 0.0f) m->jump_time -= delta_time;
                 if (game->ball.velocity_y < 0.0f && game->ball.height < 3.6f &&
                     m->jump_time <= 0.0f && roll < 0.25f)
@@ -2963,8 +3108,18 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
     }
     float target_x = game->ball.x;
     float target_z = game->ball.z;
+    float leap_roll = -1.0f;        /* rolled when somebody first goes up this tick */
     if (game->ball_team < 0 && game->ball.in_flight)
+    {
         ball_landing_position(game, &target_x, &target_z);
+        /* a long puck-out is fought for in the air, not where it bounces */
+        float ox, oz;
+        if (game->tactical_ai && game->from_kickout && overhead_spot(game, &ox, &oz) &&
+            fabsf(ox - goal_x_of(1 - game->last_release_team)) > PUCKOUT_LONG) {
+            target_x = ox;
+            target_z = oz;
+        }
+    }
 
     for (team = 0; team < 2; team++) {
         int closest = -1, meeting = 0;
@@ -3023,7 +3178,15 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                 continue;
             }
             if (player != 0 && member->jump_time <= 0.0f && game->ball_team < 0 && game->ball.in_flight &&
-                game->ball.height >= (game->tactical_ai ? 2.2f : 1.2f) && game->ball.height <= 4.8f &&
+                member->stumble_time <= 0.0f && leaps_to_meet(game, team, player)) {
+                float meets = team == game->last_release_team && player == game->last_release_player ? -1.0f : leap_meets(game, member);
+                if (meets >= 0.0f && meets <= LEAP_LEAD && !drops_to_him(game, team, member)) {
+                    if (leap_roll < 0.0f) leap_roll = frand01(game);
+                    go_up(game, team, member, leap_roll);
+                }
+            }
+            if (player != 0 && !game->tactical_ai && member->jump_time <= 0.0f && game->ball_team < 0 && game->ball.in_flight &&
+                game->ball.height >= 1.2f && game->ball.height <= 4.8f &&
                 distance_squared(member->x, member->z, game->ball.x,
                                  game->ball.z) <= 4.0f * 4.0f) {
                 member->jump_time = 0.7f;   /* start the leap once; do not freeze it at the takeoff */
@@ -3712,7 +3875,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
         (!game->tactical_ai ||
          (can_kick && (goal_distance <= 30.0f || (goal_distance <= 48.0f && pressure > 2.6f) ||
                        (pressure > 4.0f && t > 0.9f) || t > game->carry_budget) &&
-          !(goal_distance > 22.0f && goal_distance < 38.0f && goal_offset < 16.0f && t < game->carry_budget + 1.5f &&
+          !(goal_distance > 22.0f && goal_distance < 42.0f && goal_offset < 18.0f && t < game->carry_budget + 1.5f &&
             defender_ahead(game, team, carrier) > 6.0f) &&      /* the way to goal is open: take it on */
           (goal_distance <= 30.0f || t > game->carry_budget + 2.0f ||
            !better_placed_mate(game, team, carrier, goal_distance))))) {
@@ -4242,6 +4405,7 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
         }
         return;
     }
+    if (was_in_flight && game->pickup_delay <= 0.0f && break_high_ball(game)) return;
     if (was_in_flight && game->pickup_delay <= 0.0f &&
         (previous_height > STRIDE_CATCH_LOW || game->ball.height > STRIDE_CATCH_LOW)) {
         int stride_catch = 0;
@@ -4291,6 +4455,24 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                     }
                     continue;
                 }
+                if (leaps_to_meet(game, team, player)) {
+                    float up = LEAP_LASTS - member->jump_time, near = sqrtf(distance);
+                    if (member->leap_hurley != GAME_LEAP_HAND || up < LEAP_HANDS_UP || near > LEAP_NEAR ||
+                        ball_height < 1.0f || ball_height > LEAP_TOP) continue;
+                    if (3.0f - near > best_score + 0.02f) {
+                        best_score = 3.0f - near;
+                        best_grade = 2;
+                        catcher_team = team;
+                        catcher_player = player;
+                        catch_tie = 0;
+                        stride_catch = 0;
+                    } else if (catcher_team >= 0 && team != catcher_team && 3.0f - near > best_score - 0.02f &&
+                               high_ball_roll(game, team, frand01(game)) < 0.5f) {      /* dead level: either of them */
+                        catcher_team = team;
+                        catcher_player = player;
+                    }
+                    continue;
+                }
                 if (distance <= HIGH_FIELD_RADIUS * HIGH_FIELD_RADIUS &&
                     ball_height >= 1.0f && ball_height <= HIGH_FIELD_REACH) {
                     /* jump phase: 0 just left the ground, ~0.5 at the top, 1 landing */
@@ -4316,6 +4498,9 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                 }
             }
         }
+        if (catcher_team >= 0 && !stride_catch && !catch_tie && leaps_to_meet(game, catcher_team, catcher_player) &&
+            leap_rival(game, catcher_team, &game->players[catcher_team][catcher_player], LEAP_NEAR * 1.5f, 1) >= 0 &&
+            frand01(game) < LEAP_FUMBLE) best_grade = 1;
         if (catch_tie) catcher_team = -1;
         if (catcher_team >= 0 && game->kickout_in_progress &&
             catcher_team == game->kickout_team &&
@@ -4336,7 +4521,8 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                        GAME_EVENT_SQUARE_BALL);
             return;
         }
-        if (catcher_team >= 0 && best_grade != 2 && fabsf(game->ball.velocity_y) > 4.0f) {
+        if (catcher_team >= 0 && best_grade != 2 &&
+            (fabsf(game->ball.velocity_y) > 4.0f || leaps_to_meet(game, catcher_team, catcher_player))) {
             /* mistimed contest on a dropping ball: it spills sideways into a scramble */
             float vx = game->ball.velocity_x, vz = game->ball.velocity_z;
             float sp = sqrtf(vx * vx + vz * vz);

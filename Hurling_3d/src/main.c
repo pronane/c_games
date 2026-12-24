@@ -19,6 +19,7 @@
 #include "period_break.h"
 #include "motion_bridge.h"
 #include "../../shared/arena_motion/run_gait.h"
+#include "../../shared/arena_motion/jump_arc.h"
 #include "ai_bridge.h"
 #include "../../shared/sports_core/ai_acceptance.h"
 #include "motion_sidecar.h"
@@ -254,6 +255,11 @@ typedef struct {
     float gait;                    /* running cycle, 0..1, left foot lands at 0 (#1045) */
     float gaitWeight;              /* how much of the drawn legs is the gait */
     float gaitDirX, gaitDirZ;      /* which way he travels, in his own frame */
+    ArenaLeap leap;                /* the jump he is in, drawn from take-off to landing */
+    float leapT, leapPeak;         /* seconds since it began; when his hand is highest */
+    int leapOn, leapFoot;
+    Vector3 leapHand;              /* where his catching hand goes, from his left shoulder, in his own frame */
+    float leapHandW;
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     float plantX[2], plantZ[2];
     int plantOn[2];
@@ -799,6 +805,7 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
             *t = u < FREE_LIFT ? 0.60f * ACTION_CLIPS[GAME_ACT_PICKUP].end * u / FREE_LIFT : fminf(u - FREE_LIFT, ACTION_CLIPS[GAME_ACT_KICK].end);
             return;
         }
+        if (p->action == GAME_ACT_CATCH && !keeper && s->leapOn) { *t = fminf(0.88f + p->action_time, 1.45f); return; }     /* on from the top of the leap */
         if (p->action == GAME_ACT_CATCH && keeper) { *clip = C_KEEPER_HIGH_CATCH; *t = fminf(0.55f + p->action_time * 1.05f, 1.7f); return; }
         if (ac->contactBy != 0 && p->action >= 0 && p->action < GAME_ACT_COUNT) {
             float simContact = game_action_contact(p->action);
@@ -827,7 +834,7 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     }
     if (p->jump_time > 0.0f) {
         /* plant, rise to the catch at the highest point, then start to come down */
-        float u = 1.0f - p->jump_time / 0.75f;
+        float u = s->leapOn && s->leapPeak > 0.0f ? 0.5f * s->leapT / s->leapPeak : 1.0f - p->jump_time / 0.75f;
         if (u < 0.0f) u = 0.0f;
         if (u > 1.0f) u = 1.0f;
         *clip = keeper ? C_KEEPER_HIGH_CATCH : C_CATCH;
@@ -1851,6 +1858,8 @@ static void diveAcross(AnimState *s)
 
 /* Tackles, hooks and blocks: his hurley goes to the ball, or to the hurley that is about to strike it, and gets there
  * when the game settles the duel. One authored swing served for all of them and pointed wherever it pointed. */
+static int upWithHurley(const GamePlayer *p);
+static float leapReach(const AnimState *s, const GamePlayer *p, Vector3 *local);
 static float duelReach(AnimState *s, int team, int pi, const GamePlayer *p, float dt)
 {
     int mine = game.duel_kind != GAME_DUEL_NONE && game.duel_team == team && game.duel_player == pi;
@@ -1858,6 +1867,13 @@ static float duelReach(AnimState *s, int team, int pi, const GamePlayer *p, floa
     if (pi == 0 && s->saveW > 0.0f) {
         s->duelAt = W(p->x + (team == 0 ? 0.55f : -0.55f), s->saveY, s->saveZ);      /* out in front of him */
         return am_smoothstep(s->saveW * 1.6f);
+    }
+    if (s->leapOn && upWithHurley(p) && p->action == GAME_ACT_NONE) {      /* up to break a high ball: the hurley goes to meet it */
+        Vector3 ball;
+        float w = p->leap_hurley == GAME_LEAP_HURLEY ? leapReach(s, p, &ball) : 0.0f;
+        if (w > 0.0f) { s->duelAt = ballDrawPos; s->duelW = fmaxf(s->duelW, w); }
+        else s->duelW = fmaxf(s->duelW - dt / 0.28f, 0.0f);
+        return am_smoothstep(s->duelW);
     }
     if (p->action != GAME_ACT_HOOK && p->action != GAME_ACT_BLOCK && p->action != GAME_ACT_TACKLE) { s->duelW = 0.0f; return 0.0f; }
     if (mine || (p->action == GAME_ACT_TACKLE && p->action_time < 0.30f && rival >= 0)) {
@@ -1933,7 +1949,7 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
             if (w > 0.01f) {
                 Vector3 sh = s->pose[boneArmUR].translation, to;
                 basTarget = Vector3RotateByAxisAngle(Vector3Subtract(s->duelAt, W(p->x, 0, p->z + (pi == 0 ? saveStep(s, p) : 0.0f))), (Vector3){ 0, 1, 0 }, -poseYaw(s, p));
-                basTarget.y = Clamp(basTarget.y, pi == 0 || s->duelAt.y < 0.3f ? 0.12f : 0.35f, pi == 0 ? 2.5f : 2.2f);
+                basTarget.y = Clamp(basTarget.y, pi == 0 || s->duelAt.y < 0.3f ? 0.12f : 0.35f, s->leapOn ? 3.4f : pi == 0 ? 2.5f : 2.2f);
                 to = Vector3Subtract(basTarget, sh);
                 if (Vector3Length(to) > 1.30f) basTarget = Vector3Add(sh, Vector3Scale(Vector3Normalize(to), 1.30f));      /* as far as he can reach */
                 alignActive = duel = 1;
@@ -2152,6 +2168,7 @@ static float gaitShare(const AnimState *s, int clip)
     if (!gaitLegs) return 0.0f;
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return motionLocomotion(clip) ? w : 0.0f;    /* officials */
     p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (s->leapOn) return w;        /* leapBody() lays the jump over the run and hands back to it on landing */
     switch (p->action) {
     case GAME_ACT_NONE: return p->jump_time > 0.0f || !motionLocomotion(clip) ? 0.0f : w;
     case GAME_ACT_SOLO: case GAME_ACT_HANDPASS: return w;
@@ -2231,6 +2248,125 @@ static void advanceGait(AnimState *s, float vx, float vz, float dt)
         s->gaitDirX += (sinf(way) - s->gaitDirX) * a;
         s->gaitDirZ += (cosf(way) - s->gaitDirZ) * a;
     } else if (s->gaitDirX == 0.0f && s->gaitDirZ == 0.0f) s->gaitDirZ = 1.0f;
+}
+
+/* A jump for a high ball. The rules only say when he goes up; how high and how quickly come from the ball, so that he
+ * is at the top when it reaches him. Followed to the landing, whether he gets the ball or not. */
+static int upWithHurley(const GamePlayer *p) { return p->leap_hurley != GAME_LEAP_HAND; }
+static void advanceLeap(AnimState *s, const GamePlayer *p, float dt)
+{
+    if (dt <= 0.0f) return;
+    if (p->jump_time > 0.0f && !s->leapOn && s->leapT == 0.0f) {
+        float t, best = 1e9f, at = 0.36f, high = 2.55f, top = upWithHurley(p) ? 2.90f : 2.70f;
+        for (t = 0.16f; t <= 0.56f; t += 0.02f) {
+            float x = game.ball.x + game.ball.velocity_x * t - (p->x + p->vel_x * t);
+            float z = game.ball.z + game.ball.velocity_z * t - (p->z + p->vel_z * t);
+            float y = game.ball.height + game.ball.velocity_y * t - 0.5f * GAME_BALL_GRAVITY * t * t;
+            float d = sqrtf(x * x + z * z) + fmaxf(0.0f, y - top) * 2.0f + fmaxf(0.0f, 2.2f - y);
+            if (d < best) { best = d; at = t; high = y; }
+        }
+        s->leapPeak = at;
+        s->leap = arena_leap(at, Clamp(high - (upWithHurley(p) ? 2.40f : 2.15f), 0.20f, 0.52f));
+        s->leapFoot = s->gait < 0.5f ? 0 : 1;       /* off whichever foot is under him */
+        s->leapOn = 1;
+    }
+    if (s->leapOn) {
+        s->leapT += dt;
+        if (s->leapT >= arena_leap_length(&s->leap) || p->off || p->action == GAME_ACT_FALL || p->action == GAME_ACT_DIVE) s->leapOn = 0;
+    }
+    if (!s->leapOn && p->jump_time <= 0.0f) s->leapT = 0.0f;       /* one drawn leap for one jump */
+}
+
+/* Hips and legs of the jump. The clip keeps his arms and most of his trunk; he folds a little to load and to land. */
+static void leapBody(AnimState *s)
+{
+    const int thigh[2] = { boneThighL, boneThighR }, calf[2] = { boneCalfL, boneCalfR };
+    const int foot[2] = { boneFootL, boneFootR }, toe[2] = { boneToeL, boneToeR };
+    const float ankle = 0.085f;
+    const Transform *flat;
+    ArenaLeapPose l;
+    Vector3 pelvis, chest, shift;
+    Quaternion fold;
+    float leg, w, fwd, dx, dz;
+    int side, b, nb = MODEL_BONECOUNT(model), idx = (int)(s - as);
+    if (!s->leapOn || idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneSpine < 0 || clipIdx[C_IDLE] < 0) return;
+    for (side = 0; side < 2; side++) if (thigh[side] < 0 || calf[side] < 0 || foot[side] < 0) return;
+    flat = clipPose(C_IDLE, 0.0f);
+    leg = Vector3Distance(flat[boneThighL].translation, flat[boneCalfL].translation) +
+          Vector3Distance(flat[boneCalfL].translation, flat[boneFootL].translation);
+    l = arena_leap_pose(&s->leap, s->leapT, s->speed, s->leapFoot, leg);
+    w = l.weight;
+    if (w <= 0.001f) return;
+    fwd = am_smoothstep((s->speed - 0.8f) / 0.8f);
+    dx = s->gaitDirX * fwd;
+    dz = 1.0f + (s->gaitDirZ - 1.0f) * fwd;
+    pelvis = s->pose[bonePelvis].translation;
+    chest = Vector3Subtract(s->pose[boneSpine].translation, pelvis);
+    fold = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, (l.lean - atan2f(chest.z, chest.y)) * 0.75f * w);
+    for (b = 0; b < nb; b++) if (boneUnder(b, bonePelvis)) turnBone(s, b, pelvis, fold);
+    if (boneHurley >= 0 && !boneUnder(boneHurley, bonePelvis)) turnBone(s, boneHurley, pelvis, fold);
+    pelvis = s->pose[bonePelvis].translation;
+    shift = (Vector3){ -pelvis.x * w, (ankle + l.hip * leg - 0.5f * (s->pose[boneThighL].translation.y + s->pose[boneThighR].translation.y)) * w, -pelvis.z * w };
+    for (b = 0; b < nb; b++) s->pose[b].translation = Vector3Add(s->pose[b].translation, shift);
+    for (side = 0; side < 2; side++) {
+        const ArenaLeapFoot *f = &l.foot[side];
+        Vector3 hip = s->pose[thigh[side]].translation, old = s->pose[foot[side]].translation, target;
+        Quaternion turn = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, f->pitch);
+        float reach = leg * 0.99f, distance;
+        target.x = (flat[thigh[side]].translation.x - flat[bonePelvis].translation.x) * 1.15f + f->along * leg * dx;
+        target.y = ankle + f->up * leg;
+        target.z = f->along * leg * dz;
+        target = Vector3Lerp(old, target, w);
+        distance = Vector3Distance(hip, target);
+        if (distance > reach) target = Vector3Add(hip, Vector3Scale(Vector3Subtract(target, hip), reach / distance));
+        solveArm(s->pose, thigh[side], calf[side], foot[side], -1, target, (Vector3){ side ? -0.12f : 0.12f, 0.10f, 1.0f }, target);
+        s->pose[foot[side]].rotation = QuaternionSlerp(s->pose[foot[side]].rotation, QuaternionNormalize(QuaternionMultiply(turn, flat[foot[side]].rotation)), w);
+        if (toe[side] >= 0 && toe[side] != foot[side]) {
+            Vector3 along = Vector3Subtract(flat[toe[side]].translation, flat[foot[side]].translation);
+            s->pose[toe[side]].translation = Vector3Lerp(Vector3Add(s->pose[toe[side]].translation, Vector3Subtract(target, old)),
+                                                         Vector3Add(target, Vector3RotateByQuaternion(along, turn)), w);
+            s->pose[toe[side]].rotation = QuaternionSlerp(s->pose[toe[side]].rotation, f->down ? flat[toe[side]].rotation :
+                                                          QuaternionNormalize(QuaternionMultiply(turn, flat[toe[side]].rotation)), w);
+        }
+    }
+    if (s->gaitWeight < 0.51f) s->gaitWeight = 0.51f;      /* the legs are settled: no clip-foot planting on top */
+}
+
+/* How far into going for the ball he is, 0..1, and where it is from him. */
+static float leapReach(const AnimState *s, const GamePlayer *p, Vector3 *local)
+{
+    Vector3 ball = Vector3RotateByAxisAngle(Vector3Subtract(ballDrawPos, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -poseYaw(s, p));
+    float far;
+    *local = ball;
+    if (!s->leapOn || game.ball_team >= 0 || p->jump_time <= 0.0f || boneArmUL < 0) return 0.0f;
+    far = Vector3Distance(ball, s->pose[boneArmUL].translation);
+    return am_smoothstep((s->leapT - 0.08f) / 0.16f) * (1.0f - am_smoothstep((far - 2.4f) / 1.8f));
+}
+
+/* The free hand goes up to the ball, closes on it at the top and brings it down into the chest. */
+static void leapCatchHand(AnimState *s, float dt)
+{
+    int idx = (int)(s - as);
+    const GamePlayer *p;
+    Vector3 ball, sh;
+    float w, arm;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneArmUL < 0 || boneArmLL < 0 || boneHandL < 0) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    sh = s->pose[boneArmUL].translation;
+    w = upWithHurley(p) ? 0.0f : leapReach(s, p, &ball);
+    if (w > 0.0f) {
+        s->leapHand = Vector3Subtract(Vector3Add(ball, (Vector3){ 0.0f, -0.05f, -0.03f }), sh);
+        s->leapHandW = fmaxf(w, s->leapHandW - dt / 0.12f);
+    } else s->leapHandW = fmaxf(s->leapHandW - dt / (p->action == GAME_ACT_CATCH ? 0.34f : 0.20f), 0.0f);
+    if (s->leapHandW < 0.01f) return;
+    arm = Vector3Distance(sh, s->pose[boneArmLL].translation) + Vector3Distance(s->pose[boneArmLL].translation, s->pose[boneHandL].translation);
+    {
+        Vector3 to = s->leapHand, at;
+        float far = Vector3Length(to);
+        if (far > arm * 0.965f) to = Vector3Scale(to, arm * 0.965f / far);
+        at = Vector3Lerp(s->pose[boneHandL].translation, Vector3Add(sh, to), am_smoothstep(s->leapHandW));
+        solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, at, (Vector3){ 0.7f, -0.35f, 0.25f }, at);
+    }
 }
 
 /* Blend and upload the pose for one character, keeping a copy for bone queries.
@@ -2342,6 +2478,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
 #endif
     keepLegsRunning(s, dt);
     runGait(s, clip);
+    leapBody(s);
     if (s->gaitWeight > 0.5f) s->hipInertialY.active = 0;
     balanceTorso(s, clip);
     if (bonePelvis >= 0) {
@@ -2358,6 +2495,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     shapeRunningTorso(s, clip, dt);
     diveAcross(s);
     alignHurleyContact(s, clip, dt);
+    leapCatchHand(s, dt);
     cradleBall(s, clip);
     lengthenStride(s);
     plantFeet(s, dt);
@@ -2686,6 +2824,7 @@ static Vector3 carriedBall(int team, int idx)
     } else if (!game.ball_on_hurley && boneHandL >= 0 && p->action == GAME_ACT_NONE && s->poseValid) {
         hold = seatCatchBall(s, p, boneWorld(s, boneHandL, p->x, p->z, yaw), yaw);
     } else if (!game.ball_on_hurley && p->action == GAME_ACT_CATCH && s->poseValid) {
+        if (s->leapHandW > 0.0f && boneHandL >= 0) hold = Vector3Lerp(hold, boneWorld(s, boneHandL, p->x, p->z, yaw), am_smoothstep(s->leapHandW * 2.0f));
         hold = seatCatchBall(s, p, hold, yaw);
     }
     if (game.ball_on_hurley && !getenv("GF_GRIP_SHOT") && p->action != GAME_ACT_KICK &&
@@ -5131,17 +5270,20 @@ static void drawWorld(float dt)
             }
             s->faceYaw = face;
             err = wrapAngle(face - s->bodyYaw);
-            maxw = (s->turnRate > 2.0f ? 4.0f : 7.5f) * dt;
+            maxw = (s->leapOn ? 3.0f : s->turnRate > 2.0f ? 4.0f : 7.5f) * dt;
             s->bodyYaw += Clamp(err, -maxw, maxw);
             err = wrapAngle(face - s->bodyYaw);
-            if (err > 0.45f) s->bodyYaw = face - 0.45f;
-            if (err < -0.45f) s->bodyYaw = face + 0.45f;
+            if (!s->leapOn) {        /* a man in the air cannot spin round */
+                if (err > 0.45f) s->bodyYaw = face - 0.45f;
+                if (err < -0.45f) s->bodyYaw = face + 0.45f;
+            }
             float yaw = s->bodyYaw;
             syncPairedContact(s, team, i, &px, &pz, &yaw);
             if (replayAutoAllowed && (p->action == GAME_ACT_DIVE || p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_PICKUP || p->action == GAME_ACT_FALL))
                 s->grassStain = fminf(1.0f, s->grassStain + dt * (weatherCfg.wetness > 0.4f ? 0.65f : 0.40f));
             int clip; float t;
             if (dt > 0.0f) advanceGait(s, dx / dt, dz / dt, dt);
+            advanceLeap(s, p, dt);
             desiredClip(team, i, p, s, dt, &clip, &t);
             if (clip != s->clip && motionLocomotion(clip) && motionLocomotion(s->clip) &&
                 !(gaitLegs && s->speed > 0.55f)) {     /* the gait already keeps runs in step */

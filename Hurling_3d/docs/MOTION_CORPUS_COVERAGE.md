@@ -22,6 +22,8 @@ The clips below are the body. Since 24 December the game itself puts the hurley 
 | Solo | Ball hops on the flat of the hurley | 9 cm | 12 cm |
 | Hand pass | Slapped with the open palm | 0.30 s after he starts | ball must leave the hand first |
 | Hook, block-down, tackle | Settled when the hurley arrives | 5, 6, 22 cm from its mark | 25 cm |
+| High ball, caught | Up off one foot or both (`shared/arena_motion/jump_arc.h`), free hand to the ball | hand within 26 cm at worst | 35 cm |
+| High ball, broken down | The same leap, with the hurley going up to it | 25 cm at worst | 35 cm |
 | Goalkeeper's save | Steps or dives, hurley to the ball's path | 2 to 10 cm | 35 cm |
 
 Still hand-made rather than captured: the hook, block and tackle body (`block_hook`), the hand pass, and the dive, which is the
