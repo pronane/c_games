@@ -2326,7 +2326,7 @@ static void update_referee(GameState *game, float delta_time)
         ref->signal = GAME_SIGNAL_NONE;
 }
 
-static void enforce_three_v_three_cover(GameState *game, float delta_time);
+static void enforce_three_v_three_cover(GameState *game, const int *chasers, float delta_time);
 static void update_formation(GameState *game, float delta_time, const int *chasers);
 static void update_tactical_formation_composite(GameState *game, const int *chasers,
                                                 float delta_time);
@@ -2689,17 +2689,19 @@ static void shape_kickout_for(GameState *game, float delta_time, const int *chas
     unsigned char roles[2][GAME_TEAM_SIZE] = {{ 0 }};
     unsigned char initializers[2][GAME_TEAM_SIZE] = {{ 0 }};
     unsigned char initialized[2][GAME_TEAM_SIZE] = {{ 0 }};
+    unsigned char covering[GAME_TEAM_SIZE];      /* on his way to keep three in each half: one order a tick (#948) */
     float tx, tz, depth, dir, line, own_goal_x;
     if (!game->restart_pending || game->restart_type != GAME_RESTART_KICKOUT || game->ball_team < 0)
         return;
     kicking = game->ball_team;
     dir = kicking == 0 ? 1.0f : -1.0f;
+    for (i = 0; i < GAME_TEAM_SIZE; i++) covering[i] = ai_handled[kicking][i] != 0;
 
     /* Keeper-sweeper movement changes the space used to select the kickout
      * target, so own it before planning rather than leaving a second formation
      * decision after the shape. */
     for (i = 1; i <= 3; i += 2) {
-        if (!kickout_keeper_restart_applies(game, kicking, i)) continue;
+        if (covering[i] || !kickout_keeper_restart_applies(game, kicking, i)) continue;
         initializers[kicking][i] = kickout_own_restart_initialization(
             game, kicking, i, chasers, delta_time);
         initialized[kicking][i] = 1;
@@ -2717,7 +2719,7 @@ static void shape_kickout_for(GameState *game, float delta_time, const int *chas
      * waypoint executes both under the composite decision recorded below. */
     for (i = 0; i < 2; i++) {
         int idx = kickout_receiver_index(game, kicking, plan, tz, i);
-        if (idx == game->ball_player || game->players[kicking][idx].off) continue;
+        if (idx == game->ball_player || game->players[kicking][idx].off || covering[idx]) continue;
         if (kicking == 0 && game->human_team[0] && idx == game->selected_player) continue;
         if (kicking == 1 && game->human_team[1] && idx == game->team_selected[1]) continue;
         receiver_role[idx] = 1;
@@ -2726,7 +2728,7 @@ static void shape_kickout_for(GameState *game, float delta_time, const int *chas
     for (i = 1; i < GAME_TEAM_SIZE; i++) {
         GamePlayer *m = &game->players[kicking][i];
         float gd;
-        if (i == game->ball_player || m->off) continue;
+        if (i == game->ball_player || m->off || covering[i]) continue;
         if (kicking == 0 && game->human_team[0] && i == game->selected_player) continue;
         if (kicking == 1 && game->human_team[1] && i == game->team_selected[1]) continue;
         gd = game_distance_to_goal(1 - kicking, m->x, m->z);
@@ -2764,7 +2766,7 @@ static void shape_kickout_for(GameState *game, float delta_time, const int *chas
             ox = tx + dir * (i ? 5.0f : -3.0f);
             oz = tz + (tz >= GAME_PITCH_WIDTH * 0.5f ? 1.0f : -1.0f) * (i ? 8.0f : -8.0f);
         }
-        if (idx == game->ball_player || game->players[kicking][idx].off) continue;
+        if (idx == game->ball_player || game->players[kicking][idx].off || covering[idx]) continue;
         if (kicking == 0 && game->human_team[0] && idx == game->selected_player) continue;
         if (kicking == 1 && game->human_team[1] && idx == game->team_selected[1]) continue;
         if (game_distance_to_goal(1 - kicking, ox, oz) < GAME_SCORING_ARC + 4.0f)
@@ -3772,6 +3774,12 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                             /* The inertia pass leaves a tackler alone, so undo the planner's jump for this tick. */
                             who->x = who->last_x + who->vel_x * delta_time;
                             who->z = who->last_z + who->vel_z * delta_time;
+                            if (who->tactical_observation.decision_count == 0) {    /* not the man who was pressing */
+                                tactical_observe_target(&who->tactical_observation, game->tactical_tick,
+                                                        carrier->x, carrier->z, att, game->ball_player);
+                                tactical_observe_decision(&who->tactical_observation, game->tactical_tick,
+                                                          "tackle", "goes in on the carrier", TACTICAL_OWNER_OTHER_AI);
+                            }
                             goto position_off_ball;
                         }
                         if (bl < 3.2f && call != GAME_TACKLE_OK) {
@@ -3874,7 +3882,7 @@ position_off_ball:
     }
     memset(ai_handled, 0, sizeof ai_handled);
     memset(ai_composite, 0, sizeof ai_composite);
-    enforce_three_v_three_cover(game, delta_time);
+    enforce_three_v_three_cover(game, chasers, delta_time);
     gather_under_high_ball(game, chasers, delta_time);
     if (game->tactical_ai && !game->ai_support && !game->restart_pending) {
         update_tactical_formation_composite(game, chasers, delta_time);
@@ -3910,7 +3918,7 @@ static void update_cpu_players(GameState *game, float delta_time)
 }
 
 /* The nearest man who is free to go runs to the half that is short: up to `short_of` of them. */
-static void cover_half(GameState *game, int team, int own_half, int short_of, float delta_time)
+static void cover_half(GameState *game, int team, int own_half, int short_of, int chaser, float delta_time)
 {
     float half = GAME_PITCH_LENGTH * 0.5f, dir = team == 0 ? 1.0f : -1.0f;
     float tx = half + (own_half ? -6.0f : 6.0f) * dir;
@@ -3922,7 +3930,7 @@ static void cover_half(GameState *game, int team, int own_half, int short_of, fl
             const GamePlayer *cp = &game->players[team][player];
             /* metres into the half; on a person's side, where he is drifting to, so he is stopped in time */
             float in = (cp->x + (game->human_team[team] ? cp->vel_x * 0.8f : 0.0f) - half) * dir * (own_half ? -1.0f : 1.0f);
-            if (cp->off || in > 2.0f || ai_handled[team][player] || human_controls(game, team, player) ||
+            if (cp->off || in > 2.0f || player == chaser || ai_handled[team][player] || human_controls(game, team, player) ||
                 (game->ball_team == team && game->ball_player == player) ||
                 (game->pickup_team == team && game->pickup_player == player) || player_busy(cp)) continue;
             d = game->human_team[team] ? -in : fabsf(cp->x - half);     /* the man already turning finishes the job */
@@ -3947,7 +3955,7 @@ static void cover_half(GameState *game, int team, int own_half, int short_of, fl
     }
 }
 
-static void enforce_three_v_three_cover(GameState *game, float delta_time)
+static void enforce_three_v_three_cover(GameState *game, const int *chasers, float delta_time)
 {
     int team, player;
     float half = GAME_PITCH_LENGTH * 0.5f;
@@ -3972,8 +3980,8 @@ static void enforce_three_v_three_cover(GameState *game, float delta_time)
             if (team == 0 ? x < half - 2.0f : x > half + 2.0f) own++;
             if (team == 0 ? x > half + 2.0f : x < half - 2.0f) opp++;
         }
-        cover_half(game, team, 1, need_own - own, delta_time);
-        cover_half(game, team, 0, need_opp - opp, delta_time);
+        cover_half(game, team, 1, need_own - own, chasers[team], delta_time);
+        cover_half(game, team, 0, need_opp - opp, chasers[team], delta_time);
     }
 }
 
@@ -4477,6 +4485,9 @@ static int held_carrier(GameState *game, int team, GamePlayer *carrier, float di
         float roll = carrier->held_time > 0.0f ? 0.0f : frand01(game);
         carrier->held_time = 0.0f;
         if (ring < 2 || roll > 0.80f) return 0;                     /* he wriggles out */
+        if (carrier->tactical_observation.decision_count == 0)
+            tactical_observe_hold_owner(&carrier->tactical_observation, game->tactical_tick, "held_carrier",
+                                        "stopped where he is: the hold ends here", TACTICAL_OWNER_CARRIER);
         if (roll < 0.50f) {                                         /* down he goes, on top of it */
             begin_action(carrier, GAME_ACT_FALL);
             begin_scramble(game, team, carrier->x + carrier->facing_x * 0.35f, carrier->z + carrier->facing_z * 0.35f,
