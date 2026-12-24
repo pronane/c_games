@@ -178,21 +178,10 @@
         <h2>Controls</h2>
         <div class="controls-grid">
           <div>
-            <h3>Keyboard</h3>
-            <ul>
-              <li><b>WASD / Arrows</b> — move</li>
-              <li><b>Space</b> (hold) — kick / set shot</li>
-              <li><b>E</b> — handball</li>
-              <li><b>F</b> — tackle / contest</li>
-              <li><b>Shift</b> — sprint</li>
-              <li><b>Q / Tab</b> — switch player</li>
-              <li><b>B</b> — bounce</li>
-              <li><b>Z / X</b> — bend a set shot</li>
-              <li><b>C</b> — cycle camera</li>
-              <li><b>V</b> — toggle player markers</li>
-              <li><b>R</b> — instant replay</li>
-              <li><b>Esc</b> — pause</li>
-            </ul>
+            <h3>Keyboard <small>— choose one to change it</small></h3>
+            <ul id="key-list"></ul>
+            <p id="key-status" role="status" aria-live="polite"></p>
+            <button id="btn-keys-reset">Standard keys</button>
           </div>
           <div>
             <h3>Gamepad</h3>

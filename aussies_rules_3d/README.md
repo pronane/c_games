@@ -79,7 +79,6 @@ contextual control hints, the desktop version — is in
 | Desktop app | `npm run desktop` — Electron shell loads the build (see [DEPLOY.md](DEPLOY.md)) · or install as a PWA |
 | Phone / tablet browser | Touch controls: virtual stick + big action buttons |
 | Installed app (any OS) | PWA — install from the browser, plays offline |
-| Two players, one device | Player 2 joins on gamepad 1 (local co-op) |
 | Your own server / LAN | `./start.sh` serves on 0.0.0.0 — open it from any device on the network |
 
 ## Tests

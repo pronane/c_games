@@ -59,7 +59,9 @@ import {
   SWITCH_FLASH_TIME,
 } from './render/players';
 import { InputManager } from './input/input';
-import { InputFrame } from './input/mappings';
+import { InputFrame, type GameAction } from './input/mappings';
+import { REBINDABLE, keyLabel, keysFor, parseKeyMap, rebind } from './input/bindings';
+import { SAVED_CONTROLS, SETTINGS_KEY, applySettings, readSettings, type SettingControl } from './ui/savedSettings';
 import { MatchAudio } from './audio/audio';
 import { LOD_DISTANCES, pickLodQuality, resolveGraphicsProfile, type LodQuality } from './render/lod';
 import { parseTimeOfDay } from './render/scene';
@@ -225,6 +227,9 @@ class Game {
   private lastTime = 0;
   private celebrationTimer = 0;
   private sirenSounded = false;
+  private waiting: HumanIntent | null = null;
+  /** The action whose new key is being waited for on the controls screen. */
+  private rebinding: GameAction | null = null;
   private scoreboardTimer = 0;
   private touchButtons = new Map<string, HTMLElement>();
   private playerGltf: Awaited<ReturnType<GLTFLoader['loadAsync']>> | null = null;
@@ -232,6 +237,7 @@ class Game {
   private menuFocusIndex = 0;
   private menuFocusedScreen = '';
   private menuNavDir = 0;
+  private menuSideDir = 0;
   private menuConfirmDown = false;
   private menuBackDown = false;
   private showMarkers = true;
@@ -491,6 +497,68 @@ class Game {
 
   // ------------------------------------------------------------------ menus
 
+  private saveSettings(): void {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(readSettings((id) => document.getElementById(id) as SettingControl | null)));
+    } catch { /* private window: play on with this visit's choices */ }
+  }
+
+  /** The keyboard column of the controls screen: every action with its key, each of which can be changed. */
+  private setupKeys(): void {
+    const stored = (value?: string | null): string | null => {
+      try {
+        if (value === undefined) return localStorage.getItem(KEYS_KEY);
+        if (value === null) localStorage.removeItem(KEYS_KEY); else localStorage.setItem(KEYS_KEY, value);
+      } catch { /* not kept */ }
+      return null;
+    };
+    this.input.keyMap = parseKeyMap(stored());
+    const list = $('key-list');
+    const status = $('key-status');
+    const draw = () => {
+      list.textContent = '';
+      for (const { action, label } of REBINDABLE) {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.className = 'key';
+        b.textContent = this.rebinding === action ? 'press a key' : keysFor(this.input.keyMap, action).map(keyLabel).join(' / ');
+        b.setAttribute('aria-label', `${label}: ${b.textContent}. Change key`);
+        b.addEventListener('click', () => {
+          this.rebinding = action;
+          status.textContent = `Press the new key for “${label}”. Esc keeps the old one.`;
+          draw();
+        });
+        li.append(b, ` ${label}`);
+        list.appendChild(li);
+      }
+    };
+    window.addEventListener('keydown', (e) => {
+      const action = this.rebinding;
+      if (!action) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      const name = REBINDABLE.find((r) => r.action === action)!.label;
+      const map = e.code === 'Escape' ? null : rebind(this.input.keyMap, action, e.code);
+      if (map) {
+        this.input.keyMap = map;
+        stored(JSON.stringify(map));
+        status.textContent = `${name} is now ${keyLabel(e.code)}.`;
+      } else {
+        status.textContent = e.code === 'Escape' ? '' : `${keyLabel(e.code)} is kept for the menus.`;
+      }
+      // After this key is up, so it does not also press something.
+      window.addEventListener('keyup', () => { this.rebinding = null; draw(); }, { once: true });
+    }, true);
+    $('btn-keys-reset').addEventListener('click', () => {
+      this.input.keyMap = parseKeyMap(null);
+      stored(null);
+      status.textContent = 'Back to the standard keys.';
+      draw();
+    });
+    draw();
+  }
+
   private setupMenus(): void {
     const selHome = $('sel-home') as HTMLSelectElement;
     const selAway = $('sel-away') as HTMLSelectElement;
@@ -504,6 +572,17 @@ class Game {
     }
     selHome.value = '0';
     selAway.value = '1';
+    const control = (id: string) => document.getElementById(id) as SettingControl | null;
+    if (!AB_MODE && !LIVE_TIMING) {
+      try {
+        applySettings(localStorage.getItem(SETTINGS_KEY), control);
+      } catch { /* no storage: the usual settings */ }
+      this.applyGraphicsQuality(($('sel-graphics') as HTMLSelectElement).value);
+      const asked = new URLSearchParams(window.location.search).get('tod');
+      if (!asked) this.applyTimeOfDay(($('sel-tod') as HTMLSelectElement).value);
+      for (const id of SAVED_CONTROLS) document.getElementById(id)?.addEventListener('change', () => this.saveSettings());
+    }
+    this.setupKeys();
 
     $('btn-play').addEventListener('click', () => {
       this.activeSeasonFixtureId = null;
@@ -1145,8 +1224,10 @@ class Game {
     }
   }
 
-  private menuButtons(screen: HTMLElement): HTMLButtonElement[] {
-    return Array.from(screen.querySelectorAll('button')).filter((b) => !b.disabled);
+  /** Everything on a screen that can be chosen, settings as well as buttons. */
+  private menuButtons(screen: HTMLElement): HTMLElement[] {
+    return Array.from(screen.querySelectorAll<HTMLElement>('button, select, input[type=checkbox]'))
+      .filter((b) => !(b as HTMLButtonElement).disabled && b.offsetParent !== null);
   }
 
   /** Activate the focused menu button, or A=select / B=back / Start=resume semantics for gamepads. */
@@ -1156,11 +1237,12 @@ class Game {
     const screen = document.getElementById(`screen-${cur}`);
     if (!screen || screen.classList.contains('hidden')) return;
 
+    if (this.rebinding) return; // the next key is a new binding, not a menu choice
     if (this.menuFocusedScreen !== cur) {
       this.menuFocusedScreen = cur;
       this.menuNavDir = 0;
       // drop focus rings left behind on previously-shown screens
-      document.querySelectorAll('.screen button.focused').forEach((el) => el.classList.remove('focused'));
+      document.querySelectorAll('.screen .focused').forEach((el) => el.classList.remove('focused'));
       const buttons = this.menuButtons(screen);
       const primary = buttons.findIndex((b) => b.classList.contains('primary'));
       this.menuFocusIndex = primary >= 0 ? primary : 0;
@@ -1177,9 +1259,19 @@ class Game {
     }
     this.menuNavDir = nav;
 
+    // left and right change the setting that has the focus
+    const side = Math.abs(frame.moveX) > 0.5 && nav === 0 ? Math.sign(frame.moveX) : 0;
+    const on = buttons[this.menuFocusIndex];
+    if (side !== 0 && this.menuSideDir === 0 && on instanceof HTMLSelectElement) {
+      on.selectedIndex = (on.selectedIndex + side + on.options.length) % on.options.length;
+      on.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    this.menuSideDir = side;
+
     for (let i = 0; i < buttons.length; i++) {
       buttons[i].classList.toggle('focused', i === this.menuFocusIndex);
     }
+    if (nav !== 0) on?.scrollIntoView({ block: 'nearest' });
 
     // A / Cross is the 'kick' action and B / Circle is 'handball' — inside a
     // menu they mean select / back instead. Both rising edges (plus Enter and
@@ -1204,7 +1296,7 @@ class Game {
         cur === 'settings' ? 'btn-settings-back'
         : cur === 'controls' ? 'btn-controls-back'
         : cur === 'season' ? 'btn-season-back'
-        : cur === 'pause' ? 'btn-quit'
+        : cur === 'pause' ? 'btn-resume'
         : cur === 'end' ? 'btn-end-menu'
         : null;
       if (back) document.getElementById(back)?.click();
@@ -1488,9 +1580,15 @@ class Game {
     };
     this.prevBallY = prevBallY;
     const intent = toHumanIntent(frame);
+    // On a fast screen some frames have no match step in them. A press waits for the next one that does.
+    if (this.waiting) {
+      for (const k of PRESSES) intent[k] ||= this.waiting[k];
+      this.waiting = null;
+    }
     const budget = sportsSimFrame(this.accum, dt, false);
     this.accum = budget.accumulator;
     this.noteSimOverload(budget.droppedSteps, budget.droppedSeconds, sportsSimOverloadLine(budget));
+    if (budget.steps === 0 && PRESSES.some((k) => intent[k])) this.waiting = intent;
     const stepEvents: MatchEvent[] = [];
     const drawn = { move: (id: number) => this.views.get(id)?.motion?.shown ?? null, officials: this.officials?.snapshot() ?? [] };
     for (let i = 0; i < budget.steps; i++) {
@@ -1499,6 +1597,7 @@ class Game {
         kickReleased: i === 0 ? intent.kickReleased : false,
         handball: i === 0 ? intent.handball : false,
         switchPlayer: i === 0 ? intent.switchPlayer : false,
+        bounce: i === 0 ? intent.bounce : false,
       };
       const updateStart = timing ? performance.now() : 0;
       if (sim.state.ball.mode === 'held') this.prevHolderId = sim.state.ball.holderId;
@@ -1850,33 +1949,42 @@ class Game {
     const b = sim.state.ball;
     const phase = sim.state.phase;
     const hasBall = b.mode === 'held' && b.holderId === sim.controlledId;
+    const key = (a: GameAction) => this.input.prompt(a);
+    const aim = this.input.device === 'gamepad' ? key('aimLeft') : `${key('aimLeft')} / ${key('aimRight')}`;
 
-    if (phase === 'scoreCelebration') return sim.state.celebration ? 'GOAL — SPACE to carry on' : '';
+    if (phase === 'scoreCelebration') return sim.state.celebration ? `GOAL — ${key('kick')} to carry on` : '';
+    const mine = sim.state.freeKick?.takerId === sim.controlledId;
+    if (phase === 'freeKick' && !mine) {
+      const why = FREE_KICK_TEXT[sim.state.freeKick?.reason ?? ''] ?? 'FREE KICK';
+      return `${why} — ${sim.state.freeKick?.team === sim.humanTeam ? 'your side has the ball' : 'their ball: find a man to mark'}`;
+    }
     if (phase === 'freeKick' && sim.state.clock.siren) {
-      return 'AFTER THE SIREN — the last kick of the quarter: hold SPACE, Z / X to bend it, release to kick';
+      return `AFTER THE SIREN — last kick of the quarter: hold ${key('kick')}, ${aim} to aim, release to kick`;
     }
     if (phase === 'freeKick' && sim.state.freeKick?.isSetShot) {
-      return 'SET SHOT — hold SPACE to run in, Z / X (or right stick) to aim, release to kick · Shift and run to play on';
+      return `SET SHOT — hold ${key('kick')} to run in, ${aim} to aim, release to kick · ${key('sprint')} and run to play on`;
     }
     if (phase === 'freeKick') {
-      return 'YOUR KICK — hold SPACE, release to kick · E handball · run off your line to play on';
+      return `YOUR KICK — hold ${key('kick')}, release to kick · ${key('handball')} handball · run off your line to play on`;
     }
     if (phase === 'kickIn') {
-      return 'KICK-IN — hold SPACE to charge, release to clear it downfield';
+      return `KICK-IN — hold ${key('kick')} to charge, release to clear it downfield`;
     }
     if (sim.ruck.isRuck(sim.state, sim.controlledId)) {
-      return 'RUCK — F to leap as the ball starts to drop · point where you want the tap to go';
+      return `RUCK — ${key('tackle')} to leap as the ball starts to drop · point where you want the tap to go`;
     }
     if (hasBall) {
       const num = (id: number) => sim.state.players.find((p) => p.id === id)?.number ?? 0;
       const kickTo = sim.kickTargetId >= 0 ? ` → #${num(sim.kickTargetId)}` : '';
       const handTo = sim.handTargetId >= 0 ? ` → #${num(sim.handTargetId)}` : '';
-      return `YOU HAVE IT — SPACE kick${kickTo} (hold for power) · E handball${handTo} · B bounce · Shift sprint`;
+      return `YOU HAVE IT — ${key('kick')} kick${kickTo} · ${key('handball')} handball${handTo} · ${key('bounce')} bounce · ${key('sprint')} sprint`;
     }
     if (b.mode === 'loose') {
-      return 'LOOSE BALL — run at it (your best-placed player is auto-selected) · Q to switch · F tackle';
+      return `LOOSE BALL — run at it (your best-placed player is chosen for you) · ${key('switchPlayer')} to switch`;
     }
-    return 'DEFENDING — F tackle inside ~2 m · Q switch to the goal-side man · C camera';
+    const team = sim.state.players.find((p) => p.id === b.holderId)?.team;
+    if (team === sim.humanTeam) return 'YOUR SIDE HAS IT — run into space';
+    return `DEFENDING — ${key('tackle')} tackle within 2 m · ${key('switchPlayer')} switch · ${key('camera')} camera`;
   }
 
   private onResize(): void {
@@ -1987,6 +2095,10 @@ class Game {
     });
   }
 }
+
+const KEYS_KEY = 'aussie_rules_keys_v1';
+/** Things done once per press. */
+const PRESSES = ['kickReleased', 'handball', 'switchPlayer', 'bounce'] as const;
 
 function toHumanIntent(f: InputFrame): HumanIntent {
   const intent = emptyHumanIntent();

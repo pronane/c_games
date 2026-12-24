@@ -1,7 +1,7 @@
 /**
  * InputManager — keyboard + mouse, gamepads (controllers) and touch, merged
- * into one InputFrame per human player slot. Supports two players on the same
- * device (keyboard + pad, or two pads) and rumble on controllers.
+ * into one InputFrame per human player slot, with rumble on controllers.
+ * A second slot can be polled; the match uses only the first.
  */
 import {
   EdgeDetector,
@@ -17,6 +17,7 @@ import {
   touchButtonAt,
   touchStickDelta,
 } from './mappings';
+import { promptFor, type Device, type KeyMap } from './bindings';
 
 export interface GamepadSnapshot {
   index: number;
@@ -24,17 +25,27 @@ export interface GamepadSnapshot {
   connected: boolean;
 }
 
+/** Actions that happen once per press, however long the button is held. */
+const TOUCH_EDGES: ReadonlySet<string> = new Set(['handball', 'switchPlayer']);
+
 export class InputManager {
   private keys = new Set<string>();
+  /** Pressed since the last poll, so a tap shorter than a frame still counts. */
+  private tapped = new Set<string>();
   private keyEdges = new EdgeDetector();
+  private touchEdges = new EdgeDetector();
   private kickWasHeld = new Set<string>();
   private touchStick: { x: number; y: number } = { x: 0, y: 0 };
-  private touchActive = new Set<string>();
-  private touchKickHeld = false;
+  /** What each finger went down on. It keeps that until it is lifted, wherever it slides. */
+  private fingers = new Map<number, string>();
+  private touchTapped = new Set<string>();
   private padButtonsPrev: boolean[][] = [[], []];
   private padKickHeld: boolean[] = [false, false];
   private warnedNonStandard = new Set<string>();
   isTouchDevice = false;
+  /** The device last used, for the prompts on screen. */
+  device: Device = 'keyboard';
+  keyMap: KeyMap = { ...KEYBOARD_MAP };
   /** Slot 0 = keyboard/gamepad0/touch; slot 1 = gamepad 1. */
   slots = 2;
 
@@ -42,15 +53,18 @@ export class InputManager {
     if (typeof window === 'undefined') return; // headless (tests)
     this.isTouchDevice =
       'ontouchstart' in window || (navigator.maxTouchPoints ?? 0) > 0;
+    if (this.isTouchDevice) this.device = 'touch';
 
     window.addEventListener('keydown', (e) => {
+      // Typing a club name is not playing.
+      if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) return;
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) {
         e.preventDefault();
       }
-      this.keys.add(e.code);
+      this.keyDown(e.code);
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('keyup', (e) => this.keyUp(e.code));
+    window.addEventListener('blur', () => this.letGo());
 
     if (target) {
       this.bindTouch(target);
@@ -61,64 +75,62 @@ export class InputManager {
     });
   }
 
+  keyDown(code: string): void {
+    if (!this.keys.has(code)) this.tapped.add(code);
+    this.keys.add(code);
+    this.device = 'keyboard';
+  }
+
+  keyUp(code: string): void {
+    this.keys.delete(code);
+  }
+
+  /** Everything is let go when the window loses the keyboard, and a kick being held is dropped, not taken. */
+  letGo(): void {
+    this.keys.clear();
+    this.tapped.clear();
+    this.fingers.clear();
+    this.touchTapped.clear();
+    this.touchStick = { x: 0, y: 0 };
+    this.kickWasHeld.clear();
+    this.padKickHeld = [false, false];
+  }
+
+  touchDown(id: number, px: number, py: number): void {
+    const on = px < 0.5 ? 'stick' : touchButtonAt(px, py);
+    if (!on) return;
+    this.device = 'touch';
+    this.fingers.set(id, on);
+    if (on === 'stick') this.touchMove(id, px, py);
+    else this.touchTapped.add(on);
+  }
+
+  touchMove(id: number, px: number, py: number): void {
+    if (this.fingers.get(id) !== 'stick') return;
+    this.touchStick = touchStickDelta(px, py, TOUCH_STICK.originX, TOUCH_STICK.originY, TOUCH_STICK.radius);
+  }
+
+  touchUp(id: number): void {
+    if (this.fingers.get(id) === 'stick') this.touchStick = { x: 0, y: 0 };
+    this.fingers.delete(id);
+  }
+
   private bindTouch(target: HTMLElement): void {
-    const rect = () => target.getBoundingClientRect();
+    const each = (e: TouchEvent, act: (id: number, px: number, py: number) => void) => {
+      e.preventDefault();
+      const r = target.getBoundingClientRect();
+      for (const t of Array.from(e.changedTouches)) act(t.identifier, (t.clientX - r.left) / r.width, (t.clientY - r.top) / r.height);
+    };
+    const options = { passive: false };
+    target.addEventListener('touchstart', (e) => each(e, (id, x, y) => this.touchDown(id, x, y)), options);
+    target.addEventListener('touchmove', (e) => each(e, (id, x, y) => this.touchMove(id, x, y)), options);
+    target.addEventListener('touchend', (e) => each(e, (id) => this.touchUp(id)), options);
+    target.addEventListener('touchcancel', (e) => each(e, (id) => this.touchUp(id)), options);
+  }
 
-    const onStart = (e: TouchEvent) => {
-      e.preventDefault();
-      const r = rect();
-      for (const t of Array.from(e.changedTouches)) {
-        const px = (t.clientX - r.left) / r.width;
-        const py = (t.clientY - r.top) / r.height;
-        if (px < 0.5) {
-          this.touchStick = touchStickDelta(
-            px, py, TOUCH_STICK.originX, TOUCH_STICK.originY, TOUCH_STICK.radius
-          );
-          this.touchActive.add('stick');
-        } else {
-          const btn = touchButtonAt(px, py);
-          if (btn) {
-            this.touchActive.add(btn);
-            if (btn === 'kick') this.touchKickHeld = true;
-          }
-        }
-      }
-    };
-    const onMove = (e: TouchEvent) => {
-      e.preventDefault();
-      const r = rect();
-      for (const t of Array.from(e.changedTouches)) {
-        const px = (t.clientX - r.left) / r.width;
-        const py = (t.clientY - r.top) / r.height;
-        if (px < 0.5 && this.touchActive.has('stick')) {
-          this.touchStick = touchStickDelta(
-            px, py, TOUCH_STICK.originX, TOUCH_STICK.originY, TOUCH_STICK.radius
-          );
-        }
-      }
-    };
-    const onEnd = (e: TouchEvent) => {
-      e.preventDefault();
-      const r = rect();
-      for (const t of Array.from(e.changedTouches)) {
-        const px = (t.clientX - r.left) / r.width;
-        if (px < 0.5) {
-          this.touchActive.delete('stick');
-          this.touchStick = { x: 0, y: 0 };
-        } else {
-          const btn = touchButtonAt(px, (t.clientY - r.top) / r.height);
-          if (btn) {
-            this.touchActive.delete(btn);
-            if (btn === 'kick') this.touchKickHeld = false;
-          }
-        }
-      }
-    };
-
-    target.addEventListener('touchstart', onStart, { passive: false });
-    target.addEventListener('touchmove', onMove, { passive: false });
-    target.addEventListener('touchend', onEnd, { passive: false });
-    target.addEventListener('touchcancel', onEnd, { passive: false });
+  /** What an action is called on the device in use. */
+  prompt(action: GameAction): string {
+    return promptFor(action, this.device, this.keyMap);
   }
 
   /** Poll everything and produce a frame for one human slot. */
@@ -130,10 +142,11 @@ export class InputManager {
     // ------------------------------------------------------------- keyboard
     if (slot === 0) {
       const pressed = new Set<string>();
-      for (const code of this.keys) {
-        const action = KEYBOARD_MAP[code];
+      for (const code of new Set([...this.keys, ...this.tapped])) {
+        const action = this.keyMap[code];
         if (action) pressed.add(action);
       }
+      this.tapped.clear();
       const edges = this.keyEdges.update(pressed);
 
       if (pressed.has('moveUp')) frame.moveZ -= 1;
@@ -159,18 +172,21 @@ export class InputManager {
       frame.toggleMarkers = edges.has('toggleMarkers');
       frame.replay = edges.has('replay');
       // Z/X bend a set shot (keyboard equivalent of the right stick)
-      frame.aimZ = (this.keys.has('KeyX') ? 1 : 0) + (this.keys.has('KeyZ') ? -1 : 0);
+      frame.aimZ = (pressed.has('aimRight') ? 1 : 0) - (pressed.has('aimLeft') ? 1 : 0);
     }
 
     // --------------------------------------------------------------- touch
     if (slot === 0 && this.isTouchDevice) {
       frame.moveX += this.touchStick.x;
       frame.moveZ += this.touchStick.y;
-      if (this.touchActive.has('sprint')) frame.sprint = true;
-      if (this.touchActive.has('handball')) frame.handball = true;
-      if (this.touchActive.has('tackle')) frame.tackle = true;
-      if (this.touchActive.has('switchPlayer')) frame.switchPlayer = true;
-      const kickNow = this.touchKickHeld;
+      const on = new Set([...this.fingers.values(), ...this.touchTapped]);
+      this.touchTapped.clear();
+      const edges = this.touchEdges.update(new Set([...on].filter((b) => TOUCH_EDGES.has(b))));
+      if (on.has('sprint')) frame.sprint = true;
+      if (on.has('tackle')) frame.tackle = true;
+      if (edges.has('handball')) frame.handball = true;
+      if (edges.has('switchPlayer')) frame.switchPlayer = true;
+      const kickNow = on.has('kick');
       frame.kickHeld = frame.kickHeld || kickNow;
       if (kickNow) this.kickWasHeld.add('touch');
       else if (this.kickWasHeld.has('touch')) {
@@ -199,11 +215,12 @@ export class InputManager {
       frame.moveX += stick.x;
       frame.moveZ += stick.y;
       const aim = applyDeadZone(pad.axes[GAMEPAD_AXES.aimZ] ?? 0, 0);
-      frame.aimZ = aim.x;
+      if (aim.x !== 0) frame.aimZ = aim.x; // a pad lying on the desk does not take the keys' place
 
       const prev = this.padButtonsPrev[padIndex] ?? [];
       const now = pad.buttons.map((b) => b.pressed);
       this.padButtonsPrev[padIndex] = now;
+      if (now.some(Boolean) || stick.x !== 0 || stick.y !== 0) this.device = 'gamepad';
 
       for (const [idxStr, action] of Object.entries(GAMEPAD_BUTTONS)) {
         const idx = Number(idxStr);
@@ -287,8 +304,9 @@ export class InputManager {
   /** Rumble a controller (if it supports it) and/or vibrate the device. */
   rumble(slot: number, strong: number, weak: number, durationMs: number): void {
     if (typeof window === 'undefined') return;
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const pad = pads[slot];
+    // The same pad `poll` reads for this player: the raw list has gaps in it.
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
+    const pad = pads.filter((p) => p?.connected)[slot];
     if (pad) {
       const actuator = (pad as Gamepad & { vibrationActuator?: { playEffect: (t: string, a: object) => Promise<unknown> } }).vibrationActuator;
       if (actuator?.playEffect) {

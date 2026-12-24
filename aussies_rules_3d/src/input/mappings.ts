@@ -9,6 +9,7 @@
 export type GameAction =
   | 'moveUp' | 'moveDown' | 'moveLeft' | 'moveRight'
   | 'kick' | 'handball' | 'tackle' | 'switchPlayer' | 'sprint' | 'bounce'
+  | 'aimLeft' | 'aimRight'
   | 'pause' | 'confirm' | 'back' | 'camera' | 'toggleMarkers' | 'replay';
 
 /** Keyboard: code → action (KeyboardEvent.code values). */
@@ -29,6 +30,8 @@ export const KEYBOARD_MAP: Record<string, GameAction> = {
   ShiftLeft: 'sprint',
   ShiftRight: 'sprint',
   KeyB: 'bounce',
+  KeyZ: 'aimLeft',
+  KeyX: 'aimRight',
   Escape: 'pause',
   Enter: 'confirm',
   Backspace: 'back',
@@ -48,6 +51,8 @@ export const GAMEPAD_BUTTONS: Record<number, GameAction> = {
   7: 'sprint',      // RT / R2
   9: 'pause',       // Start / Options
   8: 'back',        // Back / Select
+  10: 'camera',     // L3
+  11: 'camera',     // R3
   12: 'moveUp',     // dpad
   13: 'moveDown',
   14: 'moveLeft',
