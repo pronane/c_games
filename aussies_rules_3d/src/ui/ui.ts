@@ -61,6 +61,14 @@ export class Hud {
     }
   }
 
+  /** Take the big lettering down at once, for a replay. */
+  clearCallouts(): void {
+    $('callout').classList.remove('show');
+    $('subcallout').classList.remove('show');
+    this.calloutTimer = 0;
+    this.subTimer = 0;
+  }
+
   /** Fixed-step overload (#822). Empty hides the line. */
   setSimDebug(text: string): void {
     const el = document.getElementById('simDebug');
@@ -139,6 +147,8 @@ export class Hud {
     lowerThird: { badge: string; title: string; subtitle: string; accent: string } | null;
     quarterSummary: { title: string; homeLine: string; awayLine: string } | null;
   }): void {
+    // A replay is the picture and its label: no map, player card or key hints.
+    document.getElementById('hud')?.classList.toggle('replaying', opts.replayLabel !== null);
     const rb = document.getElementById('replayBanner');
     if (rb) {
       rb.classList.toggle('hidden', !opts.replayLabel);

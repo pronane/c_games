@@ -740,7 +740,7 @@ export class MatchSim {
         const missChance = this.difficulty === 'afl' ? 0.2 : this.difficulty === 'club' ? 0.42 : 0.55;
         this.tackleProbe.record('attempt', nearestAi.id, carrier.id, nearestAiDist);
         const roll = this.rng();
-        if (roll < missChance) { this.tackleProbe.record('miss', nearestAi.id, carrier.id, nearestAiDist); this.diagnostics.misses++; return; } // committed but brought down nothing — the carrier slips clear
+        if (roll < missChance) { this.tackleProbe.record('miss', nearestAi.id, carrier.id, nearestAiDist); this.diagnostics.misses++; nearestAi.missedTackles = (nearestAi.missedTackles ?? 0) + 1; return; } // committed but brought down nothing — the carrier slips clear
         this.commitTackle(nearestAi, carrier);
       }
     } else {

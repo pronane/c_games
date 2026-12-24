@@ -8,7 +8,8 @@ import { FIELD, type MatchEvent, type MatchState, type PlayerState } from '../ru
 import { clampInside } from '../rules/field';
 import { angleDelta, stepLocomotion } from '../sim/locomotion';
 import type { MotionAssets } from './motionBinding';
-import { createPlayerViews, syncPlayerViews, type PlayerView, type Teams } from './players';
+import type { ReplayFrame, ReplayPlayerSnapshot } from './replayBuffer';
+import { createPlayerViews, syncPlayerViews, syncReplayPlayerViews, type PlayerView, type Teams } from './players';
 
 /** Original kits: bright yellow umpires, dark staff polos. Neither is close to a club's colours. */
 export const OFFICIAL_KITS: Teams = {
@@ -255,6 +256,25 @@ export class Officials {
     const l = root.getObjectByName('hand_l')?.getWorldPosition(new THREE.Vector3());
     const r = root.getObjectByName('hand_r')?.getWorldPosition(new THREE.Vector3());
     if (l && r) ball.position.lerp(l.add(r).multiplyScalar(0.5), this.grip);
+  }
+
+  /** Where they all are and what they are doing, for a replay. */
+  snapshot(): ReplayPlayerSnapshot[] {
+    if (!this.views.size) return [];
+    return this.plan.all.map(({ body: p }) => ({
+      id: p.id, x: p.x, y: p.y, z: p.z, vx: p.vx, vz: p.vz, facing: p.facing, onBench: false,
+      move: this.views.get(p.id)?.motion?.shown ?? null,
+    }));
+  }
+
+  /** Draw them as they were in a recorded frame. */
+  drawReplay(frame: ReplayFrame, dt: number, camera: THREE.Camera, lod: [number, number]): void {
+    if (this.views.size && frame.officials) syncReplayPlayerViews(this.views, { ...frame, players: frame.officials }, dt, camera, lod);
+  }
+
+  /** The replay is over. */
+  release(): void {
+    for (const v of this.views.values()) v.motion?.follow(null);
   }
 
   private asState(): MatchState {

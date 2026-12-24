@@ -46,6 +46,8 @@ export interface PlayerView {
   motion: MotionBinding | null;
   /** LOD kits for this clone — empty with the shipped asset (no _lodN nodes). */
   lodKits: LodKit[];
+  /** How many of his missed tackles have been shown. */
+  missedTackles: number;
   /** Cached level so visibility is only flipped on change (-1 = force apply). */
   lodLevel: LodLevel | -1;
 }
@@ -57,7 +59,7 @@ export interface Teams {
 
 export type PlayerAnim =
   | 'idle' | 'walk' | 'run' | 'sprint' | 'run_ball' | 'kick' | 'handball'
-  | 'tackle' | 'mark_chest' | 'mark_jump' | 'mark_speccy' | 'pickup' | 'celebrate' | 'hit_deck' | 'tackled_forward' | 'tackled_back';
+  | 'tackle' | 'mark_chest' | 'mark_jump' | 'mark_speccy' | 'pickup' | 'celebrate' | 'hit_deck' | 'tackled_forward' | 'tackled_back' | 'missed_tackle';
 
 /** Appearances a squad file carries: `v0_`, `v1_`... taken from its node names. */
 export function variantPrefixes(scene: THREE.Object3D): string[] {
@@ -91,6 +93,7 @@ const CLIP_ALIASES: Record<string, string> = {
   pickup: 'pickup',
   celebrate: 'celebrate_jump',
   hit_deck: 'knocked_down',
+  missed_tackle: 'stumble',
   tackled_forward: 'knocked_down',
   tackled_back: 'knocked_down',
 };
@@ -296,7 +299,7 @@ export function createPlayerViews(
       const clip = clips.get(ownedClip(gameName === 'sprint' ? 'sprint' : clipName, clips)) ?? clips.get(clipName);
       if (!clip) continue;
       const action = mixer.clipAction(clip);
-      if (gameName === 'kick' || gameName === 'handball' || gameName === 'tackle' || gameName === 'mark_jump' || gameName === 'hit_deck' || gameName === 'tackled_forward' || gameName === 'tackled_back') {
+      if (gameName === 'kick' || gameName === 'handball' || gameName === 'tackle' || gameName === 'mark_jump' || gameName === 'hit_deck' || gameName === 'tackled_forward' || gameName === 'tackled_back' || gameName === 'missed_tackle') {
         action.setLoop(THREE.LoopOnce, 1);
         action.clampWhenFinished = true;
       }
@@ -402,6 +405,7 @@ export function createPlayerViews(
       shadow,
       motion,
       lodKits,
+      missedTackles: p.missedTackles ?? 0,
       lodLevel: 0,
     });
   }
@@ -708,6 +712,11 @@ export function syncPlayerViews(
       view.chevron.rotation.y = now * 2.2;
     }
 
+    if ((p.missedTackles ?? 0) !== view.missedTackles) {
+      if ((p.missedTackles ?? 0) > view.missedTackles) triggerOneShot(view, 'missed_tackle');
+      view.missedTackles = p.missedTackles ?? 0;
+    }
+
     const b = state.ball;
     if (view.motion) {
       // Arena Motion Engine path: engine selects clip + phase every frame.
@@ -736,7 +745,8 @@ export function syncPlayerViews(
         view.current !== 'mark_jump' &&
         view.current !== 'hit_deck' &&
         view.current !== 'tackled_forward' &&
-        view.current !== 'tackled_back' ||
+        view.current !== 'tackled_back' &&
+        view.current !== 'missed_tackle' ||
         view.actions.get(view.current)?.isRunning() === false
       ) {
         playAnim(view, anim);
@@ -809,6 +819,7 @@ export function syncReplayPlayerViews(
     if (view.motion) {
       const ballState = frame.ball.holderId === p.id ? 'Possessed' : 'None';
       const intent = speed > 6.2 ? 'sprint' : 'move';
+      view.motion.follow(p.move ?? null);
       view.motion.update(dt, p, ballState, intent, -1);
     } else {
       const anim: PlayerAnim =
