@@ -260,6 +260,7 @@ typedef struct {
     int leapOn, leapFoot;
     Vector3 leapHand;              /* where his catching hand goes, from his left shoulder, in his own frame */
     float leapHandW;
+    float leanX, leanZ;            /* how far contact tips his upper body, radians, in pitch directions */
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     float plantX[2], plantZ[2];
     int plantOn[2];
@@ -791,12 +792,13 @@ static void advancePreviousLocomotion(AnimState *s, int clip, float dt)
         s->prevT = am_loop_advance(s->prevT, dt, locomotionRate(s, s->prevClip), clipLen(s->prevClip));
 }
 
+static int putsShoulderIn(const GamePlayer *p) { return p->action == GAME_ACT_TACKLE && p->shouldering; }
 /* ---- choose clip for a player from the game state ---------------------- */
 static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, float dt, int *clip, float *t)
 {
     int carrying = game.ball_team == team && game.ball_player == idx;
     int keeper = idx == 0;
-    if (p->action != GAME_ACT_NONE) {
+    if (p->action != GAME_ACT_NONE && !putsShoulderIn(p)) {     /* a shoulder is done at a run, stride for stride */
         ActionClip *ac = &ACTION_CLIPS[p->action];
         *clip = ac->clip;
         if (p->action == GAME_ACT_FREE_KICK) {      /* the lift, then the strike */
@@ -1875,7 +1877,7 @@ static float duelReach(AnimState *s, int team, int pi, const GamePlayer *p, floa
         else s->duelW = fmaxf(s->duelW - dt / 0.28f, 0.0f);
         return am_smoothstep(s->duelW);
     }
-    if (p->action != GAME_ACT_HOOK && p->action != GAME_ACT_BLOCK && p->action != GAME_ACT_TACKLE) { s->duelW = 0.0f; return 0.0f; }
+    if (putsShoulderIn(p) || (p->action != GAME_ACT_HOOK && p->action != GAME_ACT_BLOCK && p->action != GAME_ACT_TACKLE)) { s->duelW = 0.0f; return 0.0f; }
     if (mine || (p->action == GAME_ACT_TACKLE && p->action_time < 0.30f && rival >= 0)) {
         float left = mine ? game.duel_time : 0.30f - p->action_time;
         s->duelAt = ballDrawPos;
@@ -2054,7 +2056,7 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
     }
 
     /* 2. Upper-body brace / hook / block / shoulder-charge contact poses. */
-    if (p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_HOOK ||
+    if ((p->action == GAME_ACT_TACKLE && !p->shouldering) || p->action == GAME_ACT_HOOK ||
         p->action == GAME_ACT_BLOCK || p->action == GAME_ACT_TRIP ||
         p->action == GAME_ACT_HEAD_HIT || s->pairSync.active)
         targetContact = 1.0f;
@@ -2107,6 +2109,7 @@ static void keepLegsRunning(AnimState *s, float dt)
     Quaternion legTurn;
     if (!anims || idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0) return;
     p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (putsShoulderIn(p)) return;
     if (p->action == GAME_ACT_HANDPASS) w = 1.0f;
     else if (p->action == GAME_ACT_CATCH) w = am_smoothstep((p->action_time - 0.02f) / 0.16f);
     else if (p->action == GAME_ACT_PICKUP) w = am_smoothstep((p->action_time - 0.40f) / 0.15f);
@@ -2168,6 +2171,7 @@ static float gaitShare(const AnimState *s, int clip)
     if (!gaitLegs) return 0.0f;
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return motionLocomotion(clip) ? w : 0.0f;    /* officials */
     p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (putsShoulderIn(p)) return w;
     if (s->leapOn) return w;        /* leapBody() lays the jump over the run and hands back to it on landing */
     switch (p->action) {
     case GAME_ACT_NONE: return p->jump_time > 0.0f || !motionLocomotion(clip) ? 0.0f : w;
@@ -2332,6 +2336,48 @@ static void leapBody(AnimState *s)
     if (s->gaitWeight < 0.51f) s->gaitWeight = 0.51f;      /* the legs are settled: no clip-foot planting on top */
 }
 
+/* Shoulder to shoulder. Both lean in as they come together; the hit sends the carrier's upper body over the other way
+ * while his feet catch up with him. A flick or a pull on his hurley does the same, less. */
+static void leanFromContact(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), team, pi, b, nb = MODEL_BONECOUNT(model);
+    const GamePlayer *p;
+    float x = 0.0f, z = 0.0f, ease, angle;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneSpine1 < 0) return;
+    team = idx / GAME_TEAM_SIZE;
+    pi = idx % GAME_TEAM_SIZE;
+    p = &game.players[team][pi];
+    if (game.duel_kind == GAME_DUEL_SHOULDER && game.ball_team == 1 - game.duel_team && game.ball_player >= 0) {
+        const GamePlayer *def = &game.players[game.duel_team][game.duel_player], *car = &game.players[game.ball_team][game.ball_player];
+        if (p == def || p == car) {
+            const GamePlayer *o = p == def ? car : def;
+            float dx = o->x - p->x, dz = o->z - p->z, d = fmaxf(sqrtf(dx * dx + dz * dz), 0.05f);
+            float in = (p == def ? 0.28f : 0.12f) * (1.0f - am_smoothstep(game.duel_time / 0.26f));
+            x += dx / d * in;
+            z += dz / d * in;
+        }
+    }
+    if (p->stumble_time > 0.0f && p->action != GAME_ACT_FALL) {
+        float k = 0.36f * am_smoothstep(p->stumble_time / 0.30f);
+        x += p->bump_x * k;
+        z += p->bump_z * k;
+    }
+    {       /* into his own frame */
+        float yaw = poseYaw(s, p), lx = x * cosf(yaw) - z * sinf(yaw), lz = x * sinf(yaw) + z * cosf(yaw);
+        ease = 1.0f - expf(-fmaxf(dt, 0.0f) / 0.055f);
+        s->leanX += (lx - s->leanX) * ease;
+        s->leanZ += (lz - s->leanZ) * ease;
+    }
+    angle = sqrtf(s->leanX * s->leanX + s->leanZ * s->leanZ);
+    if (angle < 0.004f) return;
+    {
+        Vector3 at = s->pose[boneSpine1].translation;
+        Quaternion q = QuaternionFromAxisAngle((Vector3){ s->leanZ / angle, 0.0f, -s->leanX / angle }, angle);
+        for (b = 0; b < nb; b++) if (boneUnder(b, boneSpine1)) turnBone(s, b, at, q);
+        if (boneHurley >= 0 && !boneUnder(boneHurley, boneSpine1)) turnBone(s, boneHurley, at, q);
+    }
+}
+
 /* How far into going for the ball he is, 0..1, and where it is from him. */
 static float leapReach(const AnimState *s, const GamePlayer *p, Vector3 *local)
 {
@@ -2479,6 +2525,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     keepLegsRunning(s, dt);
     runGait(s, clip);
     leapBody(s);
+    leanFromContact(s, dt);
     if (s->gaitWeight > 0.5f) s->hipInertialY.active = 0;
     balanceTorso(s, clip);
     if (bonePelvis >= 0) {
@@ -5152,7 +5199,7 @@ static int ballRunsOn(float dt)
 static void syncPairedContact(AnimState *s, int team, int idx, float *px, float *pz, float *yaw)
 {
     const GamePlayer *p = &game.players[team][idx];
-    int active = p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_HOOK ||
+    int active = (p->action == GAME_ACT_TACKLE && !p->shouldering) || p->action == GAME_ACT_HOOK ||
                  p->action == GAME_ACT_BLOCK || p->action == GAME_ACT_TRIP ||
                  p->action == GAME_ACT_HEAD_HIT;
     int otherTeam = 1 - team;

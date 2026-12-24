@@ -2234,6 +2234,34 @@ static void test_a_high_ball_is_contested_in_the_air(void)
     assert(won[0] > 90 && won[1] > 90 && 2 * won[0] < 3 * won[1] && 2 * won[1] < 3 * won[0]);
 }
 
+/* A shoulder from the side: legal, he is moved over, and he keeps the ball. */
+static void test_a_shoulder_moves_the_carrier_but_not_the_ball(void)
+{
+    int side;
+    for (side = -1; side <= 1; side += 2) {
+        GameState game;
+        GamePlayer *car, *def;
+        int i, landed = 0;
+        game_init(&game);
+        game.tactical_ai = 1;
+        for (i = 0; i < GAME_TEAM_SIZE; i++) { game.players[0][i].x = 6.0f; game.players[1][i].x = 134.0f; }
+        def = &game.players[0][6]; car = &game.players[1][9];
+        car->x = car->last_x = 80.0f; car->z = car->last_z = 44.0f; car->facing_x = -1.0f; car->facing_z = 0.0f; car->vel_x = -6.0f;
+        def->x = def->last_x = 80.0f; def->z = def->last_z = 44.0f + 1.2f * (float)side; def->facing_x = -1.0f; def->facing_z = 0.0f; def->vel_x = -6.0f;
+        game.ball_team = game.prev_ball_team = 1; game.ball_player = game.prev_ball_player = 9;
+        def->action = GAME_ACT_TACKLE; def->action_released = 1; def->shouldering = 1;
+        game.duel_kind = GAME_DUEL_SHOULDER; game.duel_team = 0; game.duel_player = 6; game.duel_time = 0.30f;
+        for (i = 0; i < 40 && !landed; i++) {
+            game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+            landed = car->stumble_time > 0.0f;
+        }
+        assert(landed && game.duel_kind == GAME_DUEL_NONE);
+        assert(car->bump_z * (float)side < -0.5f);      /* away from the man who hit him */
+        assert(def->bump_z * (float)side > 0.2f);       /* and it goes through both of them */
+        assert(game.ball_team == 1 && game.ball_player == 9 && game.fouls == 0 && !game.restart_pending);
+    }
+}
+
 /* With nobody near him he waits for a dropping ball on his feet. */
 static void test_an_unmarked_man_keeps_his_feet(void)
 {
@@ -2467,6 +2495,7 @@ int main(void)
     test_a_lift_can_be_contested();
     test_a_high_ball_is_contested_in_the_air();
     test_an_unmarked_man_keeps_his_feet();
+    test_a_shoulder_moves_the_carrier_but_not_the_ball();
     test_hurling_air_bat_doubling();
     test_hurling_jab_vs_roll_lift_and_ground_pull();
     {
