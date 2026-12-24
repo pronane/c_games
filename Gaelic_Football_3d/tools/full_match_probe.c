@@ -37,7 +37,7 @@ static void start(GameState *g, unsigned seed)
     g->enforce_three_v_three = g->ai_support = g->tactical_ai = 1;
     game_set_tactical_shape(g, 0, GAME_TACTIC_TRADITIONAL);
     game_set_tactical_shape(g, 1, GAME_TACTIC_HIGH_PRESS);
-    g->use_role_profiles = g->two_v_two_throw_in = g->keeper_sweeper = g->shoulder_barge = 1;
+    g->use_role_profiles = g->keeper_sweeper = g->shoulder_barge = 1;
     g->advantage_enabled = g->throw_in_enforce = g->extra_time_enabled = g->auto_subs_enabled = 1;
     game_apply_match_settings(g, &settings);
     g->sin_bin_seconds = gaa_sin_bin_real_seconds(gaa_profile_gaelic());
@@ -130,7 +130,7 @@ static void play(unsigned seed, Match *m)
             if (t % 30 == 0 && g.restart_type != GAME_RESTART_THROW_IN) shape(&g, m);
         }
         if (!g.shootout_active) clock += TICK;
-        if (!g.shootout_active && clock >= period) {
+        if (!g.shootout_active && clock >= period && !game_play_to_finish(&g)) {
             clock = 0.0f;
             if (g.half == 1) game_start_half(&g, 2);
             else if (g.half == 2 && game_is_level(&g)) game_start_extra_time(&g, 1);

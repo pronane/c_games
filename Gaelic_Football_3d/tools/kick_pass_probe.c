@@ -35,7 +35,7 @@ static void start(GameState *g, unsigned seed)
     g->enforce_three_v_three = g->ai_support = g->tactical_ai = 1;
     game_set_tactical_shape(g, 0, GAME_TACTIC_TRADITIONAL);
     game_set_tactical_shape(g, 1, GAME_TACTIC_HIGH_PRESS);
-    g->use_role_profiles = g->two_v_two_throw_in = g->keeper_sweeper = g->shoulder_barge = 1;
+    g->use_role_profiles = g->keeper_sweeper = g->shoulder_barge = 1;
     g->advantage_enabled = g->throw_in_enforce = g->auto_subs_enabled = 1;
     game_apply_match_settings(g, &settings);
     game_set_wind(g, settings.wind ? 1.6f : 0.0f, settings.wind ? 1.1f : 0.0f);

@@ -72,7 +72,11 @@ like the CPU is glued to your back. It does not change the renderer to another e
   stop the player: he brakes through them and runs on. Placed kicks, kick-outs and penalties still
   start from a stand. A chest-high pass is taken in stride, without a leap. A CPU carrier runs
   with solos and the odd bounce, bends around defenders, and hand-passes when he is closed down
-  or has had his run; he kicks when a long ball is on. `make possession-probe` measures all of
+  or has had his run; he kicks when a long ball is on. In space, or on a counter-attack, he keeps
+  going. Against a set defence the ball is worked around the 40 m arc and back until a man is free
+  inside, there is a gap to run at, or a clear two-pointer; the defenders get back, hold their
+  line and stand the carrier up. Three men always stay in each half, and everybody but the kicker is
+  outside the 20 m line and its arc until a kick-out is kicked. `make possession-probe` measures all of
   this over ten seeded AI matches and fails if carriers go back to standing still.
 - **CPU tackling.** A defender waits about 0.7 s inside range before he commits (0.2 s in the
   match AI, where the carrier keeps moving). About half of the clean tackles are ridden: the
@@ -128,6 +132,9 @@ like the CPU is glued to your back. It does not change the renderer to another e
 - **Marking.** A marker goes with his man's run and works back when he is on the wrong side of him. The best-placed
   pairs are settled first. Markers are goal-side 80% of the time over whole matches (47% before);
   `make full-match-probe` fails under 75%. A man who is tightly marked gets the kick-pass in front of him.
+- **The 2026 rules.** Checked against the March 2026 Official Guide; `RULES_AUDIT.md` has the list. One man each at the
+  throw-in, four back and three up, 45s off the ground, no goals from the hand, and a defender's touch no longer
+  costs the second point. `make rules-probe` referees whole matches and fails if a rule is broken without a whistle.
 - **Shoot-outs end.** Low penalties count as goals (they were called wide once they were rolling), and nobody is
   whistled for a 3v3 while the teams wait at halfway.
 - **High ball.** A landing marker sits on the drop. Jump timing is graded early / perfect /
@@ -480,7 +487,7 @@ The delivery route to the NVIDIA Shield and the render budget table live in
   allowed except inside the opposition 20 m line.
 * **Penalty** for a foul in the large rectangle: off the ground from 11 m, only the keeper on
   the line, everyone else outside the 20 m / arc. The keeper may save.
-* **3v3**: each team keeps at least 3 outfield players in each half. A breach gives a free.
+* **Four back, three up**: each team keeps at least four in its own half, the goalkeeper included, and three outfield players in the other. A breach gives a free.
 * Referee runs with play and signals frees and scores. Restarts and fouls show event text.
 
 The advanced mark, kick-out mark, back-pass, dissent, advantage, cards,

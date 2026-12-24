@@ -215,13 +215,61 @@ static void runners_have_inertia(void)
     check(sudden * 500 < steps, "players change speed and direction gradually");
 }
 
+/* Owner, 24 Dec: three always stay up (and three back), and for a kick-out everybody but the kicker is out past
+ * the 20 m line and outside the 13 m arc on it until the ball is kicked. */
+static void three_stay_up_and_kickouts_are_clear(void)
+{
+    int seed, t, k, team, short_up = 0, short_back = 0, kickouts = 0, inside = 0;
+    for (seed = 0; seed < 20; seed++) {
+        static GameState g;
+        int flying = 0;
+        game_set_teams(&g, 0, 1, 9);
+        g.rng = 1000u + (unsigned)seed;
+        g.tactical_ai = g.ai_support = g.enforce_three_v_three = g.keeper_sweeper = 1;
+        game_set_tactical_shape(&g, 1, GAME_TACTIC_HIGH_PRESS);
+        game_start_half(&g, 1);
+        for (t = 0; t < 7200; t++) {
+            int now;
+            game_update_two(&g, NULL, NULL, DT);
+            now = g.kickout_in_progress && g.ball_team < 0 && g.ball.in_flight;
+            if (now && !flying) {
+                kickouts++;
+                for (k = 0; k < 2 * GAME_TEAM_SIZE; k++) {
+                    const GamePlayer *p = &g.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+                    float depth = g.kickout_team == 0 ? p->x : GAME_PITCH_LENGTH - p->x;
+                    if (p->off || k == g.kickout_team * GAME_TEAM_SIZE + g.last_release_player) continue;
+                    inside += depth < GAME_KICKOUT_LINE ||
+                              hypotf(depth - GAME_KICKOUT_LINE, p->z - GAME_PITCH_WIDTH * 0.5f) < GAME_KICKOUT_ARC_RADIUS - 0.3f;
+                }
+            }
+            flying = now;
+            if (g.restart_pending || g.restart_type == GAME_RESTART_THROW_IN) continue;
+            for (team = 0; team < 2; team++) {
+                int up = 0, back = 0, need_up = 3, need_back = 3;
+                for (k = 1; k < GAME_TEAM_SIZE; k++) {
+                    const GamePlayer *p = &g.players[team][k];
+                    if (p->off) { need_up -= k >= 12; need_back -= k <= 3; continue; }
+                    if ((team == 0) == (p->x > GAME_PITCH_LENGTH * 0.5f)) up++; else back++;
+                }
+                short_up += up < need_up;
+                short_back += back < need_back;
+            }
+        }
+    }
+    printf("three up: short for %d ticks; three back: short for %d; %d kick-outs, %d men too close\n",
+           short_up, short_back, kickouts, inside);
+    check(short_up == 0 && short_back == 0, "each side always has three men in each half");
+    check(kickouts > 20, "there are kick-outs to look at");
+    check(inside == 0, "everybody is outside the 20 m line and arc when the keeper kicks out");
+}
+
 /* #1052: takers run to the ball, others jog clear, and every restart is taken in bounded time with the
  * opposition the full distance away. */
 static void nobody_teleports_at_restarts(void)
 {
     int seed, t, k, jumps = 0, taken[8] = { 0 }, close_in = 0;
     float longest = 0.0f, waited = 0.0f, total = 0.0f;
-    for (seed = 0; seed < 12; seed++) {
+    for (seed = 0; seed < 16; seed++) {
         static GameState g, was;
         game_set_teams(&g, 0, 1, 9);
         g.rng = 1000u + (unsigned)seed;
@@ -384,6 +432,7 @@ int main(void)
     cpu_only_home_player_can_pick_up();
     runners_have_inertia();
     nobody_teleports_at_restarts();
+    three_stay_up_and_kickouts_are_clear();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }

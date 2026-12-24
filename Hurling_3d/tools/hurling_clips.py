@@ -7,6 +7,8 @@ import os
 import sys
 
 import numpy as np
+from scipy.interpolate import PchipInterpolator
+from scipy.spatial.transform import Rotation, Slerp
 
 SF = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "sprite_forge")
 sys.path.insert(0, SF)
@@ -71,6 +73,66 @@ def cmu_strikes(folder, bind, old):
             right = [CF.ORDER.index(k) for k in ("R_arm", "R_fore", "R_hand", "hurley")]
             Q[:, right] = old[name][0][:, right]
         out[name] = (Q, H, fps)
+    out.update(hurling_swing(out, bind))
+    return out
+
+
+# The batting take on its own looks like baseball: the bat waits above the shoulder, then goes flat through belt height.  A hurler
+# brings the hurley up as he throws the ball, and swings down to meet it at knee height (GAA Learning, "Striking from the hand").  So the
+# strike from the hand and the puck-out keep the stride and hips of the batting take, and take the back, arms and hurley from the
+# downswing used for the ground strike, whose own top and finish (a golfer's, hands over the shoulder) are left out.  keys: clip seconds -> seconds of the ground strike; the way up is the way down, backwards.
+SWING_CONTACT = 0.3
+HURLING_SWING = {
+    "strike_overhead": dict(contact=17 / 30, keys=((0.0, 0.235), (0.26, 0.15), (0.40, 0.145), (17 / 30, 0.3), (0.69, 0.395), (1.2, 0.41))),
+    "puckout": dict(contact=1.2, keys=((0.0, 0.24), (0.40, 0.235), (0.86, 0.15), (1.03, 0.14), (1.2, 0.3), (1.33, 0.395), (1.8, 0.41))),
+}
+SWING_COCK = (-0.30, 0.80, -0.52)                             # where the hurley points at the top: up and back over his right shoulder
+SWING_RISE = 14.0                                             # degrees more upright than over a ball on the grass, at contact
+HURLEY_ALONG = np.array([-0.3090, -0.9511, 0.0])             # grip to bas in the bind pose, as in gen_hurler_squad.py
+
+
+def hurling_swing(clips, bind):
+    J = CF.ORDER.index
+    Qg, Hg, fg = clips["strike_ground"]
+    Gg = CF.world(Qg, Hg, bind)[1]
+    low = [J(k) for k in CF.ORDER if k != "hips" and not k.endswith(("thigh", "shin", "foot"))]
+    out = {}
+    for name, c in HURLING_SWING.items():
+        Q, H, fps = clips[name]
+        P, G = CF.world(Q, H, bind)
+        t = np.arange(len(Q)) / fps
+        kt, ks = np.array(c["keys"]).T
+        src = np.clip(PchipInterpolator(kt, ks)(np.minimum(t, kt[-1])), 0, (len(Qg) - 1) / fg)
+        W = G.copy()
+        for j in low + [J("hips")]:
+            W[:, j] = Slerp(np.arange(len(Qg)) / fg, Rotation.from_matrix(Gg[:, j]))(src).as_matrix()
+        turn = (Rotation.from_matrix(G[:, J("hips")]).inv() * Rotation.from_matrix(W[:, J("hips")])).as_rotvec()
+        W[:, J("hips")] = G[:, J("hips")] @ Rotation.from_rotvec(turn / 2).as_matrix()      # half way, so the waist is not wrung
+        k = int(round(c["contact"] * fps))
+        aim = (CF.world(Qg, Hg, bind)[0][int(round(SWING_CONTACT * fg)), J("R_hand")] - Hg[int(round(SWING_CONTACT * fg))]) * [1, 0, 1]
+        axis = np.cross([0, 1, 0], aim / np.linalg.norm(aim))
+        w = np.exp(-((t - c["contact"]) / np.where(t < c["contact"], 0.16, 0.14)) ** 2)
+        up = Rotation.from_rotvec(-axis * np.radians(SWING_RISE) * w[:, None]).as_matrix()
+        half = Rotation.from_rotvec(-axis * np.radians(SWING_RISE) * w[:, None] / 2).as_matrix()
+        for j in low:
+            W[:, j] = (half if j == J("spine") else up) @ W[:, j]
+        # cock the wrists on the way up and let them go on the way down
+        s = np.clip((t - (kt[2] - 0.34)) / 0.26, 0, 1) * np.clip((c["contact"] - 0.045 - t) / 0.13, 0, 1)
+        s = s * s * (3 - 2 * s)
+        grip = CF.world(np.tile([0, 0, 0, 1.0], (1, len(CF.ORDER), 1)), H[:1], bind)[1][0, J("hurley")] @ HURLEY_ALONG
+        for i in range(len(Q)):
+            d = W[i, J("hurley")] @ grip
+            full = CF.minrot(d, np.array(SWING_COCK) / np.linalg.norm(SWING_COCK))
+            v = Rotation.from_matrix(full).as_rotvec() * s[i]
+            W[i, J("hurley")] = Rotation.from_rotvec(v * 0.85).as_matrix() @ W[i, J("hurley")]
+            W[i, J("R_hand")] = Rotation.from_rotvec(v * 0.65).as_matrix() @ W[i, J("R_hand")]
+        q = np.zeros_like(Q)
+        for j, g in enumerate(CF.ORDER):
+            par = CF.PARENT[g]
+            q[:, j] = Rotation.from_matrix(W[:, j] if par is None else np.transpose(W[:, J(par)], (0, 2, 1)) @ W[:, j]).as_quat()
+        for i in range(1, len(q)):
+            q[i] *= np.where((q[i] * q[i - 1]).sum(1, keepdims=True) < 0, -1, 1)
+        out[name] = (q, H, fps)
     return out
 
 

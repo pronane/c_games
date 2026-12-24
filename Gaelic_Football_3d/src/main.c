@@ -1834,7 +1834,8 @@ static int ballOnTheGrass(int team, int idx)
 {
     return game.restart_pending && game.ball_team == team && game.ball_player == idx &&
            game.players[team][idx].action == GAME_ACT_NONE && haveModel &&
-           (game.restart_type == GAME_RESTART_KICKOUT || game.restart_type == GAME_RESTART_PENALTY);
+           (game.restart_type == GAME_RESTART_KICKOUT || game.restart_type == GAME_RESTART_PENALTY ||
+            game.restart_type == GAME_RESTART_FORTY_FIVE);
 }
 static float cradleWeight(const AnimState *s)
 {
@@ -4702,6 +4703,8 @@ static BcEventKind directorKind(GameEvent ev)
     case GAME_EVENT_PENALTY:
     case GAME_EVENT_THROW_IN:
     case GAME_EVENT_SQUARE_BALL:
+    case GAME_EVENT_HAND_GOAL:
+    case GAME_EVENT_MARK_EXPIRED:
     case GAME_EVENT_TACKLE_BEHIND:
     case GAME_EVENT_TACKLE_SHOULDER:
     case GAME_EVENT_FOUR_STEPS:
@@ -5818,12 +5821,14 @@ static void drawHUD(int sw, int sh)
         DrawRectangle(660, 10, w + 46, 30, (Color){ 0, 0, 0, 170 });
         DrawCircle(676, 25, 8, (Color){ 255, 220, 0, 255 });
         DrawText(nm, 692, 15, 20, (Color){ 255, 230, 120, 255 });
+        /* the pass and stamina lines sit over the crowd, so they get the same dark panel as the name */
+        DrawRectangle(660, 40, w + 46 > 240 ? w + 46 : 240, 38, (Color){ 0, 0, 0, 170 });
         {
             float st = game.players[0][sp].stamina;
             Color sc = st > 0.55f ? (Color){ 80, 200, 90, 255 } : st > 0.28f ? (Color){ 230, 180, 40, 255 } : (Color){ 210, 50, 40, 255 };
             DrawRectangle(662, 64, 120, 8, (Color){ 0, 0, 0, 160 });
             DrawRectangle(662, 64, (int)(120 * Clamp(st, 0, 1)), 8, sc);
-            DrawText("stamina", 788, 60, 14, sc);
+            DrawText("stamina", 788, 60, 14, RAYWHITE);
         }
         if (game.has_ball) { int t = passTarget(); if (t >= 0) DrawText(TextFormat("hand pass -> #%d %s", t + 1, COUNTY_SURNAMES[game.home_team][t]), 662, 44, 16, (Color){ 120, 235, 255, 255 }); }
         /* v3.2: your player is off screen -> an arrow at the edge pointing to him */
@@ -5854,11 +5859,11 @@ static void drawHUD(int sw, int sh)
         Color pip = band == GAME_RING_RED ? (Color){ 220, 40, 30, 255 } :
                     band == GAME_RING_ORANGE ? (Color){ 255, 150, 30, 255 } :
                     (Color){ 190, 235, 190, 255 };
-        DrawRectangle(10, 82, 390, 30, (Color){ 0, 0, 0, 150 });
+        DrawRectangle(10, 82, 390, 30, (Color){ 0, 0, 0, 185 });
         DrawText("steps", 18, 89, 18, RAYWHITE);
         for (int i = 0; i < GAME_CARRY_STEPS; i++)
             DrawRectangle(78 + i * 18, 90, 14, 14, i < st ? pip : DARKGRAY);
-        DrawText(game.last_was_bounce ? "next: SOLO (R/B)" : "bounce ok (B)", 176, 89, 18, game.last_was_bounce ? ORANGE : LIME);
+        DrawText(game.last_was_bounce ? "next: SOLO (R/B)" : "bounce ok (B)", 176, 89, 18, game.last_was_bounce ? ORANGE : (Color){ 150, 255, 150, 255 });
     }
     if (game.restart_pending && game.card_time <= 0.0f) {
         const char *planName = game.kickout_plan == 1 ? "SHORT" : game.kickout_plan == 3 ? "WING" : "LONG";
@@ -5873,7 +5878,7 @@ static void drawHUD(int sw, int sh)
                         game.restart_type == GAME_RESTART_SIDELINE ? "SIDELINE KICK" :
                         game.restart_type == GAME_RESTART_FORTY_FIVE ? "45m FREE (1 point)" :
                         game.restart_type == GAME_RESTART_PENALTY ?
-                        TextFormat("PENALTY: aim, F / Y shoot  |  Keeper %s", game.penalty_keeper_rush ? "RUSHING" : "ON LINE") : "RESTART";
+                        TextFormat("PENALTY: aim, F / Y shoot  |  Keeper %s", game.penalty_keeper_rush ? "SET TO SPRING" : "HOLDING") : "RESTART";
         int w = MeasureText(r, 24);
         DrawRectangle(sw / 2 - w / 2 - 10, row, w + 20, 34, (Color){ 0, 0, 0, 160 });
         DrawText(r, sw / 2 - w / 2, row + 6, 24, game.ball_team == 0 ? SKYBLUE : PINK);
@@ -6513,6 +6518,8 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_KICKOUT_MARK: commentarySay(ev, "Caught clean from the kick-out - that's a mark for %s.", T); sfxPlay(SND_WHISTLE, 0.6f); break;
     case GAME_EVENT_DISSENT: commentarySay(ev, "Dissent! The free is brought forward fifty metres."); sfxPlay(SND_WHISTLE_DOUBLE, 0.8f); sfxPlay(SND_OOH, 0.6f); break;
     case GAME_EVENT_BACK_PASS: commentarySay(ev, "Back-pass to the keeper - that's a free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
+    case GAME_EVENT_HAND_GOAL: commentarySay(ev, "It's in the net, but from the hand - no goal. Free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
+    case GAME_EVENT_MARK_EXPIRED: commentarySay(ev, "Fifteen seconds gone on the mark - free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_SQUARE_BALL: commentarySay(ev, "Square ball - attacker inside the small rectangle, free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_KEEPER_SAVE: commentarySay(ev, "What a save by the %s goalkeeper!", T); sfxPlay(SND_ROAR, 0.55f); crowdSurge(0.5f, 2.0f); break;
     case GAME_EVENT_POST_HIT: commentarySay(ev, "Off the woodwork! Back out into play."); sfxPlay(SND_OOH, 0.65f); break;
@@ -6529,7 +6536,7 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_SIDELINE: commentarySay(ev, "Out over the sideline, %s ball.", T); break;
     case GAME_EVENT_THROW_IN: commentarySay(ev, "The referee throws it in and we're under way!"); sfxPlay(SND_WHISTLE, 0.9f); crowdSurge(0.5f, 2.0f); break;
     case GAME_EVENT_SOLO_AND_GO: commentarySay(ev, "Quick free taken - solo and go by %s.", T); break;
-    case GAME_EVENT_THREE_V_THREE: commentarySay(ev, "Three-versus-three breached - free to %s.", T); sfxPlay(SND_WHISTLE, 0.7f); break;
+    case GAME_EVENT_THREE_V_THREE: commentarySay(ev, "Not enough men in each half - free to %s.", T); sfxPlay(SND_WHISTLE, 0.7f); break;
     case GAME_EVENT_THROW_IN_FOUL: commentarySay(ev, "Early entry at the throw-in - free to %s.", T); sfxPlay(SND_WHISTLE, 0.7f); break;
     case GAME_EVENT_SUBSTITUTION: commentarySay(ev, "Fresh legs on for %s!", T); break;
     case GAME_EVENT_BLOOD_SUB: commentarySay(ev, "Temporary blood replacement for %s.", T); break;
@@ -6642,7 +6649,7 @@ static void newMatch(void)
     game_set_tactical_shape(&game, 1, (awayCounty == 2 || awayCounty == 3) ? GAME_TACTIC_ZONAL_12 :
                             awayCounty == 1 ? GAME_TACTIC_HIGH_PRESS : GAME_TACTIC_TRADITIONAL);
     game.use_role_profiles = 1;           /* #584/#585 per-role attributes */
-    game.two_v_two_throw_in = 1;          /* #585 2v2 midfield throw-in */
+    game.two_v_two_throw_in = 0;          /* Rule 2.1: one from each side, the second men on the sidelines */
     game.keeper_sweeper = 1;              /* #585 sweeper keeper inside 20m */
     game.shoulder_barge = 1;              /* #585 shoulder barge & stumble physics */
     game.advantage_enabled = 1;           /* #586 referee advantage window + call-back */
@@ -8750,7 +8757,7 @@ static void advanceMatchClock(float dt)
             /* #825 match length: 35 min/half = today's clock; extra time stays
              * 10-minute periods whatever the half length. */
             if (game.half <= 2) periodSecs *= matchSettings.match_minutes / 35.0f;
-            if (!game.shootout_active && clockT >= periodSecs) {
+            if (!game.shootout_active && clockT >= periodSecs && !game_play_to_finish(&game)) {
                 clockT = 0;
                 if (game.half == 1) {
                     game_start_half(&game, 2);

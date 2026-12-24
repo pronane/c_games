@@ -834,6 +834,83 @@ static int validate_saves(void)
     return 1;
 }
 
+/* Is the ball in his hand, or on his hurley, whenever he is supposed to have it? Two minutes of real matches, every man
+ * near the ball posed as the game poses him. The old checks staged one action at a time, and missed that in play the hand
+ * was 1.3 m from a ball he was "catching", that a lift pulled the ball 0.8 m across the grass and that it left the hand for
+ * the hurley with a 0.4 m jump. */
+static int validate_hands_on_the_ball(void)
+{
+    const float dt = 1.0f / 60.0f;
+    float arrive = 0.0f, held = 0.0f, bend = 0.0f, leave = 0.0f, onto = 0.0f, limit = MODEL_BONECOUNT(model) >= 60 ? 0.11f : 0.16f;
+    int seed, catches = 0, blind = 0, lifts = 0, carries = 0;
+    for (seed = 0; seed < 3; seed++) {
+        GaaMatchSettings settings;
+        int k, wasHolder = -1, wasAction = 0, wasOn = 0;
+        gaa_match_settings_default(&settings);
+        game_init(&game);
+        game_set_teams(&game, 0, 2, 9);
+        game.ai_support = game.tactical_ai = game.use_role_profiles = game.advantage_enabled = 1;
+        game_apply_match_settings(&game, &settings);
+        game_start_half(&game, 1);
+        game.rng = 424242u + (unsigned)seed * 7919u;
+        memset(as, 0, sizeof as);
+        memset(&handOver, 0, sizeof handOver);
+        handOver.holder = -1;
+        ballDrawPos = handOver.was = W(game.ball.x, game.ball.height, game.ball.z);
+        for (k = 0; k < 60 * 60; k++) {
+            Vector3 was = ballDrawPos;
+            int t, i, team, pi, holder, pending = game.restart_pending;
+            game_update_two(&game, NULL, NULL, dt);
+            worldDrawSerial++;
+            headlessClock += dt;
+            noteHandOver(dt);
+            for (t = 0; t < 2; t++) for (i = 0; i < GAME_TEAM_SIZE; i++) {
+                GamePlayer *p = &game.players[t][i];
+                AnimState *s = &as[t * GAME_TEAM_SIZE + i];
+                float dx = p->x - s->lastX, dz = p->z - s->lastZ, sp = sqrtf(dx * dx + dz * dz) / dt, clipT, bx = p->x - game.ball.x, bz = p->z - game.ball.z;
+                int clip;
+                s->speed = Lerp(s->speed, sp > 15.0f ? 0.0f : sp, 0.35f);
+                s->lastX = p->x; s->lastZ = p->z;
+                turnBody(s, p, t, i, p->x, p->z, dx, dz, dt);
+                advanceGait(s, dx / dt, dz / dt, dt);
+                advanceLeap(s, p, dt);
+                desiredClip(t, i, p, s, dt, &clip, &clipT);
+                if (bx * bx + bz * bz < 7.0f * 7.0f) poseCharacter(s, clip, clipT, dt);
+                else s->poseValid = 0;
+            }
+            team = game.pickup_team >= 0 ? game.pickup_team : game.ball_team;
+            pi = game.pickup_team >= 0 ? game.pickup_player : game.ball_player;
+            holder = team >= 0 ? team * GAME_TEAM_SIZE + pi : -1;
+            ballDrawPos = team >= 0 ? heldBall(team, pi) : W(game.ball.x, fmaxf(game.ball.height, BALL_R), game.ball.z);
+            if (holder >= 0 && !pending && !game.restart_pending) {
+                const GamePlayer *p = &game.players[team][pi];
+                const AnimState *s = &as[holder];
+                float hand = Vector3Distance(boneWorld(s, boneHandL, p->x, p->z, poseYaw(s, p)), ballDrawPos), moved = Vector3Distance(ballDrawPos, was);
+                float ran = sqrtf(p->vel_x * p->vel_x + p->vel_z * p->vel_z) * dt;
+                if (p->action == GAME_ACT_CATCH && handOver.kind == PASS_CATCH) {
+                    if (wasHolder < 0) {
+                        Vector3 from = Vector3RotateByAxisAngle(Vector3Subtract(was, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -poseYaw(s, p));
+                        catches++;
+                        blind += from.z < -0.15f || from.x < -0.75f;
+                    }
+                    if (handOver.t >= handOver.takes) arrive = fmaxf(arrive, hand);
+                } else if (p->action == GAME_ACT_PICKUP && holder != wasHolder) { lifts++; bend = fmaxf(bend, moved); }
+                else if (p->action == GAME_ACT_PICKUP && liftShare(p) > LIFT_HAND + 0.05f) held = fmaxf(held, hand);
+                else if (p->action == GAME_ACT_SOLO && wasAction != GAME_ACT_SOLO && holder == wasHolder && !wasOn) { carries++; leave = fmaxf(leave, moved - ran); }
+                else if (p->action == GAME_ACT_NONE && game.ball_on_hurley && wasAction == GAME_ACT_NONE && s->gait < HOP_REST && handOver.t > handOver.takes)
+                    onto = fmaxf(onto, Vector3Distance(hurleyFlatWorld(s, p, poseYaw(s, p)), ballDrawPos));
+            }
+            wasHolder = holder;
+            wasAction = holder >= 0 ? game.players[team][pi].action : 0;
+            wasOn = game.ball_on_hurley;
+        }
+    }
+    printf("hands on the ball, in play: %d catches, wrist to ball %.3f m at worst from the moment it arrives, %d from behind him; %d lifts, ball moves %.2f m "
+           "as he bends, %.3f m from the wrist after; %d carried to the hurley, %.3f m jump, %.3f m off the bas\n",
+           catches, arrive, blind, lifts, bend, held, carries, leave, onto);
+    return catches >= 20 && lifts >= 10 && carries >= 20 && arrive < limit && held < limit && bend < 0.30f && leave < 0.05f && onto < 0.02f && blind * 5 <= catches;
+}
+
 /* A defender running beside the carrier puts a shoulder in: their shoulders meet, the carrier goes over the other way,
  * keeps the ball and comes upright again. */
 static int validate_shoulder(void)
@@ -1310,6 +1387,7 @@ int main(int argc, char **argv)
         !validate_saves() ||
         !validate_high_balls() ||
         !validate_shoulder() ||
+        !validate_hands_on_the_ball() ||
         !validate_sliotar_in_hand()) {
         fprintf(stderr, "Hurling motion model check failed\n");
         return 1;

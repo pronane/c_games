@@ -124,7 +124,7 @@ static void test_official_guide_numbers(void)
     assert(GAME_FREE_RADIUS == 20.0f && GAME_KICKOUT_ARC_RADIUS == 13.0f);  /* 2.4 (a), 4.17 */
     assert(GAME_PUCKOUT_TRAVEL == 13.0f);                                   /* 2.6, 4.28 */
     assert(GAME_PUCKOUT_SPOT < GAA_SMALL_RECT_DEPTH);                       /* 2.6 */
-    assert(GAME_DISSENT_ADVANCE == 13.0f && p->dissent_metres == 13.0f);    /* 6.4 */
+    assert(GAME_DISSENT_ADVANCE == 30.0f && p->dissent_metres == 30.0f);    /* 6.4, as changed for 28 March 2026 */
     assert(p->advantage_window == 5.0f);                                    /* 5.44 */
     assert(GAME_CARRY_STEPS == 4 && GAME_MAX_SUBS == 5);                    /* 1.7; control 2.4 */
     assert(p->sin_bin_match_seconds == 600.0f);                             /* 5.45 */
@@ -749,31 +749,208 @@ static void test_puckout_must_go_thirteen_metres(void)
         }
         /* Rule 2.6: a puck-out must go 13 m before a team-mate can play it. */
         assert(!game.kickout_in_progress);
-        assert(game.ball.x >= GAME_KICKOUT_LINE || game.event == GAME_EVENT_KICKOUT_SHORT ||
+        assert(game.ball.x >= GAME_KICKOUT_LINE || game.event == GAME_EVENT_KICKOUT_TOUCHED ||
                game.ball_team == 1 /* opposition may intercept inside the arc */);
     }
 }
 
-static void test_puckout_stopping_short_of_thirteen_metres_awards_a_free(void)
+static void setup_carrier_near_selected(GameState *game, float x, float z);
+static void short_puckout(GameState *game)
+{
+    int i;
+    game_init(game);
+    game->tactical_ai = 1;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) { game->players[0][i].x = 80.0f; game->players[1][i].x = 120.0f; }
+    game->kickout_in_progress = 1;
+    game->kickout_team = game->last_touch_team = game->last_release_team = 0;
+    game->last_release_player = 0;
+    game->ball_team = game->ball_player = -1;
+    game->ball.x = GAME_PUCKOUT_SPOT + 8.0f;
+    game->ball.z = GAME_PITCH_WIDTH * 0.5f;
+    game->ball.height = GAME_BALL_REST;
+    game->ball.in_flight = 0;
+}
+
+/* Rules 2.6 and 4.28: stopping short is no foul and the other side may play it; a team-mate playing it cancels the
+ * puck-out, and the ball is thrown in on the 20 m line in front of that goal. It used to be a free. */
+static void test_a_puckout_played_short_is_thrown_in(void)
 {
     GameState game;
     GameInput input = {0};
+    int i, t, p;
+    short_puckout(&game);
+    game.players[1][8].x = game.ball.x + 0.6f; game.players[1][8].z = game.ball.z;
+    for (i = 0; i < 60 && game.ball_team < 0; i++) game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+    assert(game.ball_team == 1 && game.ball_player == 8 && game.fouls == 0 && !game.kickout_in_progress);
+
+    short_puckout(&game);
+    game.selected_player = 5;
+    game.players[0][5].x = game.ball.x + 0.6f; game.players[0][5].z = game.ball.z;
+    input.pickup = 1;
+    game_update_two(&game, &input, NULL, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_KICKOUT_TOUCHED);
+    assert(game.fouls == 0 && !game.restart_pending && game.ball_team < 0 && !game.kickout_in_progress);
+    assert(game.restart_type == GAME_RESTART_THROW_IN);
+    assert(fabsf(game.ball.x - 20.0f) < 0.1f && fabsf(game.ball.z - GAME_PITCH_WIDTH * 0.5f) < 0.1f);
+    for (t = 0; t < 2; t++) for (p = 1; p < GAME_TEAM_SIZE; p++) {
+        float dx = game.players[t][p].x - 20.0f, dz = game.players[t][p].z - GAME_PITCH_WIDTH * 0.5f, d = sqrtf(dx * dx + dz * dz);
+        assert(p == game.throw_in_man[t] ? d < 1.5f : d > 12.8f);        /* one from each side, the rest 13 m off */
+    }
+}
+
+/* Rules of control 1.3 (iii), definition 24: along the ground, between two from each side. Football's goes up. */
+static void test_the_throw_in_goes_along_the_ground(void)
+{
+    unsigned seed;
+    int won[2] = { 0, 0 };
+    for (seed = 1; seed <= 400; seed++) {
+        GameState game;
+        int i;
+        game_init(&game);
+        game.tactical_ai = 1;
+        game.throw_in_enforce = 1;
+        game.rng = seed * 2654435761u;
+        game_start_half(&game, 1 + (int)(seed & 1u));
+        for (i = 0; i < 240 && game.ball_team < 0; i++) {
+            int t, p;
+            if (game.restart_type == GAME_RESTART_THROW_IN) assert(game.ball.height < 0.5f);
+            for (t = 0; t < 2; t++) for (p = 0; p < GAME_TEAM_SIZE; p++) assert(game.restart_type != GAME_RESTART_THROW_IN || game.players[t][p].jump_time <= 0.0f);
+            game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+        }
+        assert(game.ball_team >= 0 || game.event != GAME_EVENT_THROW_IN_FOUL);
+        if (game.ball_team >= 0) won[game.ball_team]++;
+    }
+    printf("throw-ins: won %d-%d\n", won[0], won[1]);
+    fflush(stdout);
+    assert(won[0] + won[1] > 360 && 2 * won[0] < 3 * won[1] && 2 * won[1] < 3 * won[0]);
+}
+
+/* Rule 2.6: everybody but the taker is outside the 20 m line, out to the sideline, when a puck-out is struck. */
+static void test_puckouts_wait_for_the_twenty_to_clear(void)
+{
+    GameState game;
+    int i, t, p, was = 0;
+    float contact = game_action_contact(GAME_ACT_KICKOUT), length = game_action_duration(GAME_ACT_KICKOUT);
+    game_set_action_timing(GAME_ACT_KICKOUT, 1.2f, 1.7f);       /* as the clip that ships */
     game_init(&game);
-    game.kickout_in_progress = 1;
-    game.kickout_team = 0;
-    game.ball_team = -1;
-    game.ball_player = -1;
-    game.ball.x = GAME_PUCKOUT_SPOT + GAME_PUCKOUT_TRAVEL - 0.5f;
-    game.ball.z = GAME_PITCH_WIDTH * 0.5f;
-    game.ball.height = GAME_BALL_REST;
-    game.ball.in_flight = 0;
-    game.last_touch_team = 0;
+    game.tactical_ai = 1;
+    game.ball_team = game.ball_player = -1;
+    game.ball.x = 0.2f; game.ball.z = 20.0f; game.ball.height = 1.0f; game.ball.velocity_x = -20.0f; game.ball.in_flight = 1;
+    game.last_touch_team = game.last_release_team = 1;
+    game.players[1][13].x = 9.0f; game.players[1][13].z = 3.0f;         /* in the corner, beyond any 17 m ring */
+    game.players[0][1].x = 6.0f; game.players[0][1].z = 80.0f;
+    for (i = 0; i < 900; i++) {
+        game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+        if (was && game.kickout_in_progress) break;
+        was = game.restart_pending && game.restart_type == GAME_RESTART_KICKOUT;
+    }
+    assert(i < 900);
+    for (t = 0; t < 2; t++) for (p = 0; p < GAME_TEAM_SIZE; p++)
+        if (!(t == 0 && p == 0)) assert(game.players[t][p].x >= 19.5f);
+    game_set_action_timing(GAME_ACT_KICKOUT, contact, length);
+}
 
-    game_update(&game, input, 0.05f);
+/* Rule 2.4 (c): a technical foul by the defence in the large rectangle: free from the middle of the 20 m line, up to
+ * five of them on the goal line and everybody else outside. */
+static void test_five_on_the_line_for_a_technical_free(void)
+{
+    GameState game;
+    GameInput input = {0};
+    int t, p, on = 0;
+    game_init(&game);
+    game.selected_player = 2;
+    game.ball_team = 0; game.ball_player = 2;
+    game.players[0][2].x = 6.0f; game.players[0][2].z = 40.0f; game.players[0][2].facing_x = 1.0f;
+    game.steps_carried = GAME_CARRY_STEPS;
+    game.prev_ball_team = 0; game.prev_ball_player = 2;
+    for (p = 0; p < GAME_TEAM_SIZE; p++) game.players[1][p].z = 70.0f;
+    input.move_x = 1.0f;
+    for (p = 0; p < 60 && !game.restart_pending; p++) game_update(&game, input, 1.0f / 60.0f);
+    assert(game.event == GAME_EVENT_FOUR_STEPS && game.ball_team == 1 && game.restart_type == GAME_RESTART_FREE);
+    assert(fabsf(game.ball.x - 20.0f) < 0.1f && fabsf(game.ball.z - GAME_PITCH_WIDTH * 0.5f) < 0.1f);
+    for (t = 0; t < 2; t++) for (p = 0; p < GAME_TEAM_SIZE; p++) {
+        const GamePlayer *m = &game.players[t][p];
+        if (t == 1 && p == game.ball_player) continue;
+        if (t == 0 && m->x < 1.0f) { on++; assert(fabsf(m->z - GAME_PITCH_WIDTH * 0.5f) < 3.25f); }
+        else assert(m->x >= 19.9f);
+    }
+    assert(on == 5);
+}
 
-    assert(game.event == GAME_EVENT_KICKOUT_SHORT);
-    assert(game.ball_team == 1);
-    assert(game.restart_pending);
+/* Rules 1.7 (a), 4.1: he may not stand there holding it either; on the hurley he may. */
+static void test_the_ball_cannot_be_held_for_ever(void)
+{
+    int on;
+    for (on = 0; on < 2; on++) {
+        GameState game;
+        GameInput input = {0};
+        int i;
+        game_init(&game);
+        for (i = 0; i < GAME_TEAM_SIZE; i++) { game.players[1][i].x = 130.0f; }
+        game.selected_player = 8; game.ball_team = game.prev_ball_team = 0; game.ball_player = game.prev_ball_player = 8;
+        game.players[0][8].x = 60.0f; game.ball_on_hurley = on;
+        for (i = 0; i < 240 && !game.restart_pending; i++) {
+            game_update(&game, input, 1.0f / 60.0f);
+            if (i == 160) assert(!game.restart_pending);
+        }
+        if (on) assert(!game.restart_pending && game.ball_team == 0);
+        else assert(game.event == GAME_EVENT_FOUR_STEPS && game.ball_team == 1);
+    }
+}
+
+/* Rule 5.11: into the back a second time is a caution. Rule 5.13 (a): no shoulder on the goalkeeper in his rectangle.
+ * Specification 2.3 (ii): three more substitutes in extra time, however many were used. */
+static void test_charges_keeper_and_extra_time_subs(void)
+{
+    GameState game;
+    int i;
+    game_init(&game);
+    for (i = 0; i < 2; i++) {
+        game.card_time = 0.0f;
+        game.advantage_enabled = 0;
+        game.selected_player = 6;
+        setup_carrier_near_selected(&game, 60.0f, 40.0f);
+        game.ball.height = 1.05f;
+        game.players[1][5].facing_x = 1.0f; game.players[1][5].facing_z = 0.0f;     /* going away from him */
+        game.players[0][6].facing_x = 1.0f; game.players[0][6].facing_z = 0.0f;
+        game.players[0][6].action = GAME_ACT_NONE; game.players[0][6].tackle_cooldown = 0.0f;
+        GameInput input = {0};
+        input.tackle = 1;
+        game_update(&game, input, 1.0f / 60.0f);
+        assert(game.restart_pending && game.players[0][6].charges == i + 1);
+        assert(game.players[0][6].yellow == i);
+    }
+    {   /* the same tackle from the side on a keeper in his rectangle, and on another man out the field */
+        int keeper, shoulders[2] = { 0, 0 };
+        unsigned seed;
+        for (keeper = 0; keeper < 2; keeper++) for (seed = 1; seed <= 300; seed++) {
+            GameInput input = {0};
+            GamePlayer *c, *d;
+            game_init(&game);
+            game.tactical_ai = 1;
+            game.rng = seed * 2654435761u;
+            game.selected_player = 6;
+            d = &game.players[0][6];
+            c = &game.players[1][keeper ? 0 : 5];
+            game.ball_team = game.prev_ball_team = 1; game.ball_player = game.prev_ball_player = keeper ? 0 : 5;
+            c->x = c->last_x = keeper ? GAME_PITCH_LENGTH - 2.0f : 70.0f; c->z = 42.5f; c->last_z = 42.6f;       /* moving across */
+            c->facing_x = 0.0f; c->facing_z = -1.0f;
+            d->x = d->last_x = c->x - 1.0f; d->z = d->last_z = 42.5f; d->facing_x = 1.0f; d->facing_z = 0.0f;
+            game.ball.x = c->x; game.ball.z = c->z; game.ball.height = 1.05f;
+            input.tackle = 1;
+            game_update_two(&game, &input, NULL, 1.0f / 60.0f);
+            shoulders[keeper] += game.duel_kind == GAME_DUEL_SHOULDER;
+        }
+        assert(shoulders[0] > 5 && shoulders[1] == 0);
+    }
+    game_init(&game);
+    for (i = 0; i < GAME_MAX_SUBS; i++) assert(game_substitute(&game, 0, i + 1, GAME_SUB_NORMAL));
+    assert(!game_substitute(&game, 0, 9, GAME_SUB_NORMAL));
+    game_start_extra_time(&game, 1);
+    for (i = 0; i < 3; i++) assert(game_substitute(&game, 0, i + 6, GAME_SUB_NORMAL));
+    assert(!game_substitute(&game, 0, 12, GAME_SUB_NORMAL));
+    game_start_extra_time(&game, 2);
+    assert(!game_substitute(&game, 0, 12, GAME_SUB_NORMAL));
 }
 
 static void test_sideline_out_awards_opponent_kick_in(void)
@@ -946,7 +1123,7 @@ static void test_strike_is_a_straight_red(void)
     assert(game.selected_player != offender);
 }
 
-static void test_dissent_moves_free_thirteen_metres(void)
+static void test_dissent_moves_free_thirty_metres(void)
 {
     static const float FROM[2] = { 60.0f, 28.0f };        /* the second is held at the 20 m line */
     int c, with, i;
@@ -965,7 +1142,7 @@ static void test_dissent_moves_free_thirteen_metres(void)
             assert(game.ball_team == 1 && game.restart_pending);
             at[with] = game.ball.x;
         }
-        assert(fabsf(at[1] - fmaxf(at[0] - 13.0f, 20.0f)) < 0.5f);
+        assert(fabsf(at[1] - fmaxf(at[0] - 30.0f, 20.0f)) < 0.5f);
     }
 }
 
@@ -1614,6 +1791,8 @@ static void test_hurling_advantage_play_on_and_callback(void)
     game.players[0][9].z = 42.0f;
     game.ball_team = 0;
     game.ball_player = 9;
+    game.prev_ball_team = 0; game.prev_ball_player = 9;
+    game.ball_on_hurley = 1;            /* held in the hand that long is a foul of its own (1.7 (a)) */
     for (i = 1; i < GAME_TEAM_SIZE; i++) game.players[1][i].x = 20.0f;
     /* Technical foul on carrier -> referee plays advantage first. */
     game_force_foul(&game, 1, 5, GAME_FOUL_TECHNICAL);
@@ -2449,13 +2628,18 @@ int main(void)
     test_kicker_does_not_immediately_reclaim_own_kick();
     test_kick_types_have_distinct_trajectories();
     test_puckout_must_go_thirteen_metres();
-    test_puckout_stopping_short_of_thirteen_metres_awards_a_free();
+    test_a_puckout_played_short_is_thrown_in();
+    test_the_throw_in_goes_along_the_ground();
+    test_puckouts_wait_for_the_twenty_to_clear();
+    test_five_on_the_line_for_a_technical_free();
+    test_the_ball_cannot_be_held_for_ever();
+    test_charges_keeper_and_extra_time_subs();
     test_sideline_out_awards_opponent_kick_in();
     test_opponent_kick_in_awarded_to_home_team();
     test_non_scoring_endline_awards_defender();
     test_restart_player_stays_inside_pitch_bounds();
     test_strike_is_a_straight_red();
-    test_dissent_moves_free_thirteen_metres();
+    test_dissent_moves_free_thirty_metres();
     test_black_card_sin_bin();
     test_black_card_denying_goal_chance_gives_penalty();
     test_a_puckout_catch_is_played_on();

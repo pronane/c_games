@@ -387,16 +387,16 @@
       "expected_per_team": 18,
       "require_full_active": true,
       "pitch": {
-        "length_m": 138.0,
+        "length_m": 170.0,
         "width_m": 146.0,
         "half_x_m": 0.0,
         "defend_goal_x_m": [
-          -69.0,
-          69.0
+          -85.0,
+          85.0
         ],
         "attack_goal_x_m": [
-          69.0,
-          -69.0
+          85.0,
+          -85.0
         ],
         "arc_radius_m": 50.0
       },

@@ -866,7 +866,7 @@
    "stride_m": 1.0034
   },
   "puckout": {
-   "cadence_spm": 105.9,
+   "cadence_spm": 146.9,
    "duration_s": 1.7,
    "events": [
     {
@@ -889,33 +889,33 @@
     },
     {
      "bone": "L_hand",
-     "frame": 38,
+     "frame": 31,
      "kind": "hand_height_peak",
-     "time_s": 1.2667
+     "time_s": 1.0333
     },
     {
      "bone": "L_hand",
-     "frame": 51,
+     "frame": 30,
      "kind": "hand_reach_peak",
-     "time_s": 1.7
+     "time_s": 1.0
     },
     {
      "bone": "R_hand",
-     "frame": 44,
+     "frame": 30,
      "kind": "hand_height_peak",
-     "time_s": 1.4667
+     "time_s": 1.0
     },
     {
      "bone": "R_hand",
-     "frame": 7,
+     "frame": 28,
      "kind": "hand_reach_peak",
-     "time_s": 0.2333
+     "time_s": 0.9333
     },
     {
      "bone": "head",
-     "frame": 0,
+     "frame": 32,
      "kind": "head_reach_peak",
-     "time_s": 0.0
+     "time_s": 1.0667
     }
    ],
    "foot_contacts": {
@@ -926,19 +926,27 @@
      ],
      [
       34,
+      40
+     ],
+     [
+      49,
       51
      ]
     ],
     "R_foot": [
      [
       0,
+      29
+     ],
+     [
+      32,
       32
      ]
     ]
    },
    "fps": 30.0,
    "frames": 52,
-   "stride_m": 1.17
+   "stride_m": 1.2553
   },
   "shoulder_charge": {
    "duration_s": 0.9,
@@ -1229,7 +1237,7 @@
    "frames": 28
   },
   "strike_overhead": {
-   "cadence_spm": 225.0,
+   "cadence_spm": 192.9,
    "duration_s": 1.2,
    "events": [
     {
@@ -1252,33 +1260,33 @@
     },
     {
      "bone": "L_hand",
-     "frame": 20,
-     "kind": "hand_height_peak",
-     "time_s": 0.6667
-    },
-    {
-     "bone": "L_hand",
      "frame": 36,
-     "kind": "hand_reach_peak",
+     "kind": "hand_height_peak",
      "time_s": 1.2
     },
     {
-     "bone": "R_hand",
-     "frame": 27,
-     "kind": "hand_height_peak",
-     "time_s": 0.9
+     "bone": "L_hand",
+     "frame": 11,
+     "kind": "hand_reach_peak",
+     "time_s": 0.3667
     },
     {
      "bone": "R_hand",
-     "frame": 0,
+     "frame": 12,
+     "kind": "hand_height_peak",
+     "time_s": 0.4
+    },
+    {
+     "bone": "R_hand",
+     "frame": 9,
      "kind": "hand_reach_peak",
-     "time_s": 0.0
+     "time_s": 0.3
     },
     {
      "bone": "head",
-     "frame": 34,
+     "frame": 13,
      "kind": "head_reach_peak",
-     "time_s": 1.1333
+     "time_s": 0.4333
     }
    ],
    "foot_contacts": {
@@ -1289,6 +1297,10 @@
      ],
      [
       16,
+      24
+     ],
+     [
+      28,
       36
      ]
     ],
@@ -1301,14 +1313,14 @@
    },
    "fps": 30.0,
    "frames": 37,
-   "stride_m": 1.2068
+   "stride_m": 1.2245
   }
  },
- "content_sha256": "5e552cd2a425e9547ff9bca5f2fc03fe58805500dc4cd9d25386cc14ef9c8e06",
+ "content_sha256": "5475e672dcdb83c93068f4ec869702fd20cfb596f885bc12693398a4802aebd6",
  "provenance": {
   "profile": "hurling",
   "source_glb": "hurler_squad.glb",
-  "source_sha256": "d81a7a58642dd2940facca0a076b7f81f8238bbdd894a810873b657fc1705c19",
+  "source_sha256": "b6f1eff012daa610ac469320a7159a0e377e2ddac3ad22a6281bdc1c1facba16",
   "tool": "sprite_forge motion-sidecar"
  },
  "rig": {
