@@ -161,6 +161,8 @@ def main():
                   "hurley_bas contact measured on the hurley")
             check(ha["handpass"]["clip"] == "handpass" and ha["handpass"]["contact"] == "hand",
                   "handpass row == Hurling ACTION_CLIPS")
+            check(ha["handpass"]["contact_frame"] == 9 and "contact_clip_s" not in ha["handpass"],
+                  "handpass contact is the authored slap")
             check(ha["ground_kick"]["clip"] == "strike_ground" and ha["kickout"]["clip"] == "puckout",
                   "ground_kick/kickout clips == Hurling ACTION_CLIPS")
 

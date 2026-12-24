@@ -46,7 +46,9 @@ Measured from the clip's animated joints (FK world positions):
 
 Seed authoring data (mirrors the game's `ACTION_CLIPS` C table: `clip`,
 `start_s`, `end_s`, `rate`, `contact` kind) plus the **measured** contact:
-`contact_frame`, `contact_time_s`, `contact_bone`. `contact` is one of
+`contact_frame`, `contact_time_s`, `contact_bone`. A seed row may set
+`contact_clip_s` where the hit is not at the measured peak (the hurling hand-pass
+slaps the ball after the hand has been raised). `contact` is one of
 `foot` (foot-speed peak = strike), `hand` (hand-height peak = pass strike),
 `hand_reach`, `head_reach`, `hurley_bas` (peak hurley speed = the hurley bas
 strike), `none`. Games map their action enum to these names; the values are
