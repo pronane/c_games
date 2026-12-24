@@ -47,9 +47,9 @@ describe('spectator context selection (#1032/#1033)', () => {
     liveBall(s, 0, 10);
     s.ball.vx = 24;
     expect(chooseSpectatorContext(s)).toBe('tactical-wide');
-    liveBall(s, 60, 5); // |x| > 69-18 near goal mouth
+    liveBall(s, FIELD.goalLineX - 9, 5);
     expect(chooseSpectatorContext(s)).toBe('close-contest');
-    liveBall(s, -62, -8);
+    liveBall(s, 7 - FIELD.goalLineX, -8);
     expect(chooseSpectatorContext(s)).toBe('close-contest');
   });
 

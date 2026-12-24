@@ -68,8 +68,8 @@ const GATHER_SETTLE_S = 0.8;
 /** Beyond this a pass is a hopeful bomb. */
 const MAX_PASS_METRES = 52;
 /** Goal chance worth a set or hurried shot, and worth stopping an open run for. */
-const SHOT_CHANCE_TAKE = 0.42;
-const SHOT_CHANCE_OPEN = 0.5;
+const SHOT_CHANCE_TAKE = 0.36;
+const SHOT_CHANCE_OPEN = 0.44;
 /** A marker this far from his spot runs flat out to it, metres. */
 const SPRINT_TO_MAN = 5;
 /** No more than this many of one side this close to the ball. */
@@ -93,24 +93,24 @@ export function homePosition(
   if (phase === 'centreBallUp') {
     const centreSlot = (() => {
       switch (slot) {
-        case 0: return { x: -dir * 72, z: 0 };
-        case 1: return { x: -dir * 63, z: dir * -13 };
-        case 2: return { x: -dir * 63, z: dir * 13 };
-        case 3: return { x: -dir * 48, z: dir * -26 };
-        case 4: return { x: -dir * 48, z: 0 };
-        case 5: return { x: -dir * 48, z: dir * 26 };
+        case 0: return { x: -dir * 80, z: 0 };
+        case 1: return { x: -dir * 72, z: dir * -13 };
+        case 2: return { x: -dir * 72, z: dir * 13 };
+        case 3: return { x: -dir * 60, z: dir * -26 };
+        case 4: return { x: -dir * 60, z: 0 };
+        case 5: return { x: -dir * 60, z: dir * 26 };
         case 6: return { x: 0, z: dir * -28 };
         case 7: return { x: 0, z: dir * 28 };
         case 8: return { x: -dir * 10, z: dir * -8 };
         case 9: return { x: -dir * 10, z: dir * 8 };
         case 10: return { x: -dir * 3, z: 0 };
         case 11: return { x: dir * 12, z: 0 };
-        case 12: return { x: dir * 48, z: dir * -26 };
-        case 13: return { x: dir * 48, z: 0 };
-        case 14: return { x: dir * 48, z: dir * 26 };
-        case 15: return { x: dir * 63, z: dir * -13 };
-        case 16: return { x: dir * 63, z: dir * 13 };
-        case 17: return { x: dir * 72, z: 0 };
+        case 12: return { x: dir * 60, z: dir * -26 };
+        case 13: return { x: dir * 60, z: 0 };
+        case 14: return { x: dir * 60, z: dir * 26 };
+        case 15: return { x: dir * 72, z: dir * -13 };
+        case 16: return { x: dir * 72, z: dir * 13 };
+        case 17: return { x: dir * 80, z: 0 };
         default: return { x: dir * ((slot % 3) - 1) * 14, z: dir * ((slot % 2) * 2 - 1) * 20 };
       }
     })();
@@ -120,17 +120,17 @@ export function homePosition(
   let x = 0;
   let z = 0;
   if (p.role === 'fullback') {
-    x = -dir * 68 + ballX * 0.16;
-    if (dir * x > -26) x = -dir * 26;
+    x = -dir * 80 + ballX * 0.18;
+    if (dir * x > -32) x = -dir * 32;
     z = Math.max(-12, Math.min(12, ballZ * 0.14));
   } else if (p.role === 'keyDefender') {
     const side = slot % 2 === 1 ? -1 : 1;
-    x = -dir * 52 + ballX * 0.26;
+    x = -dir * 67 + ballX * 0.27;
     if (dir * x > -10) x = -dir * 10;
     z = dir * side * 16 + ballZ * 0.22;
   } else if (p.role === 'halfBack') {
     const lane = slot === 3 ? -32 : slot === 4 ? 0 : 32;
-    x = -dir * 28 + ballX * 0.36;
+    x = -dir * 39 + ballX * 0.38;
     z = dir * lane + ballZ * 0.24;
   } else if (p.role === 'ruck') {
     // He follows the ball around the ground, to be at the next ball-up.
@@ -151,17 +151,17 @@ export function homePosition(
     }
   } else if (p.role === 'halfForward') {
     const lane = slot === 12 ? -32 : slot === 13 ? 0 : 32;
-    x = dir * 28 + ballX * 0.36;
+    x = dir * 35 + ballX * 0.38;
     z = dir * lane + ballZ * 0.24;
   } else if (p.role === 'keyForward') {
     const side = slot % 2 === 1 ? -1 : 1;
-    x = dir * 52 + ballX * 0.26;
+    x = dir * 63 + ballX * 0.27;
     if (dir * x < 10) x = dir * 10;
     z = dir * side * 16 + ballZ * 0.22;
   } else {
     // fullForward
-    x = dir * 68 + ballX * 0.16;
-    if (dir * x < 26) x = dir * 26;
+    x = dir * 80 + ballX * 0.18;
+    if (dir * x < 32) x = dir * 32;
     z = Math.max(-12, Math.min(12, ballZ * 0.14));
   }
 
@@ -278,7 +278,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    const handballRate = ctx.difficulty === 'afl' ? 0.09 : ctx.difficulty === 'club' ? 0.09 : 0.04;
+    const handballRate = ctx.difficulty === 'afl' ? 0.097 : ctx.difficulty === 'club' ? 0.09 : 0.04;
     if (pressured && ctx.rng() < handballRate * diff.reaction) {
       const mate = bestHandballTarget(p, ctx);
       if (mate) {
@@ -381,7 +381,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
   ) {
     // A marker follows the man himself, not where he was when the job was given.
     const man = job.kind === 'mark' ? s.players.find((q) => q.id === job.targetId && !q.onBench) : undefined;
-    const at = man ? markingSpot(man, ctx.difficulty) : job;
+    const at = man ? markingSpot(man, ctx.difficulty, b) : job;
     const spot = clampInside(at.x, at.z, man ? 4 : 6);
     const d = Math.hypot(spot.x - p.x, spot.z - p.z);
     if (d > 1.5) {
@@ -617,7 +617,7 @@ export function bestKickTarget(
       const switchPenalty = dx * dir < 0 && minOpp < 12 ? -8 : 0;
       const pressureWeight = ctx.difficulty === 'afl' ? 0.75 : ctx.difficulty === 'club' ? 0.55 : 0.3;
       score =
-        -dGoal * 0.08 -
+        -dGoal * 0.12 -
         // A longer kick sprays further and hangs longer for the defence.
         Math.max(0, dist - 22) * 0.14 -
         pressure * pressureWeight +

@@ -393,6 +393,21 @@ function assignLedRows(boards: LedBoards): void {
   });
 }
 
+const GOAL_FURNITURE = /^(GoalPost|BehindPost|Flag)/;
+/** The goal umpires' flags stand this far behind the line, metres. */
+const FLAGS_BEHIND = 0.9;
+
+/** Stand the posts on the goal line the rules use, wherever the stadium model was built with them. */
+export function placeGoals(stadium: THREE.Object3D): number {
+  let placed = 0;
+  stadium.traverse((o) => {
+    if (!GOAL_FURNITURE.test(o.name)) return;
+    o.position.x = Math.sign(o.position.x) * (FIELD.goalLineX + (o.name.startsWith('Flag') ? FLAGS_BEHIND : 0));
+    placed++;
+  });
+  return placed;
+}
+
 /** Where each board stands: on the field side of the fence, following its curve, facing the play. */
 export function ledPanels(segments = 72, offset = 2.05): { x: number; z: number; yaw: number; width: number }[] {
   const pt = (i: number) => {
@@ -537,6 +552,7 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
       }
     }
   });
+  placeGoals(stadium);
   scene.add(stadium);
 
   const crowd = makeCrowd(scene); // ?crowd=0 to disable

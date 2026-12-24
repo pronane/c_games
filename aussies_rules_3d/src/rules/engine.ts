@@ -254,12 +254,12 @@ export class RulesEngine {
       const on = this.state.players.filter((p) => p.team === team && !p.onBench);
       // 6 defenders inside defensive 50, 6 mids/ruck in middle, 6 forwards inside attacking 50.
       const defendSlots: { x: number; z: number }[] = [
-        { x: -dir * 72, z: 0 },    // fullback
-        { x: -dir * 63, z: -13 },  // keyDefender
-        { x: -dir * 63, z: 13 },   // keyDefender
-        { x: -dir * 48, z: -26 },  // halfBack
-        { x: -dir * 48, z: 0 },    // halfBack
-        { x: -dir * 48, z: 26 },   // halfBack
+        { x: -dir * 80, z: 0 },    // fullback
+        { x: -dir * 72, z: -13 },  // keyDefender
+        { x: -dir * 72, z: 13 },   // keyDefender
+        { x: -dir * 60, z: -26 },  // halfBack
+        { x: -dir * 60, z: 0 },    // halfBack
+        { x: -dir * 60, z: 26 },   // halfBack
       ];
       // Middle corridor: every slot >= 50 m from BOTH goals with slack for +/-1 m jitter.
       const midSlots: { x: number; z: number }[] = [
@@ -271,12 +271,12 @@ export class RulesEngine {
         { x: dir * 12, z: 0 },     // midfielder
       ];
       const forwardSlots: { x: number; z: number }[] = [
-        { x: dir * 48, z: -26 },   // halfForward
-        { x: dir * 48, z: 0 },     // halfForward
-        { x: dir * 48, z: 26 },    // halfForward
-        { x: dir * 63, z: -13 },   // keyForward
-        { x: dir * 63, z: 13 },    // keyForward
-        { x: dir * 72, z: 0 },     // fullForward
+        { x: dir * 60, z: -26 },   // halfForward
+        { x: dir * 60, z: 0 },     // halfForward
+        { x: dir * 60, z: 26 },    // halfForward
+        { x: dir * 72, z: -13 },   // keyForward
+        { x: dir * 72, z: 13 },    // keyForward
+        { x: dir * 80, z: 0 },     // fullForward
       ];
       const buckets: Record<'def' | 'mid' | 'fwd', PlayerState[]> = { def: [], mid: [], fwd: [] };
       for (const p of on) {

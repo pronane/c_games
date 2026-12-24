@@ -225,7 +225,7 @@ describe('the siren (Law 16.5)', () => {
     for (const team of [0, 1] as TeamId[]) {
       const sim = nearTime(6);
       const man = sim.state.players.find((p) => p.team === team && p.role === 'keyForward')!;
-      sim.engine.awardFreeKick(makeFreeKick(team, man.id, attackGoalX(team) * 0.35, 40, 'mark', { isMark: true }));
+      sim.engine.awardFreeKick(makeFreeKick(team, man.id, attackGoalX(team) - Math.sign(attackGoalX(team)) * 45, 40, 'mark', { isMark: true }));
       const events = toBreak(sim);
       expect(events.some((e) => e.type === 'stat' && e.text === 'kick' && e.playerId === man.id)).toBe(true);
     }

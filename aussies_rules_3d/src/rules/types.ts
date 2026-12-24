@@ -344,8 +344,8 @@ export const FIELD = {
   /** Boundary semi-axes: x = goal-to-goal, z = wing to wing. */
   boundaryA: 85.5,
   boundaryB: 73.0,
-  /** Goal line distance from centre along x. */
-  goalLineX: 69.0,
+  /** Goal line distance from centre along x. The behind posts stand on the boundary line, as at a real ground. */
+  goalLineX: 85.0,
   /** Half-distance between the goal posts (6.4 m apart). */
   goalPostHalf: 3.2,
   /** Behind posts sit 6.4 m outside the goal posts. */

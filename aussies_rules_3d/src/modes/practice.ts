@@ -102,7 +102,7 @@ export const DRILLS: readonly Drill[] = [
     id: 'tackle', title: 'TACKLE',
     ask: (key) => `Run him down and press ${key('tackle')} when you are within 2 m`,
     setup(sim, d) {
-      const you = d.place(mate(sim, 11), 9, 5, Math.PI);
+      const you = d.place(mate(sim, 11), -9, 5, 0);
       const him = d.place(rival(sim, 11), 0, 0, 0);
       sim.engine.giveBallTo(him.id);
       return you;

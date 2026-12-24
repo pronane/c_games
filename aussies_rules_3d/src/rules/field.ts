@@ -54,8 +54,8 @@ export function defendGoalX(team: 0 | 1): number {
 }
 
 /**
- * Keep a target spot in front of both goal lines. The oval runs on 16 m behind
- * them, so an unclamped team shape parks its deepest players behind the goals.
+ * Keep a target spot in front of both goal lines, so the deepest players of a
+ * team's shape stand off the line and not on it.
  */
 export function inFrontOfGoals(x: number, margin = 4): number {
   const limit = FIELD.goalLineX - margin;

@@ -136,9 +136,7 @@ export class OfficialsPlan {
     const { restartX: x, restartZ: z } = state;
     if (throwIn) {
       const side = z >= 0 ? 1 : -1;
-      // Off a behind post it is thrown in from there, well inside the oval on this ground.
-      const line = lineAt(x) - Math.abs(state.ball.z) > 6 ? Math.abs(state.ball.z) : lineAt(x);
-      return { x, z: side * (line + 0.3) };
+      return { x, z: side * (lineAt(x) + 0.3) };
     }
     return { x, z: z + o.side * BALL_UP_REACH };
   }
