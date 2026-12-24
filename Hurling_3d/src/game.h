@@ -105,7 +105,8 @@ typedef enum GameDuel {
     GAME_DUEL_STRIP,        /* flicks the ball away from the carrier */
     GAME_DUEL_RIDE,         /* the carrier keeps it but is knocked off his stride */
     GAME_DUEL_AIR,          /* a first-time strike on a ball in the air: the hurley has to meet it */
-    GAME_DUEL_GROUND        /* and on one on the ground */
+    GAME_DUEL_GROUND,       /* and on one on the ground */
+    GAME_DUEL_SHOULDER      /* shoulder to shoulder, alongside the carrier: legal, and he keeps the ball if he keeps his feet */
 } GameDuel;
 
 /* Where a tackle comes from, relative to the carrier. */
@@ -220,6 +221,8 @@ typedef struct GamePlayer {
     float vel_x, vel_z;
     float run_vx, run_vz;      /* velocity the inertia pass set, before positions round it */
     float stumble_time;     /* rides a tackle: off his stride for this long */
+    int shouldering;        /* the tackle he is making is a shoulder, not a swing of the hurley */
+    float bump_x, bump_z;   /* which way the last knock sent him, while stumble_time runs; length 1 for a shoulder, less for a flick */
     int leap_hurley;        /* GameLeap: how he went up for a high ball */
     /* #1007 observation only: excluded from hashes; reads only guard observation writes. */
     TacticalPlayerObservation tactical_observation;

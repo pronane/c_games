@@ -30,6 +30,8 @@
 #define CARRY_HAND_STEPS 2      /* running, he has it on the hurley well before the four-step limit */
 #define CARRY_MIN_TIME 1.05f    /* get the ball in, look up, then choose */
 #define TACTICAL_TACKLE_COMMIT 0.20f
+#define SHOULDER_SHARE 0.25f            /* and this many who cannot get at the ball put a shoulder in instead */
+#define SHOVE_SPEED 1.5f                /* m/s sideways a full shoulder sends a man, dying away as he finds his feet */
 #define TACKLE_STRIP_SHARE 0.5f         /* half the clean tackles win the ball, half are ridden */
 #define KICK_EARLY_SCORE 14.0f
 #define AI_CHASE_FAR 7.25f          /* closing on a human carrier, still not a sprint past him */
@@ -600,6 +602,7 @@ static void begin_action(GamePlayer *player, int action)
     player->action = action;
     player->action_time = 0.0f;
     player->action_released = 1;
+    player->shouldering = 0;
 }
 
 static void perform_release(GameState *game, int team, int index)
@@ -708,6 +711,23 @@ static int body_is_solid(const GamePlayer *p)
     return p->off == 0 && p->action != GAME_ACT_FALL && p->action != GAME_ACT_DIVE;
 }
 
+/* A man who has taken a shoulder is carried sideways by it until he finds his feet. */
+static void carry_shoves(GameState *game, float delta_time)
+{
+    int i;
+    if (!game->tactical_ai || game->restart_pending || game->shootout_active) return;
+    for (i = 0; i < GAME_MATCH_SIDE_COUNT * GAME_TEAM_SIZE; i++) {
+        GamePlayer *p = &game->players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
+        float pace;
+        if (p->stumble_time <= 0.0f) { p->bump_x = p->bump_z = 0.0f; continue; }
+        if (p->off || p->bump_x * p->bump_x + p->bump_z * p->bump_z < 0.75f * 0.75f) continue;       /* a flick only knocks him off his stride */
+        pace = SHOVE_SPEED * fminf(p->stumble_time / 0.30f, 1.0f) * delta_time;
+        p->x = clampf(p->x + p->bump_x * pace, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+        p->z = clampf(p->z + p->bump_z * pace, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+        tactical_observe_physics(&p->tactical_observation, TACTICAL_PHYSICS_CONTACT);
+    }
+}
+
 static void keep_bodies_apart(GameState *game, float delta_time)
 {
     float push_x[GAME_MATCH_SIDE_COUNT * GAME_TEAM_SIZE] = { 0 }, push_z[GAME_MATCH_SIDE_COUNT * GAME_TEAM_SIZE] = { 0 };
@@ -720,6 +740,9 @@ static void keep_bodies_apart(GameState *game, float delta_time)
             const GamePlayer *b = &game->players[j / GAME_TEAM_SIZE][j % GAME_TEAM_SIZE];
             float dx = b->x - a->x, dz = b->z - a->z, d2 = dx * dx + dz * dz, d, half;
             if (d2 >= BODY_WIDTH * BODY_WIDTH || !body_is_solid(b)) continue;
+            if (game->duel_kind == GAME_DUEL_SHOULDER && game->ball_team == 1 - game->duel_team && d2 > 0.5f * 0.5f &&
+                ((a == &game->players[game->duel_team][game->duel_player] && b == &game->players[game->ball_team][game->ball_player]) ||
+                 (b == &game->players[game->duel_team][game->duel_player] && a == &game->players[game->ball_team][game->ball_player]))) continue;     /* they are meant to be touching */
             d = sqrtf(d2);
             if (d < 0.02f) { dx = 0.0f; dz = 1.0f; d = 1.0f; half = BODY_WIDTH * 0.5f; }   /* on the same spot: across the pitch */
             else half = (BODY_WIDTH - d) * 0.5f;
@@ -2532,13 +2555,33 @@ static void update_stamina(GameState *game, const GameInput *home_in,
 static void start_duel(GameState *game, int kind, int team, int player, float in)
 {
     GamePlayer *def = &game->players[team][player];
-    float swing = kind == GAME_DUEL_STRIP || kind == GAME_DUEL_RIDE ? DUEL_TACKLE_SWING : fmaxf(game_action_contact(def->action), 0.2f);
+    float swing = kind == GAME_DUEL_STRIP || kind == GAME_DUEL_RIDE || kind == GAME_DUEL_SHOULDER ? DUEL_TACKLE_SWING : fmaxf(game_action_contact(def->action), 0.2f);
     if (in > swing) in = swing;
     def->action_time = swing - in;      /* a quick one starts part-way through the swing */
+    def->shouldering = kind == GAME_DUEL_SHOULDER;
     game->duel_kind = kind;
     game->duel_team = team;
     game->duel_player = player;
     game->duel_time = in;
+}
+
+/* Alongside the carrier and going his way: near enough to put a shoulder into him. From in front it is a swing at the
+ * ball, from behind it is a free. */
+#define SHOULDER_ROOM 0.60f     /* m between two men with their shoulders together */
+static int alongside(const GamePlayer *def, const GamePlayer *carrier)
+{
+    float dx = def->x - carrier->x, dz = def->z - carrier->z, d = sqrtf(dx * dx + dz * dz), ahead;
+    if (d < 0.05f || d > 2.1f || player_speed_now(carrier) < 2.0f) return 0;
+    ahead = (dx * carrier->facing_x + dz * carrier->facing_z) / d;
+    return ahead > -0.26f && ahead < 0.60f;
+}
+
+static void bump(GamePlayer *p, float x, float z, float strength, float seconds)
+{
+    float d = fmaxf(sqrtf(x * x + z * z), 0.01f);
+    p->bump_x = x / d * strength;
+    p->bump_z = z / d * strength;
+    p->stumble_time = seconds;
 }
 
 static void knock_ball_loose(GameState *game, float vx, float vz, float vy, float delay, int def_team)
@@ -2610,9 +2653,15 @@ static void settle_duel(GameState *game)
     dx = def->x - carrier->x;
     dz = def->z - carrier->z;
     if (dx * dx + dz * dz > DUEL_REACH * DUEL_REACH) return;        /* he got away from it */
+    if (kind == GAME_DUEL_SHOULDER) {   /* the hit goes through both of them; the carrier gives more ground */
+        if (dx * dx + dz * dz > 1.25f * 1.25f) return;
+        bump(carrier, -dx, -dz, 1.0f, 0.45f);
+        bump(def, dx, dz, 0.6f, 0.30f);
+        return;
+    }
     if (kind == GAME_DUEL_RIDE) {       /* knocked off his stride, still on his feet, ball still his */
         separate_contact_pair(carrier, def, 0.92f, 0.55f);
-        carrier->stumble_time = 0.40f;
+        bump(carrier, -dx, -dz, 0.6f, 0.40f);
         return;
     }
     if (kind == GAME_DUEL_STRIP) {      /* flicked off his hurley, across his run */
@@ -2622,7 +2671,7 @@ static void settle_duel(GameState *game)
         knock_ball_loose(game, dx * 2.4f - fz * side * 1.6f + carrier->vel_x * 0.25f,
                          dz * 2.4f + fx * side * 1.6f + carrier->vel_z * 0.25f, 1.6f, 0.12f, team);
         carrier->action = GAME_ACT_NONE;
-        carrier->stumble_time = 0.55f;
+        bump(carrier, -dx, -dz, 0.6f, 0.55f);
         carrier->tackle_cooldown = fmaxf(carrier->tackle_cooldown, 0.8f);
         game->cpu_possession_time = 0.0f;
         game->team_possession_time[team] = 0.0f;
@@ -2658,7 +2707,16 @@ static void update_duel(GameState *game, float delta_time)
     if (game->ball_team == 1 - game->duel_team && game->ball_player >= 0) {
         const GamePlayer *carrier = &game->players[game->ball_team][game->ball_player];
         float dx = carrier->x - def->x, dz = carrier->z - def->z, d = sqrtf(dx * dx + dz * dz);
-        if (d > 0.01f) {
+        if (d > 0.01f && game->duel_kind == GAME_DUEL_SHOULDER) {      /* stride for stride, closing on him from the side */
+            float close = clampf((d - SHOULDER_ROOM) / fmaxf(game->duel_time, delta_time), 0.0f, 4.0f);
+            float vx = carrier->vel_x + dx / d * close, vz = carrier->vel_z + dz / d * close, v = sqrtf(vx * vx + vz * vz);
+            if (v > RUN_MOST) { vx *= RUN_MOST / v; vz *= RUN_MOST / v; }
+            def->x = clampf(def->x + vx * delta_time, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+            def->z = clampf(def->z + vz * delta_time, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+            def->facing_x = carrier->facing_x;
+            def->facing_z = carrier->facing_z;
+            tactical_observe_physics(&def->tactical_observation, TACTICAL_PHYSICS_CONTACT);
+        } else if (d > 0.01f) {
             float step = clampf((d - 1.0f) / fmaxf(game->duel_time, delta_time), 0.0f, 6.5f) * delta_time;
             def->facing_x = dx / d;
             def->facing_z = dz / d;
@@ -3448,6 +3506,10 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                             if (game->tactical_ai && !game->restart_pending) goto position_off_ball;  /* advantage */
                             return 1;
                         }
+                        if (roll > miss_at && game->tactical_ai && roll < miss_at + SHOULDER_SHARE && alongside(who, carrier)) {
+                            start_duel(game, GAME_DUEL_SHOULDER, def, tackler, DUEL_TACKLE_SWING);      /* no way to the ball: he leans on him */
+                            goto position_off_ball;
+                        }
                         if (roll > miss_at) {            /* tackle missed */
                             if (game->tactical_ai) goto position_off_ball;
                             return 1;
@@ -3456,7 +3518,7 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                     }
                     if (swung && game->tactical_ai) {
                         start_duel(game, !heavy && roll > 0.10f + (miss_at - 0.10f) * TACKLE_STRIP_SHARE ?
-                                   GAME_DUEL_RIDE : GAME_DUEL_STRIP, def, tackler, DUEL_TACKLE_SWING);
+                                   alongside(who, carrier) ? GAME_DUEL_SHOULDER : GAME_DUEL_RIDE : GAME_DUEL_STRIP, def, tackler, DUEL_TACKLE_SWING);
                         goto position_off_ball;
                     }
                     if (swung) {
@@ -4930,7 +4992,8 @@ static int step_human_actions(GameState *game, int team, int player_idx,
                     return 1;
                 }
                 if (game->tactical_ai) {
-                    start_duel(game, roll < (heavy ? 0.90f : 0.75f) ? GAME_DUEL_STRIP : GAME_DUEL_RIDE, team, player_idx,
+                    start_duel(game, roll < (heavy ? 0.90f : 0.75f) ? GAME_DUEL_STRIP :
+                               alongside(controlled, &game->players[1 - team][game->ball_player]) ? GAME_DUEL_SHOULDER : GAME_DUEL_RIDE, team, player_idx,
                                DUEL_TACKLE_SWING);
                 } else if (roll < (heavy ? 0.90f : 0.75f)) {         /* clean flick; bonus on a heavy touch */
                     game->ball_team = team;
@@ -5134,6 +5197,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
     }
 
     apply_running_inertia(game, delta_time);
+    carry_shoves(game, delta_time);
     keep_bodies_apart(game, delta_time);
     any_pickup = home.pickup || (away_in && away.pickup);
     update_ball(game, delta_time, any_pickup);

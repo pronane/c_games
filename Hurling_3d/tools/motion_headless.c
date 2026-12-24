@@ -834,6 +834,67 @@ static int validate_saves(void)
     return 1;
 }
 
+/* A defender running beside the carrier puts a shoulder in: their shoulders meet, the carrier goes over the other way,
+ * keeps the ball and comes upright again. */
+static int validate_shoulder(void)
+{
+    const float dt = 1.0f / 60.0f;
+    int side;
+    for (side = -1; side <= 1; side += 2) {
+        GamePlayer *def = &game.players[0][6], *car = &game.players[1][9];
+        AnimState *sd = &as[6], *sc = &as[GAME_TEAM_SIZE + 9];
+        float gap = -1.0f, over = 0.0f, last = 0.0f, worstStep = 0.0f, was = 0.0f;
+        int tick, k, hit = -1, kept = 1;
+        game_init(&game);
+        memset(as, 0, sizeof as);
+        game.tactical_ai = 1;
+        for (k = 0; k < GAME_TEAM_SIZE; k++) { game.players[0][k].x = 6.0f; game.players[1][k].x = 134.0f; }
+        car->x = car->last_x = 80.0f; car->z = car->last_z = 44.0f; car->facing_x = -1.0f; car->facing_z = 0.0f; car->vel_x = -6.0f;
+        def->x = def->last_x = 80.1f; def->z = def->last_z = 44.0f + 1.3f * (float)side; def->facing_x = -1.0f; def->facing_z = 0.0f; def->vel_x = -6.0f;
+        game.ball_team = game.prev_ball_team = 1; game.ball_player = game.prev_ball_player = 9;
+        for (tick = 0; tick < 90; tick++) {
+            int m, running;
+            if (tick == 10) {
+                def->action = GAME_ACT_TACKLE; def->action_time = 0.0f; def->action_released = 1; def->shouldering = 1;
+                game.duel_kind = GAME_DUEL_SHOULDER; game.duel_team = 0; game.duel_player = 6; game.duel_time = 0.30f;
+            }
+            running = game.duel_kind == GAME_DUEL_SHOULDER;
+            game_update_two(&game, NULL, NULL, dt);
+            if (hit < 0 && game.ball_team != 1) kept = 0;
+            worldDrawSerial++; headlessClock += dt;
+            for (m = 0; m < 2; m++) {
+                GamePlayer *p = m ? car : def;
+                AnimState *s = m ? sc : sd;
+                int clip; float t;
+                s->yawInit = 1; s->bodyYaw = s->faceYaw = yawOf(p->facing_x, p->facing_z);
+                s->speed = sqrtf(p->vel_x * p->vel_x + p->vel_z * p->vel_z);
+                advanceGait(s, p->vel_x, p->vel_z, dt);
+                desiredClip(m, m ? 9 : 6, p, s, dt, &clip, &t);
+                poseCharacter(s, clip, t, dt);
+            }
+            {
+                float tip = sqrtf(sc->leanX * sc->leanX + sc->leanZ * sc->leanZ);
+                worstStep = fmaxf(worstStep, fabsf(tip - was));
+                was = tip;
+                if (hit >= 0) over = fmaxf(over, tip);
+                last = tip;
+            }
+            if (running && game.duel_kind == GAME_DUEL_NONE) {
+                int a, b, up[2] = { boneArmUL, boneArmUR };
+                hit = tick;
+                gap = 9.0f;
+                for (a = 0; a < 2; a++) for (b = 0; b < 2; b++)
+                    gap = fminf(gap, Vector3Distance(boneWorld(sd, up[a], def->x, def->z, sd->bodyYaw), boneWorld(sc, up[b], car->x, car->z, sc->bodyYaw)));
+                if (car->stumble_time <= 0.0f || car->bump_z * (float)side >= 0.0f) { fprintf(stderr, "shoulder did not land\n"); return 0; }
+            }
+        }
+        printf("shoulder side %+d: lands after %.2f s, shoulder joints %.2f m apart, carrier tips %.2f rad and is back to %.3f; most in a frame %.3f\n",
+               side, (hit - 10) * dt, gap, over, last, worstStep);
+        if (hit < 0 || !kept || gap > 0.45f || over < 0.20f || last > 0.03f || worstStep > 0.12f) return 0;
+    }
+    return 1;
+}
+
 /* Two men under a dropping ball. The one who catches it has his hand on it and his feet off the ground; the one who
  * breaks it has his hurley there; and the ball does not jump when it changes from flight to hand. */
 static int validate_high_balls(void)
@@ -1248,6 +1309,7 @@ int main(int argc, char **argv)
         !validate_duels() ||
         !validate_saves() ||
         !validate_high_balls() ||
+        !validate_shoulder() ||
         !validate_sliotar_in_hand()) {
         fprintf(stderr, "Hurling motion model check failed\n");
         return 1;
