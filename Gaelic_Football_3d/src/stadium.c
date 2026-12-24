@@ -1027,6 +1027,31 @@ static void paintArc(Color *px, float cx, float cz, float r, float a0, float a1,
 
 /* Striped grass with every GAA marking baked in (Rule Book 2026, football;
  * the 65 m lines are hurling lines, shown as on shared county pitches). */
+/* Smooth random patches: 0..1, one value every `size` metres and eased between. */
+static float turfPatch(float x, float z, float size, unsigned seed)
+{
+    float fx = (x + 60.0f) / size, fz = (z + 60.0f) / size, u = fx - floorf(fx), v = fz - floorf(fz), a, b;
+    unsigned ix = (unsigned)floorf(fx) + seed * 131u, iz = (unsigned)floorf(fz) + seed * 57u;
+    u = u * u * (3.0f - 2.0f * u);
+    v = v * v * (3.0f - 2.0f * v);
+    a = rnd01(ix, iz) + (rnd01(ix + 1u, iz) - rnd01(ix, iz)) * u;
+    b = rnd01(ix, iz + 1u) + (rnd01(ix + 1u, iz + 1u) - rnd01(ix, iz + 1u)) * u;
+    return a + (b - a) * v;
+}
+
+/* How bare the ground is, 0..1: the goalmouths, the middle where the ball is thrown in, the penalty spots,
+ * and the line the men on the bench walk. */
+static float turfBare(float gx, float gz)
+{
+    float ex = fminf(gx, 140.0f - gx), ez = gz - 42.5f, bare;
+    if (ex < -1.0f) return 0.0f;
+    bare = 1.00f * expf(-(ex - 2.0f) * (ex - 2.0f) / 9.0f - ez * ez / 26.0f);
+    bare = fmaxf(bare, 0.45f * expf(-(ex - 13.0f) * (ex - 13.0f) / 7.0f - ez * ez / 7.0f));
+    bare = fmaxf(bare, 0.55f * expf(-(gx - 70.0f) * (gx - 70.0f) / 16.0f - ez * ez / 16.0f));
+    bare = fmaxf(bare, 0.42f * expf(-(gz - 1.0f) * (gz - 1.0f) / 2.2f) * expf(-(fabsf(gx - 70.0f) - 14.0f) * (fabsf(gx - 70.0f) - 14.0f) / 90.0f));
+    return bare;
+}
+
 static Texture2D makePitchTexture(void)
 {
     Color *px = RL_MALLOC(sizeof(Color) * PITCH_TEX_W * PITCH_TEX_H);
@@ -1034,18 +1059,22 @@ static Texture2D makePitchTexture(void)
     for (int y = 0; y < PITCH_TEX_H; y++)
         for (int x = 0; x < PITCH_TEX_W; x++) {
             float gx = x / s - PITCH_TEX_MARGIN, gz = y / s - PITCH_TEX_MARGIN;
-            int band = (int)floorf((gx + 70.0f) / 7.0f);           /* mown bands across the pitch */
-            int cross = (int)floorf((gz + 85.0f) / 10.625f);
-            float k = (band % 2 ? 1.0f : 0.86f) * (cross % 2 ? 1.0f : 0.965f);
-            float n = 0.92f + 0.16f * rnd01((unsigned)x, (unsigned)y) * 0.6f + 0.05f * rnd01((unsigned)(x / 7), (unsigned)(y / 7));
-            float wear = 1.0f;
-            {   /* goalmouth wear */
-                float ex = fminf(gx, 140 - gx), ez = gz - 42.5f;
-                float d2 = ex * ex * 0.5f + ez * ez * 0.15f;
-                if (ex > -1 && d2 < 30.0f) wear = 0.86f + 0.14f * d2 / 30.0f;
-            }
-            float r = 84 * k * n, g = 122 * k * n * wear, b = 52 * k * n;
-            if (wear < 1.0f) { r += (1 - wear) * 120; b += (1 - wear) * 60; }
+            float broad = turfPatch(gx, gz, 13.0f, 1u), mid = turfPatch(gx, gz, 4.2f, 2u), fine = turfPatch(gx, gz, 0.9f, 3u);
+            float edge = 0.20f * (turfPatch(gx, gz, 2.2f, 4u) - 0.5f);          /* the mower does not drive a ruler */
+            int band = (int)floorf((gx + edge + 70.0f) / 7.0f);           /* mown bands across the pitch */
+            int cross = (int)floorf((gz + edge + 85.0f) / 10.625f);
+            float k = (band % 2 ? 1.0f : 0.885f) * (cross % 2 ? 1.0f : 0.97f);
+            float n = 0.92f + 0.096f * rnd01((unsigned)x, (unsigned)y) + 0.05f * rnd01((unsigned)(x / 7), (unsigned)(y / 7));
+            float dry = Clamp((0.55f * broad + 0.45f * mid - 0.50f) * 2.6f, 0.0f, 1.0f);       /* paler, yellower patches */
+            float bare = Clamp(turfBare(gx, gz) * (0.55f + 0.9f * fine) * (0.7f + 0.6f * mid), 0.0f, 0.85f);
+            float r, g, b;
+            k *= 0.93f + 0.10f * mid + 0.05f * fine;
+            r = (82.0f + 13.0f * dry) * k * n;
+            g = (118.0f + 1.0f * dry) * k * n;
+            b = (47.0f - 3.0f * dry) * k * n;
+            r += (116.0f * n - r) * bare;
+            g += (98.0f * n - g) * bare;
+            b += (62.0f * n - b) * bare;
             px[y * PITCH_TEX_W + x] = (Color){ (unsigned char)Clamp(r, 0, 255), (unsigned char)Clamp(g, 0, 255), (unsigned char)Clamp(b, 0, 255), 255 };
         }
     const float LW = 0.10f, L = GAME_PITCH_LENGTH, Wd = GAME_PITCH_WIDTH, cz = Wd * 0.5f;
