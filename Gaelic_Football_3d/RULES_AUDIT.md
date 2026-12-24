@@ -32,6 +32,9 @@ one is broken without a whistle. `test_rules_2026` in `tests/core_tests.c` check
 | 4.21 Taker plays it again | Could, once 3.5 m away | Not until somebody else has touched it |
 | End of a half | On the clock, even with the ball in the air | A kick in the air counts, and a free in range, 45 or penalty already given is taken |
 
+**One rule is the owner's (24 Dec 2026).** For a kick-out everybody but the kicker is outside the 20 m line and its arc. The
+guide only asks for 13 m from the ball, so this is stricter and never breaks it.
+
 **Already right:** four steps, one bounce between solos, 13 m at frees and kick-outs, the kick-out from the 20 m line and past
 the arc, sideline kicks from outside the line, both marks, the goalkeeper's back-pass, 50 m for dissent, the cards and the
 sin bin, extra time and penalties.
