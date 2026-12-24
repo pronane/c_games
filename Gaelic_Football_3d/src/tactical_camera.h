@@ -592,4 +592,123 @@ static inline int tcs_card_on_scores(TcsCard *c, const int prevG[2], const int p
     return 0;
 }
 
+/* ---- close-ups while the ball is dead (#695, #1031) ------------------------------------------
+ * As on television: the scorer jogging away, the man who kicked it wide, the man booked, the man brought
+ * down. Only in a match being watched, only between the whistle and the next kick, at most one each time,
+ * and always back on the gantry before the taker is ready. Reads the match and never writes to it. */
+#define TCS_CLOSE_AFTER 0.9f        /* seconds: see the ball over the bar, or the free given, first */
+#define TCS_CLOSE_LONGEST 2.6f
+#define TCS_CLOSE_LEAST 1.0f
+#define TCS_CLOSE_FAR 9.0f          /* metres from the man */
+
+typedef struct TcsCloseUp {
+    int team, player;               /* who; team -1 nobody */
+    float wait, age;                /* until it starts; since it did */
+    float turn;                     /* angle off his face, radians */
+    int on, event;
+    float event_time;
+    TcsVec3 pos, tgt;
+    float fovy;
+} TcsCloseUp;
+
+static inline int tcs_close_dead_ball(const GameState *g)
+{
+    return g->restart_pending && g->restart_time <= 0.0f && !g->shootout_active && g->restart_type != GAME_RESTART_PENALTY;
+}
+
+/* Is somebody else standing in the picture between the lens and him? */
+static inline int tcs_close_blocked(const GameState *g, int team, int player, TcsVec3 pos, TcsVec3 tgt)
+{
+    TcsVec3 line = tcs_vsub(tgt, pos);
+    float len2 = line.x * line.x + line.z * line.z;
+    int k;
+    for (k = 0; k <= 2 * GAME_TEAM_SIZE; k++) {
+        int ref = k == 2 * GAME_TEAM_SIZE;
+        const GamePlayer *p = ref ? NULL : &g->players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+        TcsVec3 at;
+        float u, dx, dz;
+        if (!ref && (p->off || (k / GAME_TEAM_SIZE == team && k % GAME_TEAM_SIZE == player))) continue;
+        at = ref ? tcs_world_of(g->referee.x, 0.0f, g->referee.z) : tcs_world_of(p->x, 0.0f, p->z);
+        u = len2 > 0.01f ? ((at.x - pos.x) * line.x + (at.z - pos.z) * line.z) / len2 : 0.0f;
+        if (u < -0.05f || u > 0.93f) continue;
+        dx = pos.x + line.x * u - at.x;
+        dz = pos.z + line.z * u - at.z;
+        if (dx * dx + dz * dz < 0.9f * 0.9f) return 1;
+    }
+    return 0;
+}
+
+/* Returns 1 while the close-up is the picture. */
+static inline int tcs_close_step(TcsCloseUp *c, const GameState *g, float dt)
+{
+    const GamePlayer *p;
+    TcsVec3 man, want;
+    int fresh = g->event != GAME_EVENT_NONE && ((int)g->event != c->event || g->event_time > c->event_time + 0.05f);
+    c->event = (int)g->event;
+    c->event_time = g->event_time;
+    if (fresh) {
+        int team = -1, player = -1;
+        switch (g->event) {
+        case GAME_EVENT_POINT: case GAME_EVENT_TWO_POINT: case GAME_EVENT_GOAL: case GAME_EVENT_WIDE:
+            team = g->last_release_team; player = g->last_release_player; break;
+        case GAME_EVENT_YELLOW_CARD: case GAME_EVENT_BLACK_CARD: case GAME_EVENT_RED_CARD:
+            team = g->card_team; player = g->card_player; break;
+        case GAME_EVENT_FOUL_TACKLE: case GAME_EVENT_TACKLE_BEHIND: case GAME_EVENT_TACKLE_SHOULDER:
+            team = g->prev_ball_team; player = g->prev_ball_player; break;
+        default: break;
+        }
+        if (team >= 0 && team < 2 && player >= 0 && player < GAME_TEAM_SIZE && !g->players[team][player].off) {
+            c->team = team;
+            c->player = player;
+            c->wait = TCS_CLOSE_AFTER;
+            c->age = 0.0f;
+            c->on = 0;
+        }
+    }
+    if (c->team < 0) return 0;
+    p = &g->players[c->team][c->player];
+    if (!tcs_close_dead_ball(g) || p->off || (c->on && c->age >= TCS_CLOSE_LONGEST)) {
+        if (c->on || c->wait <= 0.0f || !g->restart_pending) { c->team = -1; c->on = 0; return 0; }
+    }
+    man = tcs_world_of(p->x, p->action == GAME_ACT_FALL ? 0.75f : 1.32f, p->z);
+    if (!c->on) {
+        int k;
+        float face = atan2f(p->facing_x, p->facing_z);
+        static const float turn[4] = { 0.55f, -0.55f, 1.05f, -1.05f };
+        c->wait -= dt;
+        if (c->wait > 0.0f || !tcs_close_dead_ball(g)) return 0;
+        for (k = 0; k < 4; k++) {       /* from in front, a little to one side, with nobody in the way */
+            float a = face + turn[k];
+            c->pos = tcs_v3(man.x + sinf(a) * TCS_CLOSE_FAR, 1.75f, man.z + cosf(a) * TCS_CLOSE_FAR);
+            if (fabsf(c->pos.x) < GAME_PITCH_LENGTH * 0.5f + 3.0f && fabsf(c->pos.z) < GAME_PITCH_WIDTH * 0.5f + 2.0f &&
+                !tcs_close_blocked(g, c->team, c->player, c->pos, man)) break;
+        }
+        if (k == 4) { c->team = -1; return 0; }
+        c->turn = turn[k];
+        c->tgt = man;
+        c->on = 1;
+        c->age = 0.0f;
+    }
+    c->age += dt;
+    {       /* he usually turns away to jog back: come round slowly to keep his face in the picture */
+        float now = atan2f(c->pos.x - man.x, c->pos.z - man.z), off = atan2f(p->facing_x, p->facing_z) + c->turn - now;
+        off -= 6.2831853f * floorf((off + 3.1415927f) / 6.2831853f);
+        off = tm_clampf(off, -0.9f * dt, 0.9f * dt);
+        want = tcs_v3(man.x + sinf(now + off) * TCS_CLOSE_FAR, 0.0f, man.z + cosf(now + off) * TCS_CLOSE_FAR);
+        {
+            float far = sqrtf((c->pos.x - man.x) * (c->pos.x - man.x) + (c->pos.z - man.z) * (c->pos.z - man.z));
+            c->pos.x = man.x + sinf(now + off) * far;
+            c->pos.z = man.z + cosf(now + off) * far;
+        }
+    }
+    want.y = 1.75f;
+    c->pos = tcs_vlerp(c->pos, want, 1.0f - expf(-1.6f * dt));      /* walks with him, loosely */
+    c->tgt = tcs_vlerp(c->tgt, man, 1.0f - expf(-9.0f * dt));
+    {
+        float d = tcs_vlen(tcs_vsub(c->tgt, c->pos));
+        c->fovy = 2.0f * atanf(1.28f / (d > 3.0f ? d : 3.0f)) * 57.29578f;      /* head to boot, with room */
+    }
+    return 1;
+}
+
 #endif /* GF_TACTICAL_CAMERA_H */

@@ -673,6 +673,54 @@ static void test_score_card(void)
     }
 }
 
+/* ---------- 4d. close-ups while the ball is dead ---------- */
+
+static void test_close_ups(void)
+{
+    enum { SEEDS = 20, TICKS = 7200 };
+    int seed, tick, shots = 0, whistles = 0, live = 0, late = 0, off_centre = 0, blocked = 0, frames = 0;
+    float longest = 0.0f, smallest = 9.0f, largest = 0.0f;
+    for (seed = 0; seed < SEEDS; seed++) {
+        static GameState g;
+        TcsCloseUp c;
+        int was = 0, pending = 0;
+        memset(&c, 0, sizeof c);
+        c.team = -1;
+        start_ai_match(&g, 424242u + (unsigned)seed * 7919u);
+        for (tick = 0; tick < TICKS; tick++) {
+            int on;
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            on = tcs_close_step(&c, &g, 1.0f / 60.0f);
+            whistles += g.restart_pending && !pending;
+            pending = g.restart_pending;
+            shots += on && !was;
+            was = on;
+            if (!on) continue;
+            frames++;
+            live += !g.restart_pending || g.ball.in_flight;
+            late += g.restart_time > 0.02f;             /* the taker is ready: the picture must be the pitch */
+            longest = fmaxf(longest, c.age);
+            {
+                const GamePlayer *p = &g.players[c.team][c.player];
+                TcsVec3 man = tcs_world_of(p->x, 1.0f, p->z), to = tcs_vnorm(tcs_vsub(man, c.pos)), look = tcs_vnorm(tcs_vsub(c.tgt, c.pos));
+                float d = tcs_vlen(tcs_vsub(man, c.pos)), tall = 1.8f / (2.0f * d * tanf(c.fovy * 0.5f / 57.29578f));
+                off_centre += tcs_vdot(to, look) < cosf(c.fovy * 0.45f / 57.29578f);
+                smallest = fminf(smallest, tall);
+                largest = fmaxf(largest, tall);
+                blocked += tcs_close_blocked(&g, c.team, c.player, c.pos, man);
+            }
+        }
+    }
+    printf("close-ups: %d in %d matches of 2 minutes (%d stoppages), longest %.1f s; the man fills %.0f to %.0f%% of the height; "
+           "off centre %d, somebody across him %d of %d frames; with the ball live %d, after the taker is ready %d\n",
+           shots, SEEDS, whistles, longest, 100.0f * smallest, 100.0f * largest, off_centre, blocked, frames, live, late);
+    assert(shots >= SEEDS && shots <= whistles);
+    assert(live == 0 && late == 0);
+    assert(longest <= TCS_CLOSE_LONGEST + 0.05f);
+    assert(smallest > 0.45f && largest < 0.95f);
+    assert(off_centre * 50 < frames && blocked * 5 < frames);
+}
+
 int main(void)
 {
     test_map_transform();
@@ -682,6 +730,7 @@ int main(void)
     test_camera_sequences();
     test_match_framing();
     test_play_framing();
+    test_close_ups();
     test_sim_invariance();
     test_score_card();
     printf("tactical_map_camera_tests: all passed\n");

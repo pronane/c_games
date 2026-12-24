@@ -111,6 +111,10 @@ like the CPU is glued to your back. It does not change the renderer to another e
 - **On the ground.** A carrier held by two men or more is often brought down on top of the ball, and a loose
   ball with men on both sides is fought for: up to two from each side get down over it until somebody comes up
   with it, it squirts out, or the referee blows. A man who goes down has to get up again.
+- **Close-ups.** In a match you watch, the picture cuts to the scorer, the man who kicked it wide, the free-taker
+  or the man booked while the ball is dead: at most 2.6 s, and always back on the gantry before the kick.
+- **Kicks.** Six kicks off either foot (`KICK_CLIPS`). The leg is fastest at the ball and eases out of the
+  follow-through; `validate_every_kick()` measures all of them on the real model.
 - **Whole matches.** `make full-match-probe` plays twelve full AI matches, throw-in to final whistle, and fails if
   play breaks or gets stuck, one side always wins, the carrier is left alone or men swarm to the ball. It
   found that a side set up to press won every match; the three team shapes are now within a couple of points

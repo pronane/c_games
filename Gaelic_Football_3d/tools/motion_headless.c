@@ -634,6 +634,92 @@ static int validate_kick_plant(void)
     return ok;
 }
 
+/* #1046: every kick the game can draw, off either foot, on the run and from a stand, through the same steps as the
+ * renderer. Which clip plays, whether the boot is really travelling at the ball when the rules let it go, whether
+ * the standing foot stays put, the feet stay out of the ground and the knees bend the right way. */
+static int validate_every_kick(void)
+{
+    static const char *name[KICK_TAKES] = { "run", "jab", "long", "shot", "hook", "outside" };
+    /* where he is, which way it goes and how hard: enough for kickTakeFor() to choose each one */
+    static const struct { float x, z, dx, dz, speed; } from[KICK_TAKES] = {
+        { 60, 42.5f, 1, .5f, 24 }, { 60, 42.5f, 1, .5f, 18 }, { 60, 42.5f, 1, .5f, 28 },
+        { 115, 42.5f, 1, 0, 24 }, { 115, 56, 1, -.54f, 24 }, { 115, 29, 1, .54f, 24 } };
+    const float dt = 1.0f / 60.0f, contact = game_action_contact(GAME_ACT_KICK), length = game_action_duration(GAME_ACT_KICK);
+    GameState original = game;
+    int take, left, moving, ok = 1, seen = 0;
+    if (clipIdx[C_LEFT_KICK_0] < 0) buildLeftKicks();
+    for (take = 0; take < KICK_TAKES; ++take)
+        for (left = 0; left < 2; ++left)
+            for (moving = 0; moving < 2; ++moving) {
+                int who = left ? 11 : 9, frame, right = !left, isLeft = 0, got, clip = -1, bad = 0;
+                int strike = right ? boneFootR : boneFootL, stand = right ? boneFootL : boneFootR;
+                const int thigh[2] = { boneThighL, boneThighR }, calf[2] = { boneCalfL, boneCalfR }, foot[2] = { boneFootL, boneFootR };
+                const float speed = moving ? 4.2f : 0.0f;
+                AnimState keep = as[who], *s = &as[who];
+                GamePlayer *p;
+                float fastest = 0, when = 0, at_ball = 0, slip = 0, lowest = 9, through = 0, back = 0, boot = 0, knee = 0;
+                Vector3 was = {0}, stood = {0};
+                game_init(&game);
+                game.ball_team = 0; game.ball_player = who; game.human_team[0] = 0;
+                p = &game.players[0][who];
+                p->x = from[take].x; p->z = left ? 85.0f - from[take].z : from[take].z;
+                p->action = GAME_ACT_KICK;
+                p->release_dx = from[take].dx; p->release_dz = left ? -from[take].dz : from[take].dz;
+                p->release_speed = from[take].speed; p->release_lift = 8;
+                p->vel_x = speed; p->facing_x = 1; p->facing_z = 0;
+                got = kickTakeFor(0, who, p, &isLeft);
+                memset(s, 0, sizeof *s);
+                s->speed = s->localVz = speed; s->bodyYaw = s->faceYaw = s->drawFace = PI / 2; s->yawInit = 1; s->blend = 1; s->gaitDirZ = 1;
+                s->clip = s->prevClip = moving ? C_RUN_BALL : C_IDLE;
+                for (frame = 0; (float)frame * dt < length; ++frame) {
+                    float t = (float)frame * dt, ct, v;
+                    Vector3 f, g;
+                    p->action_time = t;
+                    p->x = from[take].x + speed * t;
+                    s->lastX = p->x; s->lastZ = p->z;
+                    advanceGait(s, p, dt);
+                    desiredClip(0, who, p, s, dt, &clip, &ct);
+                    sampleClip(clip, ct, s->pose);
+                    runGait(s, clip);
+                    shapeKick(s);
+                    plantKickingBase(s, clip);
+                    s->clip = clip;
+                    f = Vector3Scale(s->pose[strike].translation, bodySize(s)); g = Vector3Scale(s->pose[stand].translation, bodySize(s));     /* as drawn */
+                    if (!finite3(f) || !finite3(g)) return 0;
+                    v = frame ? Vector3Distance(f, was) / dt : 0;
+                    if (frame && fabsf(t - contact) < 0.12f && v > fastest) { fastest = v; when = t - 0.5f * dt; }
+                    if (frame && fabsf(t - contact) < 0.6f * dt) { at_ball = v; boot = f.y; }
+                    if (t < contact) back = fminf(back, f.z - s->pose[bonePelvis].translation.z * bodySize(s));
+                    else through = fmaxf(through, f.y);
+                    if (fabsf(t - contact) <= 0.09f) {
+                        Vector3 w = { g.x, 0, g.z + speed * t };
+                        if (stood.y > 0) slip += hypotf(w.x - stood.x, w.z - stood.z);
+                        stood = w; stood.y = 1;
+                    }
+                    for (int side = 0; side < 2; ++side) {
+                        Vector3 h = s->pose[thigh[side]].translation, k = s->pose[calf[side]].translation, a = s->pose[foot[side]].translation;
+                        Vector3 d1 = Vector3Normalize(Vector3Subtract(k, h)), d2 = Vector3Normalize(Vector3Subtract(a, k));
+                        lowest = fminf(lowest, a.y * bodySize(s));
+                        knee = fminf(knee, d1.y * d2.z - d1.z * d2.y);       /* below 0 the shin is ahead of the thigh */
+                    }
+                    was = f;
+                }
+                if (got != (take == KICK_RUN && !moving ? KICK_SHOT : take) || isLeft != left) bad |= 1;
+                if (fabsf(when - contact) > 0.07f || at_ball < 0.55f * fastest || fastest < 3.0f) bad |= 2;
+                if (slip > 0.12f) bad |= 4;
+                if (lowest < 0.060f) bad |= 8;
+                if (knee < -0.20f) bad |= 16;
+                printf("every_kick take=%s foot=%s moving=%d clip=%s fastest_mps=%.1f at_ball_mps=%.1f timing_ms=%+.0f boot_m=%.2f back_m=%.2f through_m=%.2f stand_slip_cm=%.1f low_ankle_m=%.3f knee_past_straight=%.2f bad=%d\n",
+                       name[take], left ? "left" : "right", moving, clip < C_LEFT_KICK_0 ? CLIP_NAMES[clip] : "mirrored", fastest, at_ball,
+                       (when - contact) * 1000, boot, back, through, slip * 100, lowest, knee, bad);
+                if (bad) ok = 0;
+                seen++;
+                as[who] = keep;
+            }
+    game = original;
+    return ok && seen == KICK_TAKES * 4;
+}
+
 /* Exercise the exact moving-review input schedule against the rules at all
  * supported rates. This does not validate rendering or a contested match. */
 static int validate_moving_kick_fixture(const char *mode, int fps)
@@ -2681,7 +2767,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Kick take policy wrong: default must be the running kick (GF_KICK_MESHY_KICK=1 is comparison-only)\n");
         return 1;
     }
-    if (!validate_carry_review_fixture() || !validate_kick_plant() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||
+    if (!validate_carry_review_fixture() || !validate_kick_plant() || !validate_every_kick() || !validate_kick_anchor_draw_guard() || !validate_kick_modes(legacyKick) ||
         !validate_bounce_lean_and_contact() || !validate_fend_off_carry() || !validate_phase1_kick_solo_handpass()) { fprintf(stderr, "Kick/bounce/carry lifecycle check failed\n"); return 1; }
     UnloadModelAnimations(anims, animCount);
     puts("Headless motion checks passed (no rendering or visual validation).");
