@@ -72,7 +72,10 @@ like the CPU is glued to your back. It does not change the renderer to another e
   stop the player: he brakes through them and runs on. Placed kicks, kick-outs and penalties still
   start from a stand. A chest-high pass is taken in stride, without a leap. A CPU carrier runs
   with solos and the odd bounce, bends around defenders, and hand-passes when he is closed down
-  or has had his run; he kicks when a long ball is on. `make possession-probe` measures all of
+  or has had his run; he kicks when a long ball is on. In space, or on a counter-attack, he keeps
+  going. Against a set defence the ball is worked around the 40 m arc and back until a man is free
+  inside, there is a gap to run at, or a clear two-pointer; the defenders get back, hold their
+  line and stand the carrier up. `make possession-probe` measures all of
   this over ten seeded AI matches and fails if carriers go back to standing still.
 - **CPU tackling.** A defender waits about 0.7 s inside range before he commits (0.2 s in the
   match AI, where the carrier keeps moving). About half of the clean tackles are ridden: the

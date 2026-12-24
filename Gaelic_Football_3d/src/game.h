@@ -413,6 +413,10 @@ typedef struct GameState {
     float team_possession_time[2];
     float tick_seconds;     /* length of the tick being stepped */
     float carry_budget;     /* #1050: seconds the CPU carrier wants to run with this ball */
+    float arc_time;         /* seconds this attack has been worked around the scoring arc; 0 not at it */
+    float arc_drive;        /* seconds left of a run at the gap */
+    int arc_team;
+    int arc_side;           /* +1 / -1: the way round the arc the ball is going (towards +z / -z) */
     float scramble_time;    /* seconds left of a fight for a ball on the ground; 0 none */
     int scramble_team;      /* the side that had it, or got there first */
     int scramble_winner;    /* once it is over: 1 + the side that comes up with it, 0 nobody */
