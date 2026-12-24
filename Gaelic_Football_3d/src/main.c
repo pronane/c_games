@@ -5876,7 +5876,7 @@ static void drawHUD(int sw, int sh)
                         game.restart_type == GAME_RESTART_SIDELINE ? "SIDELINE KICK" :
                         game.restart_type == GAME_RESTART_FORTY_FIVE ? "45m FREE (1 point)" :
                         game.restart_type == GAME_RESTART_PENALTY ?
-                        TextFormat("PENALTY: aim, F / Y shoot  |  Keeper %s", game.penalty_keeper_rush ? "RUSHING" : "ON LINE") : "RESTART";
+                        TextFormat("PENALTY: aim, F / Y shoot  |  Keeper %s", game.penalty_keeper_rush ? "SET TO SPRING" : "HOLDING") : "RESTART";
         int w = MeasureText(r, 24);
         DrawRectangle(sw / 2 - w / 2 - 10, row, w + 20, 34, (Color){ 0, 0, 0, 160 });
         DrawText(r, sw / 2 - w / 2, row + 6, 24, game.ball_team == 0 ? SKYBLUE : PINK);

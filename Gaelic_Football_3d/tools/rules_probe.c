@@ -117,7 +117,6 @@ int main(int argc, char **argv)
         static GameState g;
         float clock = 0.0f, short_of[2] = { 0, 0 };
         int points[2] = { 0, 0 }, goals[2] = { 0, 0 }, bounced = 0, action = 0, holder = -1, t, touched_by_mate = 0, by_defender = 0;
-        int solos = 0;
         seed_now = ((unsigned)m + 1u) * 2654435761u;
         memset(&last, 0, sizeof last);
         last.team = last.player = -1;
@@ -136,7 +135,7 @@ int main(int argc, char **argv)
                 const GamePlayer *c = &g.players[g.ball_team][g.ball_player];
                 look(STEPS, g.steps_carried > 4);
                 if (c->action != action && c->action == GAME_ACT_BOUNCE) look(BOUNCES, bounced++ > 0);
-                if (c->action != action && c->action == GAME_ACT_SOLO) { bounced = 0; solos++; }
+                if (c->action != action && c->action == GAME_ACT_SOLO) bounced = 0;
                 action = c->action;
                 if (now != holder && was_team < 0) {        /* somebody has just taken it */
                     int set = last.restart != GAME_RESTART_NONE && last.restart != GAME_RESTART_THROW_IN;
