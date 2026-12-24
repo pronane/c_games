@@ -151,6 +151,8 @@ int main(int argc, char **argv)
                         int away = g.ball_team == 0 ? c->x > LONG * 0.5f : c->x < LONG * 0.5f;
                         look(BACK_PASS, !away && !(in && from));
                     }
+                    last.team = -1;     /* that kick or pass is over: what comes loose from here is a new ball */
+                    last.restart = GAME_RESTART_NONE;
                 }
             }
             holder = now;
