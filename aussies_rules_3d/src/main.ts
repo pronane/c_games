@@ -51,6 +51,7 @@ import {
   getPlayerContactBoneWorldPos,
   syncPlayerViews,
   syncReplayPlayerViews,
+  kickDrop,
   triggerOneShot,
   triggerTackle,
   markStyle,
@@ -1726,13 +1727,7 @@ class Game {
     let handWorldPos: { x: number; y: number; z: number } | null = null;
     if (holder) {
       const holderView = this.views.get(holder.id);
-      let kickDropBlend = 0;
-      if (holder.disposalWindup?.kind === 'kick') {
-        const dur = Math.max(0.05, holder.disposalWindup.duration);
-        kickDropBlend = Math.min(1, Math.max(0, 1 - holder.disposalWindup.remaining / dur)) * 0.72;
-      } else if (holder.id === sim.controlledId && frame.kickHeld) {
-        kickDropBlend = Math.min(0.65, sim.kickCharge * 0.65);
-      }
+      const kickDropBlend = kickDrop(holder.disposalWindup, holder.id === sim.controlledId && frame.kickHeld ? sim.kickCharge : 0);
       handWorldPos = getPlayerContactBoneWorldPos(
         holderView,
         kickDropBlend > 0 ? 'kick' : 'carry',

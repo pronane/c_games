@@ -155,6 +155,9 @@ describe('a set shot', () => {
     expect(sim.state.phase).toBe('freeKick');
     expect(Math.hypot(man.x - fk.markX, man.z - fk.markZ)).toBeLessThan(3.2);
     run(sim, 1, { kickReleased: true });
+    // The leg is drawn back already, so the ball goes within a tenth of a second.
+    expect(man.disposalWindup?.asked?.setShot).toBe(true);
+    run(sim, 6);
     expect(sim.state.phase).toBe('live');
     expect(sim.state.ball.kickedById).toBe(man.id);
   });
