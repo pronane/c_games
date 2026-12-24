@@ -708,7 +708,7 @@ class Game {
         host.phase = 'menu';
         // Menus stay hidden; TV scorebar + radar HUD are shown inside the unedited MP4.
         document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
-        for (const id of ['touch-ui', 'playerTag', 'hint', 'offscreen', 'simDebug']) {
+        for (const id of ['touch-ui', 'playerTag', 'hint', 'offscreen', 'offtarget', 'simDebug']) {
           document.getElementById(id)?.classList.add('hidden');
         }
         document.getElementById('callout')?.classList.remove('show');
@@ -1081,8 +1081,8 @@ class Game {
   }
 
   /** Edge arrow that points at your player when he leaves the frame. */
-  private updateOffscreenArrow(p: PlayerState | null): void {
-    const el = document.getElementById('offscreen');
+  private updateOffscreenArrow(p: PlayerState | null, id: 'offscreen' | 'offtarget' = 'offscreen', label = `#${p?.number}`): void {
+    const el = document.getElementById(id);
     if (!el) return;
     if (!p) {
       el.classList.add('hidden');
@@ -1115,10 +1115,10 @@ class Game {
     const t = Math.min(tx, ty);
     el.style.left = `${W / 2 + dx * t}px`;
     el.style.top = `${H / 2 + dy * t}px`;
-    const arrow = document.getElementById('offscreenArrow');
+    const arrow = document.getElementById(`${id}Arrow`);
     if (arrow) arrow.style.transform = `rotate(${Math.atan2(dy, dx) + Math.PI / 2}rad)`;
-    const num = document.getElementById('offscreenNum');
-    if (num) num.textContent = `#${p.number}`;
+    const num = document.getElementById(`${id}Num`);
+    if (num) num.textContent = label;
     el.classList.remove('hidden');
   }
 
@@ -1583,6 +1583,9 @@ class Game {
       }
     }
     this.updateOffscreenArrow(controlled);
+    const kickTo = carrierIsHuman && controlled ? sim.state.players.find((p) => p.id === sim.kickTargetId) ?? null : null;
+    this.updateOffscreenArrow(kickTo, 'offtarget',
+      kickTo && controlled ? `KICK #${kickTo.number} · ${Math.round(Math.hypot(kickTo.x - controlled.x, kickTo.z - controlled.z))} m` : '');
 
     // ball mesh: align carry/windup to contact bones and bridge releases/catches smoothly
     const b = sim.state.ball;
@@ -1635,6 +1638,7 @@ class Game {
     // it exactly as far as the ball moved and no further (#694).
     this.ballTrace?.push(this.ballMesh.position);
 
+    this.broadcast.kickTargetId = carrierIsHuman ? sim.kickTargetId : -1;
     this.broadcast.update(
       dt,
       sim.state,

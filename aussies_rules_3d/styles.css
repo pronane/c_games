@@ -642,7 +642,8 @@ select {
 
 
 /* Off-screen control arrow — points toward the player you control */
-#offscreen {
+#offscreen,
+#offtarget {
   position: fixed;
   z-index: 26;
   display: flex;
@@ -651,8 +652,10 @@ select {
   pointer-events: none;
   transform: translate(-50%, -50%);
 }
-#offscreen.hidden { display: none; }
-#offscreenArrow {
+#offscreen.hidden,
+#offtarget.hidden { display: none; }
+#offscreenArrow,
+#offtargetArrow {
   width: 0;
   height: 0;
   border-left: 15px solid transparent;
@@ -661,12 +664,16 @@ select {
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
   transform-origin: 50% 66%;
 }
-#offscreenNum {
+#offscreenNum,
+#offtargetNum {
   color: #ffd23f;
   font-weight: 800;
   font-size: 15px;
   text-shadow: 0 2px 4px #000;
 }
+/* The kick assist is orange on the ground too. */
+#offtargetArrow { border-bottom-color: #ff8c1a; border-left-width: 10px; border-right-width: 10px; border-bottom-width: 17px; }
+#offtargetNum { color: #ffb066; font-size: 12px; }
 
 /* Title screen rides on top of the AI-vs-AI attract match */
 #screen-title {
@@ -789,6 +796,7 @@ select {
 #hud.spectator #playerTag,
 #hud.spectator #hint,
 #hud.spectator #offscreen,
+#hud.spectator #offtarget,
 #hud.spectator #charge,
 #hud.spectator #callout,
 #hud.spectator #subcallout,
@@ -826,4 +834,5 @@ select {
 #hud.replaying #playerTag,
 #hud.replaying #hint,
 #hud.replaying #offscreen,
+#hud.replaying #offtarget,
 #hud.replaying #lowerThird { display: none !important; }

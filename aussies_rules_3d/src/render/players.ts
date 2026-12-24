@@ -72,6 +72,13 @@ export function variantPrefixes(scene: THREE.Object3D): string[] {
   return [...found].sort((a, b) => parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10));
 }
 
+/**
+ * Bodies are drawn a little larger than life. An Australian rules ground is more than twice the size of a
+ * soccer pitch, so the camera has to stand further off; this gives back some of what that costs. The ball,
+ * the ground and every distance in the match stay as they are.
+ */
+export const BODY_SCALE = 1.15;
+
 /** Small, fixed height differences, so players who share a face do not look like copies. */
 export function playerStature(id: number): number {
   return 0.975 + 0.055 * (((id * 7) % 11) / 10);
@@ -289,7 +296,7 @@ export function createPlayerViews(
     const lodKits = collectLodKits(root);
     if (lodKits.length) setLodLevel(lodKits, 0);
     tintKits(root, p.team, teams, p.number);
-    root.scale.setScalar(playerStature(p.id));
+    root.scale.setScalar(BODY_SCALE * playerStature(p.id)); // the running legs read this, so feet still hold
     root.position.set(p.x, 0, p.z);
     root.rotation.y = playerModelYaw(p.facing);
 
