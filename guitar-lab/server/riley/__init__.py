@@ -101,9 +101,15 @@ def decode(out: dict, window_s: float = 20.0, audio=None, sr=None):
     When ``audio`` is passed and the automatic tone guess says distorted, a
     sustain correction from ``server.riley.sustain`` also runs. Clean, crunch
     and uncertain audio, and a call with no audio, keep the reverb rule alone.
-    Returns (notes, info): info gives the share of the audio decoded as heavy reverb."""
+    A whole-file pile of same-pitch retriggers also collapses held repeats and
+    drops octave ghosts, including when the tone guess called that pile clean.
+    Returns (notes, info): info gives the share of the audio decoded as heavy
+    reverb, and the per-window effect guess."""
+    from .effects import classify_track, track_family
     from .sustain import (
-        REPEAT_KEEP_DRY, REPEAT_STRICT, join_short_dips, same_pitch_repeat_fraction, tone_is_distorted,
+        REPEAT_KEEP_DRY, REPEAT_STRICT, collapse_held_repeats, drop_octave_ghosts,
+        collapse_pile, join_short_dips, pile_collapse_enabled,
+        same_pitch_repeat_fraction, tone_is_distorted,
     )
     loose = notes_from_posteriors(out)
     strict = notes_from_posteriors(out, onset=WET_ONSET)
@@ -117,11 +123,13 @@ def decode(out: dict, window_s: float = 20.0, audio=None, sr=None):
         return [n for n in notes if a <= n['time'] < b]
 
     notes, wet_windows, ratios, strict_windows = [], 0, [], 0
+    wet_flags = []
     for a, b in zip(edges[:-1], edges[1:]):
         ratio = count(loose, a, b) / max(count(strict, a, b), 1)
         wet = ratio > WET_RATIO and count(loose, a, b) >= 8   # a near-empty stretch decides nothing
         ratios.append(ratio)
         wet_windows += wet
+        wet_flags.append(wet)
         use_strict = wet
         if distorted:
             fraction = same_pitch_repeat_fraction(_in(dry, a, b), _in(strict, a, b))
@@ -134,11 +142,33 @@ def decode(out: dict, window_s: float = 20.0, audio=None, sr=None):
     n_joined = 0
     if distorted:
         notes, n_joined = join_short_dips(notes, out.get('frame_output'), out.get('reg_onset_output'))
+    n_collapsed = n_ghosts = 0
+    duration_s = (len(audio) / float(sr or SAMPLE_RATE)) if audio is not None else 0.0
+    piled = collapse_pile(dry, strict, notes, duration_s)
+    if piled and audio is not None and pile_collapse_enabled():
+        notes, n_collapsed = collapse_held_repeats(
+            notes, out.get('frame_output'), audio, sr or SAMPLE_RATE)
+        notes, n_ghosts = drop_octave_ghosts(notes, out.get('reg_onset_output'))
     total = len(edges) - 1
     whole = len(loose) / max(len(strict), 1)
+    labels = classify_track(audio, sr or SAMPLE_RATE, wet_windows=wet_flags, window_s=window_s) if audio is not None else []
+    n_recovered = 0
+    if audio is not None and not piled:
+        from .recover import recover_missed, recovery_enabled
+        family = track_family(labels) if labels else None
+        if recovery_enabled() and family in ('heavy', 'overdrive'):
+            notes, n_recovered = recover_missed(notes, out, audio, sr or SAMPLE_RATE)
     info = {'reverb': 'heavy' if wet_windows > total / 2 else 'light' if not wet_windows else 'mixed',
             'wet_share': round(wet_windows / max(total, 1), 2), 'onset_ratio': round(whole, 2),
-            'onset_threshold': WET_ONSET if strict_windows > total / 2 else DRY_ONSET}
+            'onset_threshold': WET_ONSET if strict_windows > total / 2 else DRY_ONSET,
+            'effect': track_family(labels) if labels else None,
+            'effects': labels}
     if distorted:
         info['sustain_joins'] = n_joined
+    if piled:
+        info['repeat_pile'] = True
+        info['pile_collapses'] = n_collapsed
+        info['octave_ghosts'] = n_ghosts
+    if n_recovered:
+        info['recovered'] = n_recovered
     return notes, info

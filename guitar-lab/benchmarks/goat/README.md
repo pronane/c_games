@@ -105,6 +105,47 @@ requires the frame to stay that high and the second onset to be much weaker
 removed only a handful of them. Matched notes on item 5 DI stay about 0.63 s
 short, because the note was never split.
 
+## Held-repeat collapse
+
+The dip join cannot see item 5. When the same-pitch share is at least 85% and
+the decoded list is still at most 2.4 notes a second, a later onset of a held
+pitch is collapsed unless the waveform rises, and a note an octave under a
+sounding note is dropped. The 85% and 2.4-notes-a-second cuts keep the locked
+user takes unchanged: take A is below 85%, and take B is denser than 2.4 notes
+a second on each channel. EGSet12 and Guitar-TECHS are not piles.
+
+Train items 4, 5, 46, and 101, note F1, exact pitch, offsets ignored. No
+file's F1@50 or F1@100 fell. DI stayed 0.877. Held-out items were not scored.
+
+| | F1@50 before | after | F1@100 before | after |
+| --- | ---: | ---: | ---: | ---: |
+| DI (4) | 0.877 | 0.877 | 0.908 | 0.908 |
+| amplifiers (20) | 0.588 | 0.624 | 0.609 | 0.645 |
+| all 24 | 0.636 | 0.666 | 0.659 | 0.689 |
+
+| Item | Signal | F1@50 before | after | Notes before | after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 5 | amp 1 | 0.275 | 0.350 | 42 | 31 |
+| 5 | amp 2 | 0.192 | 0.424 | 64 | 24 |
+| 5 | amp 3 | 0.164 | 0.387 | 64 | 22 |
+| 5 | amp 5 | 0.250 | 0.429 | 39 | 19 |
+
+Item 5 is still far from the DI. The collapse removes sustain retriggers and
+octave ghosts. It does not invent the notes a weak amplifier never emitted.
+
+## Missed-note recovery, measured and not adopted
+
+On weak amplifiers many missed notes still have an onset peak between 0.30
+and 0.50. Adding those candidates when the onset, the frame, and a free pitch
+agree raised some of those files (item 101 amplifier 2, 0.456 to 0.534; item
+46 amplifier 5, 0.174 to 0.277) and lowered item 4 amplifiers 2 and 5
+(0.919 to 0.885, 0.920 to 0.915). `FRETWORK_RILEY_AMP_RECOVER=1` repeats that
+comparison. The app decoder does not.
+
+A fine-tune on re-amped GuitarSet was not run here: the pickup recordings
+`training/build_data.py` expects are not on this machine, and an earlier
+amp fine-tune was not adopted. No weights from GOAT were trained or shipped.
+
 ## Frame-dip join, measured and not adopted
 
 On train item 4 amplifier 3 the join moved F1@50 from 0.736 to 0.955 and offset
