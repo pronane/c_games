@@ -437,3 +437,12 @@ export function predictDrop(ball: BallState, targetY: number = CATCH_HEIGHT): Dr
   dropValue = { x: probe.x, z: probe.z, t };
   return dropValue;
 }
+
+/** Where the ball will be over the next `seconds`, untouched. Stops when `at` returns true. */
+export function followFlight(ball: BallState, seconds: number, at: (b: Readonly<BallState>, t: number) => boolean): void {
+  const probe: BallState = { ...ball, mode: 'loose', holderId: null };
+  for (let t = 0; t <= seconds; t += 1 / 60) {
+    if (at(probe, t)) return;
+    stepFlight(probe, 1 / 60, NO_RNG);
+  }
+}

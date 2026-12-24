@@ -71,7 +71,7 @@ const MAX_PASS_METRES = 52;
 const SHOT_CHANCE_TAKE = 0.36;
 const SHOT_CHANCE_OPEN = 0.44;
 /** A marker this far from his spot runs flat out to it, metres. */
-const SPRINT_TO_MAN = 5;
+const SPRINT_TO_MAN = 4;
 /** No more than this many of one side this close to the ball. */
 const CROWD_A_SIDE = 3;
 /** Fewer still round a team-mate who has it: he needs room, and someone to give it to. */
@@ -79,6 +79,9 @@ const CROWD_ROUND_OWN_MAN = 2;
 const CROWD_METRES = 6;
 /** A set shot is struck up to this far behind the mark. */
 const SET_SHOT_SHORT = 3;
+
+/** A midfielder keeps this far to his own goal's side of the spot, so he and his opposite number do not share it. */
+const OWN_SIDE_METRES = 3;
 
 /** Full-oval, line-structured home slot for each player (team-mirrored). */
 export function homePosition(
@@ -139,12 +142,12 @@ export function homePosition(
     z = ballZ * 0.7;
   } else if (p.role === 'midfielder') {
     if (slot === 6 || slot === 7) {
-      x = ballX * 0.52;
+      x = ballX * 0.52 - dir * OWN_SIDE_METRES;
       z = dir * (slot === 6 ? -36 : 36) + ballZ * 0.22;
     } else if (slot === 8 || slot === 9 || slot === 11) {
       const xOff = slot === 8 ? -10 : slot === 9 ? 10 : 0;
       const zOff = slot === 8 ? -14 : slot === 9 ? 14 : 0;
-      x = ballX * 0.62 + dir * xOff;
+      x = ballX * 0.62 + dir * (xOff - OWN_SIDE_METRES);
       z = dir * zOff + ballZ * 0.32;
     } else {
       x = ballX * 0.55 + dir * ((slot % 3) - 1) * 12;
@@ -279,7 +282,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    const handballRate = ctx.difficulty === 'afl' ? 0.097 : ctx.difficulty === 'club' ? 0.09 : 0.04;
+    const handballRate = ctx.difficulty === 'afl' ? 0.09 : ctx.difficulty === 'club' ? 0.09 : 0.04;
     if (pressured && ctx.rng() < handballRate * diff.reaction) {
       const mate = bestHandballTarget(p, ctx);
       if (mate) {

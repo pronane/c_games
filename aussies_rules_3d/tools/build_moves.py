@@ -41,6 +41,8 @@ MOVES = {
                              contact="reach", about="deep crouch and a straight leap, both arms overhead"),
     "afl_ruck_tap": dict(motion="mz_hurling_strikes_high_catch", keep=(0.57, 1.85), category="Approach", ball="Aerial",
                          contact="tap", about="a ruckman's leap: crouch, straight up, right arm at full stretch, hand over the ball"),
+    "afl_spoil": dict(motion="mz_gaelic_fist_shoot", keep=(0.50, 1.80), category="Approach", ball="Aerial",
+                      contact="tap", about="a defender's spoil: up on one leg, right fist over the pack, left arm low"),
     # Several captures in a row: (motion, from, to, speed). Neighbours are cross-faded over JOIN frames.
     "afl_wrap_tackle": dict(parts=(("mz_rugby_tackle", 0.75, 2.45, 1.0), ("mz_rugby_get_up", 1.70, 2.75, 1.4)),
                             category="Tackle", ball="Contested", contact="tackle",

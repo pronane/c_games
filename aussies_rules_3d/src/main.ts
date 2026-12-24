@@ -53,6 +53,7 @@ import {
   syncPlayerViews,
   syncReplayPlayerViews,
   kickDrop,
+  triggerSpoil,
   triggerOneShot,
   triggerTackle,
   markStyle,
@@ -1889,6 +1890,9 @@ class Game {
             if (e.playerId !== undefined) this.pendingContact = { playerId: e.playerId, kind: e.text };
             if (e.playerId === sim.controlledId) this.audio.kick(e.text === 'kick' ? 1 : 0.55);
             else if (Math.random() < 0.3) this.audio.kick(0.4);
+          } else if (e.text === 'spoil') {
+            if (e.playerId !== undefined) triggerSpoil(this.views.get(e.playerId));
+            this.audio.kick(0.35);
           } else if (e.text === 'bounce') {
             this.audio.bounce();
           }

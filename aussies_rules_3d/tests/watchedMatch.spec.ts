@@ -16,7 +16,7 @@ describe('a match nobody is playing', () => {
     const alone = make();
     const played = new Map<string, number>();
     const forceOneShot = vi.fn((move: string) => { played.set(move, (played.get(move) ?? 0) + 1); });
-    const views = new Map(sim.state.players.map((p) => [p.id, { motion: { forceOneShot } } as unknown as PlayerView]));
+    const views = new Map(sim.state.players.map((p) => [p.id, { motion: { forceOneShot, playToContact: forceOneShot } } as unknown as PlayerView]));
     const watched = new WatchedMatch();
     const wanted = new Map<string, number>();
     for (let i = 0; i < 3600; i++) {

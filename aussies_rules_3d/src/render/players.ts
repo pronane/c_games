@@ -1,5 +1,7 @@
 import { RUCK_CLIP, ownedClip } from '../motion/ownedClips';
 import { MODEL_FORWARD, playerModelYaw } from '../sim/locomotion';
+import { followFlight } from '../sim/ball';
+import { CATCH_RADIUS, CHEST_MARK_Y, OVERHEAD_REACH_Y, SPOIL_RADIUS } from '../sim/match';
 import { fallsBackwards } from '../sim/tackleFall';
 import { inHuddle } from '../sim/celebration';
 import { lineAt } from '../rules/field';
@@ -479,6 +481,8 @@ export function markStyle(ballHeight: number): 'mark_chest' | 'mark_jump' | 'mar
   if (ballHeight > 2.2) return 'mark_speccy';
   return ballHeight > 1.6 ? 'mark_jump' : 'mark_chest';
 }
+/** He starts going up for a mark this long before the ball gets there, seconds. */
+const MARK_WINDUP_S = 0.45;
 const MARK_INTENT = { mark_chest: 'control', mark_jump: 'trap', mark_speccy: 'dive' } as const;
 
 /** Pre-contact approach timing for airborne marks and ground scoops (#675 / #692). */
@@ -505,7 +509,7 @@ export function pickApproachTiming(
 
   const closing = Math.max(aerialCandidate ? 3.5 : 3.0, Math.hypot(p.vx - b.vx, p.vz - b.vz));
   const eta = dist / closing;
-  if (aerialCandidate && eta <= 0.45) {
+  if (aerialCandidate && eta <= MARK_WINDUP_S) {
     return {
       ballState: 'Aerial',
       intent: MARK_INTENT[markStyle(b.y)],
@@ -520,6 +524,36 @@ export function pickApproachTiming(
     };
   }
   return null;
+}
+
+export const SPOIL_CLIP = 'afl_spoil';
+/** How far ahead a kick is followed to see who will meet it, seconds. */
+const SPOIL_LOOK_AHEAD = 0.8;
+
+/**
+ * The defender who will be there to spoil a kick, how soon he meets it and how high it will be. He is the
+ * nearest opponent of the first man who can mark it. Whether he gets it is the match's business.
+ */
+export function pickSpoiler(state: MatchState): { id: number; manId: number; eta: number; height: number } | null {
+  const b = state.ball;
+  if (state.phase !== 'live' || b.mode !== 'loose' || b.lastDisposal !== 'kick' || b.bounced || b.touched) return null;
+  const on = state.players.filter((p) => !p.onBench && !p.down && p.id !== b.kickedById
+    && Math.hypot(p.x - b.x, p.z - b.z) < SPOIL_LOOK_AHEAD * 26 + 4);
+  let found: { id: number; manId: number; eta: number; height: number } | null = null;
+  followFlight(b, SPOIL_LOOK_AHEAD, ({ x, y, z }, t) => {
+    if (y < CHEST_MARK_Y) return t > 0.2;
+    if (y > OVERHEAD_REACH_Y) return false;
+    const off = (p: PlayerState, px: number, pz: number) => Math.hypot(p.x + p.vx * t - px, p.z + p.vz * t - pz);
+    let man: PlayerState | null = null;
+    for (const p of on) if (off(p, x, z) < CATCH_RADIUS && (!man || off(p, x, z) < off(man, x, z))) man = p;
+    if (!man) return false;
+    const { id: manId, team, x: mx, z: mz, vx, vz } = man;
+    const reach = (p: PlayerState) => Math.min(off(p, x, z), off(p, mx + vx * t, mz + vz * t));
+    const spoiler = on.filter((p) => p.team !== team && reach(p) < SPOIL_RADIUS).sort((c, d) => reach(c) - reach(d))[0];
+    if (spoiler) found = { id: spoiler.id, manId, eta: t, height: y };
+    return true;
+  });
+  return found;
 }
 
 const GRIP_FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb'] as const;
@@ -754,6 +788,7 @@ export function syncPlayerViews(
   ahead = 0,
 ): void {
   const now = performance.now() / 1000;
+  const spoiler = pickSpoiler(state);
   for (const p of state.players) {
     const view = views.get(p.id);
     if (!view) continue;
@@ -819,6 +854,7 @@ export function syncPlayerViews(
     }
 
     drawCelebration(view, p, state);
+    if (spoiler?.id === p.id && view.motion && !view.motion.move) view.motion.playToContact(SPOIL_CLIP, spoiler.eta);
 
     const b = state.ball;
     if (view.motion) {
@@ -830,6 +866,12 @@ export function syncPlayerViews(
       let secondsUntilContact = disposal.secondsUntilContact;
       if (secondsUntilContact <= 0 && !celebratingThis && b.mode === 'loose') {
         const approach = pickApproachTiming(p, state);
+        if (!approach && spoiler?.manId === p.id && spoiler.eta <= MARK_WINDUP_S) {
+          // Both go up for it, whoever is a step closer.
+          ballState = 'Aerial';
+          intent = MARK_INTENT[markStyle(spoiler.height)];
+          secondsUntilContact = Math.max(0.05, spoiler.eta);
+        }
         if (approach) {
           ballState = approach.ballState;
           intent = approach.intent;
@@ -877,6 +919,11 @@ export function syncPlayerViews(
     // Planted-foot IK (experimental, ?plantik=1) — re-solve legs post-pose.
     view.motion?.plantIk(dt, view.root, Math.cos(p.facing), Math.sin(p.facing));
   }
+}
+
+/** A spoil by a man nobody saw coming: show him from the moment his fist gets there. */
+export function triggerSpoil(view: PlayerView | undefined): void {
+  if (view?.motion && view.motion.move !== SPOIL_CLIP) view.motion.playToContact(SPOIL_CLIP, 0.05);
 }
 
 export function triggerOneShot(view: PlayerView, anim: PlayerAnim): void {

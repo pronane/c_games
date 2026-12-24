@@ -76,7 +76,7 @@ const OPEN_ENOUGH_METRES = 12;
 
 /** With the ball this far off a defender starts to drop away from his man, to see both. */
 const LOOSE_FROM_METRES = 45;
-const LOOSE_AT_MOST = 3;
+const LOOSE_AT_MOST = 2;
 
 /** Where a man is marked from: a step or two goal-side of where he is about to be, more while the ball is far away. */
 export function markingSpot(target: PlayerState, difficulty: Difficulty, ends: Ends, ball?: { x: number; z: number }): { x: number; z: number } {
