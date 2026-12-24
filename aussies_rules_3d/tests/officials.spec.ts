@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { AFL_SETTINGS, FIELD } from '../src/rules/types';
 import { metresInside } from '../src/rules/field';
 import { MatchSim, emptyHumanIntent } from '../src/sim/match';
-import { BALL_UP, OfficialsPlan, THROW_IN, lineAt } from '../src/render/officials';
+import { BALL_UP, OfficialsPlan, THROW_IN } from '../src/render/officials';
+import { lineAt } from '../src/rules/field';
 
 const DT = 1 / 60;
 const clips = JSON.parse(readFileSync(new URL('../public/assets/afl_moves.json', import.meta.url), 'utf8')).clips as

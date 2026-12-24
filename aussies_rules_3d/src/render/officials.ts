@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { FIELD, type MatchEvent, type MatchState, type PlayerState } from '../rules/types';
-import { clampInside } from '../rules/field';
+import { clampInside, lineAt } from '../rules/field';
 import { angleDelta, stepLocomotion } from '../sim/locomotion';
 import type { MotionAssets } from './motionBinding';
 import type { ReplayFrame, ReplayPlayerSnapshot } from './replayBuffer';
@@ -42,12 +42,6 @@ function body(id: number, team: 0 | 1, x: number, z: number, facing: number): Pl
     distanceRun: 0, stamina: 1, sprintRamp: 0, tackleCooldown: 0,
     x, y: 0, z, vx: 0, vy: 0, vz: 0, facing, onBench: false,
   };
-}
-
-/** The z of the boundary line at `x`, on the positive side. */
-export function lineAt(x: number): number {
-  const k = Math.min(0.999, Math.abs(x) / FIELD.boundaryA);
-  return FIELD.boundaryB * Math.pow(1 - Math.pow(k, FIELD.shapeN), 1 / FIELD.shapeN);
 }
 
 /** Who is where, and what each is doing. No three.js, so it can be tested on its own. */
@@ -233,6 +227,13 @@ export class Officials {
   step(state: MatchState, restartIn: number, events: readonly MatchEvent[], dt: number): void {
     if (!this.views.size) return;
     this.plan.step(state, restartIn, events, dt);
+    const goal = events.find((e) => e.type === 'goal');
+    if (goal) for (const o of this.plan.all) {
+      // Home staff stand at the lower end of the benches, the away staff at the other.
+      if (o.role !== 'staff') continue;
+      const pleased = (o.body.x < 0 ? 0 : 1) === goal.team;
+      this.views.get(o.body.id)?.motion?.playMove(!pleased ? 'afl_hands_on_head' : o.body.id % 2 ? 'afl_goal_roar' : 'afl_applaud');
+    }
     for (const o of this.plan.all) {
       const motion = this.views.get(o.body.id)?.motion;
       if (!motion) { o.signal = null; continue; }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIELD } from '../src/rules/types';
 import { isOutOfBounds } from '../src/rules/field';
-import { CROWD_TIERS, buildCrowdGeometry } from '../src/render/crowd';
+import { CROWD_TIERS, CROWD_UP, buildCrowdGeometry, crowdClothes, crowdOnItsFeet } from '../src/render/crowd';
 
 describe('crowd', () => {
   const geo = buildCrowdGeometry();
@@ -36,5 +36,28 @@ describe('crowd', () => {
 
   it('stays cheap: one mesh, under 40,000 triangles', () => {
     expect(geo.getIndex()!.count / 3).toBeLessThan(40_000);
+  });
+});
+
+describe('what the crowd does', () => {
+  it('a few people are always up, more as play nears goal, and most of them after one', () => {
+    expect(crowdOnItsFeet(0, 0)).toBeCloseTo(CROWD_UP.quiet, 5);
+    expect(crowdOnItsFeet(0, 1)).toBeCloseTo(CROWD_UP.nearGoal, 5);
+    expect(crowdOnItsFeet(1, 0.5)).toBeCloseTo(CROWD_UP.goal, 5);
+    let last = 1;
+    for (let c = 1; c >= 0; c -= 0.05) { // it dies down without a jump
+      const now = crowdOnItsFeet(c, 0.3);
+      expect(now).toBeLessThanOrEqual(last);
+      expect(last - now).toBeLessThan(0.3);
+      last = now;
+    }
+  });
+
+  it('wears both clubs\' colours, the home side\'s most', () => {
+    const worn = crowdClothes(['#aa0001'], ['#0000aa']);
+    const n = (c: string) => worn.filter((x) => x === c).length;
+    expect(n('#aa0001')).toBeGreaterThan(n('#0000aa'));
+    expect(n('#0000aa')).toBeGreaterThan(0);
+    expect(worn.length).toBeGreaterThan((n('#aa0001') + n('#0000aa')) * 3); // and mostly its own clothes
   });
 });

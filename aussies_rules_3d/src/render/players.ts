@@ -2,6 +2,7 @@ import { RUCK_CLIP, ownedClip } from '../motion/ownedClips';
 import { playerModelYaw } from '../sim/locomotion';
 import { fallsBackwards } from '../sim/tackleFall';
 import { inHuddle } from '../sim/celebration';
+import { lineAt } from '../rules/field';
 /**
  * Players — the rigged, skinned, animated footballers in `assets/afl_player.glb`
  * (five detailed Sprite Forge players, see tools/build_sforge_players.py; the
@@ -666,6 +667,43 @@ function drawCelebration(view: PlayerView, p: PlayerState, state: MatchState): v
   if (clip && view.motion.playMove(clip)) view.celebrated++;
 }
 
+const sideOf = (state: MatchState, id: number): TeamId | null => state.players.find((p) => p.id === id)?.team ?? null;
+
+/** Where an interchange player waits: in a row outside the far boundary line, his side's end of the benches. */
+export function benchSpot(id: number, team: TeamId): { x: number; z: number; facing: number } {
+  const x = (team === 0 ? -1 : 1) * (14 + (id % 5) * 1.35);
+  return { x, z: -(lineAt(x) + 1.2), facing: Math.PI / 2 };
+}
+
+/** The five on the bench, watching, and on their toes when their side kicks a goal. */
+function drawOnTheBench(
+  view: PlayerView, p: { id: number; team: TeamId }, dt: number, scored: TeamId | null,
+  camera: THREE.Camera | undefined, lod: [number, number],
+): void {
+  for (const o of [view.ring, view.targetRing, view.flashRing, view.chevron]) o.visible = false;
+  // The lowest graphics setting leaves them out, as it does the crowd.
+  view.root.visible = !!view.motion && !!camera && lod !== LOD_DISTANCES.performance;
+  if (!view.root.visible || !view.motion || !camera) return;
+  const at = benchSpot(p.id, p.team);
+  const cheering = scored === p.team;
+  if (cheering && view.celebrated === 0) {
+    view.motion.playMove(p.id % 2 ? 'afl_applaud' : 'afl_goal_roar', ((p.id * 3) % 10) / 40);
+    view.celebrated = 1;
+  } else if (!view.motion.move) {
+    view.motion.playMove(cheering ? 'afl_applaud' : 'staff_stand', cheering ? 0 : ((p.id * 7) % 10) / 14);
+  }
+  if (scored === null) view.celebrated = 0;
+  view.motion.update(dt, { vx: 0, vz: 0, facing: at.facing }, 'None', 'move', -1);
+  view.root.position.set(at.x, 0, at.z);
+  view.root.rotation.y = playerModelYaw(at.facing);
+  view.shadow.position.y = 0.02;
+  if (view.lodKits.length) {
+    const level = pickLodLevel(lodDistance(camera, view.root.position), lod);
+    if (level !== view.lodLevel) { setLodLevel(view.lodKits, level); view.lodLevel = level; }
+  }
+  view.mixer.update(dt);
+}
+
 export const SWITCH_FLASH_TIME = 0.35;
 
 export interface TargetRings {
@@ -701,7 +739,7 @@ export function syncPlayerViews(
     const view = views.get(p.id);
     if (!view) continue;
     if (p.onBench) {
-      view.root.visible = false;
+      drawOnTheBench(view, p, dt, state.celebration ? sideOf(state, state.celebration.scorerId) : null, camera, lodDistances);
       continue;
     }
     view.root.visible = true;
@@ -852,7 +890,7 @@ export function syncReplayPlayerViews(
     const view = views.get(p.id);
     if (!view) continue;
     if (p.onBench) {
-      view.root.visible = false;
+      drawOnTheBench(view, { id: p.id, team: p.id >= 100 ? 1 : 0 }, dt, null, camera, lodDistances);
       continue;
     }
     view.root.visible = true;

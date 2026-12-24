@@ -593,7 +593,7 @@ class Game {
     }
     this.views = createPlayerViews(this.playerGltf!, this.sim.state, this.teams, this.motionAssets);
     for (const v of this.views.values()) this.world.scene.add(v.root);
-    this.bringOfficials();
+    this.bringOfficials(this.teams);
 
     this.hud.show();
     this.hud.setHint(
@@ -727,7 +727,7 @@ class Game {
 
         const views = createPlayerViews(host.playerGltf!, sim.state, teams, host.motionAssets);
         host.demoViews = views;
-        host.bringOfficials();
+        host.bringOfficials(host.teamsForDemo());
         for (const v of views.values()) host.world.scene.add(v.root);
 
         host.broadcast.setMode('broadcast');
@@ -779,6 +779,7 @@ class Game {
             host.watched.before(a.sim.state);
             const events = a.sim.update(SPORTS_FIXED_DT, empty);
             host.watched.after(a.sim.state, events, host.demoViews);
+            host.crowdReacts(events);
             host.officials?.step(a.sim.state, a.sim.engine.restartIn, events, SPORTS_FIXED_DT);
             a.simTicks++;
             const s = a.sim.state;
@@ -910,11 +911,13 @@ class Game {
       this.motionAssets
     );
     for (const v of this.demoViews.values()) this.world.scene.add(v.root);
-    this.bringOfficials();
+    this.bringOfficials(this.teamsForDemo());
   }
 
   /** Umpires and bench staff for the match about to be shown. Fixed captures stay as they were framed. */
-  private bringOfficials(): void {
+  private bringOfficials(teams: Teams): void {
+    const worn = (t: Teams['home']) => [t.primary, t.secondary];
+    this.world.crowd?.wear(worn(teams.home), worn(teams.away));
     this.officials ??= new Officials(this.world.scene);
     if (AB_MATCH) this.officials.end();
     else this.officials.begin(this.playerGltf!, this.motionAssets, this.lodQuality !== 'performance');
@@ -932,6 +935,7 @@ class Game {
       this.watched.before(sim.state);
       const events = sim.update(SPORTS_FIXED_DT, empty);
       this.watched.after(sim.state, events, this.demoViews);
+        this.crowdReacts(events);
       this.officials?.step(sim.state, sim.engine.restartIn, events, SPORTS_FIXED_DT);
     }
     this.demoTime += dt;
@@ -1004,6 +1008,7 @@ class Game {
         this.watched.before(sim.state);
         const events = sim.update(SPORTS_FIXED_DT, empty);
         this.watched.after(sim.state, events, this.demoViews);
+        this.crowdReacts(events);
         this.officials?.step(sim.state, sim.engine.restartIn, events, SPORTS_FIXED_DT);
         this.spectatorLineText = stepSpectatorLine(this.spectatorLine, sim.state, events, SPORTS_FIXED_DT);
         if (this.spectatorCard) this.spectatorCardView = stepSpectatorCard(this.spectatorCard, sim.state, events, SPORTS_FIXED_DT);
@@ -1699,6 +1704,16 @@ class Game {
     }
   }
 
+  /** The stands answer to what happens, in a match being played and in one only being watched. */
+  private crowdReacts(events: readonly MatchEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'goal') this.world.pulseCrowd(1);
+      else if (e.type === 'behind') this.world.pulseCrowd(0.45);
+      else if (e.type === 'mark' && Math.abs(e.x ?? 0) > FIELD.goalLineX - FIELD.arcRadius) this.world.pulseCrowd(0.35);
+      else if (e.type === 'freeKick' && e.text === 'holdingTheBall') this.world.pulseCrowd(0.4);
+    }
+  }
+
   private playWhistle(long: boolean): void {
     if (this.sim) this.sim.diagnostics.whistles++;
     this.audio.whistle(long);
@@ -1706,6 +1721,7 @@ class Game {
 
   private handleEvents(events: MatchEvent[]): void {
     const sim = this.sim!;
+    this.crowdReacts(events);
     for (const e of events) {
       switch (e.type) {
         case 'goal': {
@@ -1713,7 +1729,6 @@ class Game {
           this.hud.callout('GOAL!!', `${team} · ${scoreString(sim.state.scores[e.team!])}`, '#ffd23f');
           this.audio.goalHorn();
           this.audio.cheer(1);
-          this.world.pulseCrowd(1.0);
           this.celebrationTimer = GOAL_CELEBRATION_S;
           this.broadcast.setMode('celebration');
           this.input.rumble(0, 0.8, 0.5, 320);
@@ -1724,7 +1739,6 @@ class Game {
           this.hud.callout('BEHIND', '', '#cfe3ff');
           this.playWhistle(false);
           this.audio.cheer(0.25);
-          this.world.pulseCrowd(0.45);
           this.redrawScoreboards();
           break;
         }
