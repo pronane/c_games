@@ -382,8 +382,10 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     tzW = tz - GAME_PITCH_WIDTH * 0.5f;
     tyW = tm_clampf(1.0f + 0.10f * tm_clampf(bh, 0.0f, 8.0f), 1.0f, 2.6f);
     /* Aim a little nearer than the ball: more grass and players, less stand. With play under the
-     * camera aim beyond it instead, so the picture still looks across the pitch and not down. */
-    desTgt = tcs_v3(txW, tyW, tzW + TCS_AIM_NEAR - 4.0f * tm_clampf((tzW - 6.0f) / 26.0f, 0.0f, 1.0f));
+     * camera aim beyond it instead, so the picture still looks across the pitch and not down; less so on the
+     * near touchline itself, where the ball would drop to the edge and force the lens wide open. */
+    desTgt = tcs_v3(txW, tyW, tzW + TCS_AIM_NEAR - 7.0f * tm_clampf((tzW - 6.0f) / 26.0f, 0.0f, 1.0f) *
+                    (1.0f - 0.6f * tm_clampf((tzW - 32.0f) / 8.0f, 0.0f, 1.0f)));
 
     /* A gantry camera mostly pans; it slides along with about two thirds of the play. */
     posX = txW * 0.68f;

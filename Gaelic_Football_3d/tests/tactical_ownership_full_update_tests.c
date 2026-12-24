@@ -103,6 +103,57 @@ static void test_chaser_double_write(void)
     check(1, "chaser instrumentation documented");
 }
 
+/* Whole passages of play: after every finished tick each man on the pitch has had exactly one order from
+ * exactly one planner. It used to break when a held-up carrier was stopped, when somebody other than the man
+ * pressing went in for the tackle, and when a man keeping three in each half was also sent out as a kick-out
+ * receiver, which moved him twice. */
+static void test_one_order_a_tick(void)
+{
+    int none = 0, several = 0, ticks = 0, kickouts = 0, way, seed, tick, i;
+    static AiMlModel model;
+    check(ai_ml_load("../shared/sports_core/models/tactical_v1.aai", &model), "tactical model loads");
+    for (way = 0; way < 12; way++)              /* rule, learned, hybrid x support planner on, off x nobody or a person playing */
+        for (seed = 1; seed <= 16; seed++) {
+            static GameState g;
+            game_init(&g);
+            ga_ai_matcher(way % 3 == 0 ? NULL : &model, (AiMlMode)(way % 3));
+            game_apply_canonical_action_timing();
+            g.tactical_ai = g.enforce_three_v_three = 1;
+            g.ai_support = way / 3 % 2 == 0;
+            g.rng = (unsigned)seed;
+            for (tick = 0; tick < 30 * 60; tick++) {      /* the tactical matrix's rate */
+                static const float way_x[6] = { 1, 0, -1, 0, 0, 1 }, way_z[6] = { 0, 1, 0, 0, -1, 0 };
+                GameInput in;
+                memset(&in, 0, sizeof in);
+                in.move_x = way_x[tick / 180 % 6];
+                in.move_z = way_z[tick / 180 % 6];
+                in.sprint = tick / 180 % 6 < 3;
+                in.kick = tick % 1080 == 570;
+                in.power = 0.7f;
+                in.pickup = tick % 90 == 0;
+                in.handpass = tick % 600 == 420;
+                game_update_two(&g, way >= 6 ? &in : NULL, NULL, 1.0f / 30.0f);
+                ticks++;
+                kickouts += g.restart_pending && g.restart_type == GAME_RESTART_KICKOUT;
+                for (i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
+                    const GamePlayer *p = &g.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
+                    const TacticalPlayerObservation *o = &p->tactical_observation;
+                    if (p->off || o->movement_observation_status == TACTICAL_MOVEMENT_OBSERVATION_NOT_REACHED_EARLY_RETURN) continue;
+                    none += o->decision_count == 0;
+                    several += o->decision_count > 1 || (o->movement_owners & (o->movement_owners - 1u)) != 0;
+                    if ((o->decision_count != 1) && none + several <= 4)
+                        printf("info way %d seed %d tick %d: %d:%d had %u orders (%s)\n", way, seed, tick, i / GAME_TEAM_SIZE,
+                               i % GAME_TEAM_SIZE, o->decision_count, o->reason ? o->reason : "-");
+                }
+            }
+        }
+    printf("info %d ticks, %d of them at a kick-out: %d men with no order, %d with more than one\n", ticks, kickouts, none, several);
+    ga_ai_matcher(NULL, AI_ML_MODE_RULE);
+    check(kickouts > 1000, "the passages include kick-outs");
+    check(none == 0, "nobody is left without an order");
+    check(several == 0, "nobody is given two orders in a tick");
+}
+
 int main(void)
 {
     printf("Tactical ownership full-update fixtures (#948 guarded)\n");
@@ -111,6 +162,7 @@ int main(void)
     test_cpu_carrier_full_tick();
     test_natural_pickup_reach();
     test_chaser_double_write();
+    test_one_order_a_tick();
     if (fails) { printf("FAILED %d\n", fails); return 1; }
     printf("Tactical ownership full-update fixtures passed (guarded)\n");
     return 0;
