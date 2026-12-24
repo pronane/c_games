@@ -61,6 +61,7 @@ import {
 import { InputManager } from './input/input';
 import { InputFrame, type GameAction } from './input/mappings';
 import { REBINDABLE, keyLabel, keysFor, parseKeyMap, rebind } from './input/bindings';
+import { DRILLS, Practice } from './modes/practice';
 import { SAVED_CONTROLS, SETTINGS_KEY, applySettings, readSettings, type SettingControl } from './ui/savedSettings';
 import { MatchAudio } from './audio/audio';
 import { LOD_DISTANCES, pickLodQuality, resolveGraphicsProfile, type LodQuality } from './render/lod';
@@ -227,6 +228,7 @@ class Game {
   private lastTime = 0;
   private celebrationTimer = 0;
   private sirenSounded = false;
+  private practice: Practice | null = null;
   private waiting: HumanIntent | null = null;
   /** The action whose new key is being waited for on the controls screen. */
   private rebinding: GameAction | null = null;
@@ -588,6 +590,12 @@ class Game {
       this.activeSeasonFixtureId = null;
       this.startMatch();
     });
+    $('btn-practice').addEventListener('click', () => {
+      this.activeSeasonFixtureId = null;
+      this.startMatch();
+      this.practice = new Practice(this.sim!);
+      this.hud.callout('PRACTICE', DRILLS[0].title);
+    });
     $('btn-season').addEventListener('click', () => {
       this.refreshSeasonScreen();
       this.menus.show('season');
@@ -663,6 +671,7 @@ class Game {
     this.audio.init();
     this.audio.resume();
 
+    this.practice = null;
     this.sim = new MatchSim(this.settings, this.settings.difficulty, 0);
     this.sim.start();
 
@@ -1609,6 +1618,7 @@ class Game {
         this.captureEvents = this.captureEvents.slice(-128);
       }
       stepEvents.push(...events);
+      this.practice?.step(events, sub.tackle, SPORTS_FIXED_DT);
       this.officials?.step(sim.state, sim.engine.restartIn, events, SPORTS_FIXED_DT);
       this.handleEvents(events);
     }
@@ -1625,11 +1635,17 @@ class Game {
       this.pendingContact = { playerId: sim.state.ball.holderId, kind: 'pickup' };
     }
 
+    if (this.practice?.news) {
+      const well = this.practice.news === 'WELL DONE';
+      this.hud.callout(this.practice.news, '', well ? '#ffd23f' : '#cfe3ff');
+      if (well) this.audio.cheer(0.6);
+      this.practice.news = null;
+    }
     const directorOut = this.broadcastDirector.update(dt, stepEvents, sim.state, {
       homeName: this.teams.home.name,
       awayName: this.teams.away.name,
     });
-    if (directorOut.queueReplay && !AB_MATCH) {
+    if (directorOut.queueReplay && !AB_MATCH && !this.practice) {
       this.replayDirector.queueAuto(GOAL_CELEBRATION_S - 0.5, 0.95);
     }
     if (!AB_MATCH && this.replayDirector.tickPending(dt, this.replayBuffer)) {
@@ -1774,7 +1790,8 @@ class Game {
     this.hintTimer -= dt;
     if (this.hintTimer <= 0) {
       this.hintTimer = 0.6;
-      if (!this.input.isTouchDevice) this.hud.setHint(this.contextHint());
+      document.getElementById('hint')?.classList.toggle('lesson', this.practice !== null);
+      if (!this.input.isTouchDevice || this.practice) this.hud.setHint(this.contextHint());
     }
     this.hud.update(dt, sim.state, this.teams.home.name, this.teams.away.name);
     if (controlled) {
@@ -1945,6 +1962,7 @@ class Game {
 
   /** A one-line, always-relevant coaching hint for what's happening right now. */
   private contextHint(): string {
+    if (this.practice) return this.practice.text((a) => this.input.prompt(a));
     const sim = this.sim!;
     const b = sim.state.ball;
     const phase = sim.state.phase;
