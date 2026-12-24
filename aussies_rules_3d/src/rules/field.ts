@@ -125,6 +125,12 @@ export function inCentreCircle(x: number, z: number): boolean {
   return Math.hypot(x, z) <= FIELD.centreCircleRadius;
 }
 
+/** The z of the boundary line at `x`, on the positive side. */
+export function lineAt(x: number): number {
+  const k = Math.min(0.999, Math.abs(x) / FIELD.boundaryA);
+  return FIELD.boundaryB * Math.pow(1 - Math.pow(k, FIELD.shapeN), 1 / FIELD.shapeN);
+}
+
 /** Point where the ball crossed the boundary, extrapolating from two samples. */
 export function boundaryCrossing(
   x0: number, z0: number, x1: number, z1: number

@@ -1,4 +1,4 @@
-import { createCrowd } from './crowd';
+import { Crowd } from './crowd';
 import { initialViewport } from './viewport';
 import { createPostStack, type PostStack } from './post';
 /**
@@ -20,7 +20,7 @@ export interface World {
   fill: THREE.DirectionalLight;
   skyMaterial: THREE.ShaderMaterial;
   stadium: THREE.Group;
-  crowd: THREE.Mesh | null;
+  crowd: Crowd | null;
   screens: { mesh: THREE.Mesh; texture: THREE.CanvasTexture; canvas: HTMLCanvasElement }[];
   led: LedBoards;
   post: PostStack | null;
@@ -309,11 +309,11 @@ function makeGrass(scene: THREE.Scene): THREE.Mesh {
 
 // ------------------------------------------------------------------- crowd
 // On by default for ultra/high; the performance tier and ?crowd=0 leave it out.
-function makeCrowd(scene: THREE.Scene): THREE.Mesh | null {
+function makeCrowd(scene: THREE.Scene): Crowd | null {
   const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
   if (params.get('crowd') === '0' || params.get('lod') === 'performance') return null;
-  const crowd = createCrowd();
-  scene.add(crowd);
+  const crowd = new Crowd();
+  scene.add(crowd.mesh, crowd.flags);
   return crowd;
 }
 
@@ -562,8 +562,6 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
     if (scene.fog) { (scene.fog as THREE.Fog).color.setHex(pr.fogColor); (scene.fog as THREE.Fog).near = pr.fogNear; (scene.fog as THREE.Fog).far = pr.fogFar; }
   }
 
-  let crowdPulse = 0;
-  let crowdTime = 0;
   const world: World = {
     renderer,
     scene,
@@ -576,7 +574,7 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
     post,
     timeOfDay: tod,
     setTimeOfDay: applyTimeOfDay,
-    pulseCrowd(intensity = 1) { crowdPulse = Math.max(crowdPulse, intensity); },
+    pulseCrowd(intensity = 1) { crowd?.roar(intensity); },
     update(dt: number, ball: { x: number; y: number; z: number }) {
       // keep the shadow frustum around the action (sun offset follows preset direction)
       const dir = TIME_OF_DAY_PRESETS[world.timeOfDay].sunDir;
@@ -587,14 +585,7 @@ export async function createWorld(canvas: HTMLCanvasElement, opts?: { tier?: 'ul
       const reach = 200 / Math.hypot(dir[0], dir[1], dir[2]);
       sun.target.position.set(tx, 0, tz);
       sun.position.set(tx + dir[0] * reach, dir[1] * reach, tz + dir[2] * reach);
-      // crowd reaction: on its feet and bouncing after a score
-      if (crowd && crowdPulse > 0) {
-        crowdPulse = Math.max(0, crowdPulse - dt * 0.3);
-        crowdTime += dt;
-        crowd.position.y = Math.min(1, crowdPulse) * (0.12 + 0.1 * Math.abs(Math.sin(crowdTime * 9)));
-      } else if (crowd) {
-        crowd.position.y = 0;
-      }
+      crowd?.update(dt, ball);
       // rotate the LED ribbon sponsor on a fixed cadence
       led.time += dt;
       if (led.time >= LED_ROTATE_SECONDS) {
