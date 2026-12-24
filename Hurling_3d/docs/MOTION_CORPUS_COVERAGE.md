@@ -25,6 +25,9 @@ The clips below are the body. Since 24 December the game itself puts the hurley 
 | High ball, caught | Up off one foot or both (`shared/arena_motion/jump_arc.h`), free hand to the ball | hand within 26 cm at worst | 35 cm |
 | High ball, broken down | The same leap, with the hurley going up to it | 25 cm at worst | 35 cm |
 | Shoulder | Run stride for stride, both leaning in; the hit tips the carrier's upper body the other way | shoulder joints within 36 cm (they are not the outside of the arm) | 45 cm |
+| Catch, in play | The free hand goes out to meet it, the palm to the ball, and brings it in to the chest; he opens his body to a pass | wrist to ball 9.5 cm: the ball is in the palm | 11 cm |
+| Lift, in play | The ball lies where it is; the hurley reaches it, rolls it back and lifts it | ball moves 8 cm as he bends | 30 cm |
+| Hand to hurley, in play | The free hand carries it out in the open palm and drops it on | 1 cm jump | 5 cm |
 | Goalkeeper's save | Steps or dives, hurley to the ball's path | 2 to 10 cm | 35 cm |
 
 Still hand-made rather than captured: the hook, block and tackle body (`block_hook`), the hand pass, and the dive, which is the
