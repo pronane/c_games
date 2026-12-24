@@ -1323,15 +1323,16 @@ static Vector3 handpassHand(const AnimState *s, const GamePlayer *p, float yaw, 
 /* A strike from the hand and a puck-out.  The ball used to be stuck to the bas for the whole backswing and flung
  * from it.  He holds it in the free hand, throws it up, and the hurley meets it at the mark on the contact frame.
  * A free, a 65, a sideline cut and a penalty are struck off the grass, where the ball lies until it is hit. */
-#define TOSS_AIR 0.34f          /* s the ball is in the air before the hurley meets it */
-#define TOSS_AIR_PUCKOUT 0.42f
+#define TOSS_AIR 0.44f          /* s the ball is in the air before the hurley meets it: up, and down to the knee */
+#define TOSS_AIR_PUCKOUT 0.60f
 #define STRIKE_RUN_TURN 0.5f     /* a running striker opens his body half as far as a standing one */
 /* The player's own frame, +x to his left: a right-hander stands side-on, so the ball is out to his right. These are
- * where the captured swings pass at contact, measured from the clips. */
+ * where the swings pass at contact, measured from the clips. From the hand it is knee height (GAA Learning, "Striking
+ * from the hand"): at belt height, where it was, he looks like a batter. */
 static const Vector3 GROUND_MARK = { -0.70f, BALL_R, 0.21f };
 static const Vector3 LIFT_MARK = { 0.03f, BALL_R, 0.66f };          /* where a ball he is going to lift lies: straight ahead */
-static const Vector3 STRIKE_MARK = { -0.72f, 0.90f, 0.36f };
-static const Vector3 TOSS_HAND = { -0.40f, 1.12f, 0.34f };
+static const Vector3 STRIKE_MARK = { -0.74f, 0.48f, 0.30f };
+static const Vector3 TOSS_HAND = { -0.40f, 1.02f, 0.36f };
 static int strikeFromHand(int action) { return action == GAME_ACT_KICK || action == GAME_ACT_KICKOUT; }
 static int ballOnGrass(int team, int idx)
 {
