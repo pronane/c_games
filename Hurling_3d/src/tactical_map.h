@@ -8,12 +8,14 @@
  *   mx = rx + (x / 140) * rw    (x = 0 on left, x = 140 on right — never mirrored!)
  *   my = ry + (z / 85) * rh     (z = 0 at top, z = 85 at bottom)
  * Orientation never depends on half, attacking team, or camera pose.
- * Hurling law geometry: 13m, 20m and 65m lines from each end, 20m penalty spot, NO 40m scoring arc.
+ * Hurling law geometry: 13m, 20m, 45m and 65m lines from each end, 20m penalty spot, NO 40m scoring arc.
  */
 #ifndef HUR_TACTICAL_MAP_H
 #define HUR_TACTICAL_MAP_H
 
 #include "game.h"
+
+#define TM_LAW_LINES 8
 #include <math.h>
 #include <string.h>
 
@@ -54,7 +56,7 @@ typedef struct TmMapModel {
     int humanSelectedDotIdx;
     int humanAssistDotIdx;
     /* Law line positions in sim x (halfway line at 70 drawn separately via tm_halfway_x) */
-    float lawLines[6];
+    float lawLines[TM_LAW_LINES];
     int lawLineCount;
 } TmMapModel;
 
@@ -112,13 +114,13 @@ static inline void tm_attack_arrow(int team, float rx, float ry, float rw, float
     *ay = ry + 4.5f;
 }
 
-/* Hurling law lines: 13m, 20m and 65m from each end (x=13,20,65,75,120,127). NO Gaelic 45m line. */
+/* Hurling law lines: 13m, 20m, 45m and 65m from each end (Official Guide Part 2, hurling specification 1). */
 static inline int tm_law_lines(float *xs)
 {
-    static const float h_lines[6] = { 13.0f, 20.0f, 65.0f, 75.0f, 120.0f, 127.0f };
+    static const float h_lines[TM_LAW_LINES] = { 13.0f, 20.0f, 45.0f, 65.0f, 75.0f, 95.0f, 120.0f, 127.0f };
     int i;
-    for (i = 0; i < 6; i++) xs[i] = h_lines[i];
-    return 6;
+    for (i = 0; i < TM_LAW_LINES; i++) xs[i] = h_lines[i];
+    return TM_LAW_LINES;
 }
 
 static inline float tm_halfway_x(void) { return GAME_PITCH_LENGTH * 0.5f; }
@@ -128,7 +130,7 @@ static inline float tm_scoring_arc_radius(void) { return 0.0f; }
 
 static inline float tm_penalty_spot_dist(void) { return GAME_PENALTY_SPOT; } /* 20 m */
 
-static inline float tm_goal_width(void) { return GAME_GOAL_WIDTH; } /* 6.4 m */
+static inline float tm_goal_width(void) { return GAME_GOAL_WIDTH; } /* 6.5 m */
 
 static inline void tm_scoring_arc_point(int side, float a, float *sx, float *sz)
 {

@@ -72,6 +72,7 @@ Pick your instrument, then add a song (upload, or a direct https link to an audi
 - **Guitar sound**: clean, crunch or high-gain amp plus chorus, delay and reverb for the app's guitar. The breakdown guesses the song's sound (or you tell it), and the transcription thresholds follow it: distortion hides note starts, so driven guitar is transcribed with lower onset thresholds (measured: high-gain note F1 0.45-0.56 -> 0.58-0.67).
 - **Tab files play with their own instruments**: Guitar Pro / MusicXML files play through a General MIDI sound bank (SONiVOX EAS, Apache-2.0, shipped with alphaTab) with every track, repeats played out, palm mutes, let-ring and bends; mute your track and play along with the rest of the band.
 - **Practice**: loop a bar range, slow to 50–100% without changing pitch (WSOLA in the browser), play along and record with a count-in while the chosen music is muted, optional quiet guide.
+- **Backing track**: the song minus the guitar, downloadable at the current pitch-preserving speed. Other features can load it with `src/backingTrack.ts`.
 - **Your take in the song**: hear the band with your take in place of the part you replaced, download the mix, or send it to the comparison engine.
 - **Feedback**: the comparison now opens with an estimated match score, a score per bar, the top issues ("2 wrong notes in bar 6", "rushed bar 4 (about 120 ms early)") and one next step.
 
@@ -135,6 +136,20 @@ Earlier synthetic checks (FluidSynth instruments): three guitars split into the 
 **Live tuner** sits under the instrument picker. It is chromatic or open-string, follows the tunings in the instrument catalogue, and while you play it reports right / wrong / uncertain against the notes that should be sounding. Weak readings stay uncertain.
 
 These modes do not change transcription defaults, the decoder, or notation-upload playback.
+
+## Phone companion and home LAN
+
+The studio layout works on a phone browser: upload or paste a song or tab, read notation, play, record a take and review the result. A web app manifest and offline shell make it installable when the page is served over HTTPS.
+
+On the TV/PC, **Phone companion** shows a short pairing code and QR. A phone on the same Wi-Fi can act as a remote (start, stop, loop, speed, sections, smart loop) while the TV keeps the full-screen play-along highway. The gamepad still works. The phone can also record a take with its microphone and send it to the PC session for the usual check.
+
+The desktop shortcut stays bound to this computer. For a phone, start LAN mode as described in [PHONE_LAN.md](PHONE_LAN.md).
+
+## Smart practice loops and the take coach
+
+**Smart loop** sits next to the existing speed trainer. Click a bar on the notation, tab or highway (Shift-click to stretch the range), or use `[` `]` and `L` on the keyboard, or the gamepad on the TV play-along screen. The loop starts with a four-beat count-in. After each pass the take is judged with the usual comparison (or the highway's live score). After N clean passes the tempo rises by a step; a miss drops it back, up to 100%. Loop progress is kept per song in this browser.
+
+**The coach** reads those comparison reports over time: rushing or dragging in a bar, missed string changes, late held notes, wrong-octave notes, muted notes in fast runs, and timing slips at section starts. It stores a lightweight per-song and per-user history locally (no audio) and writes a short next-session plan: which bars to loop, at what speed, whether to drop to Intermediate or Beginner, and a drill. The plan appears on the results screen and as **Today's practice** on the home screen.
 
 ## Instrument profiles and tuning
 

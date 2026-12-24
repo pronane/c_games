@@ -1,0 +1,14 @@
+{
+  "name": "Guitar Lab",
+  "short_name": "Guitar Lab",
+  "description": "Learn a song, read tab, play along, and review a take. Pair a phone as a remote or microphone.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101814",
+  "theme_color": "#101814",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

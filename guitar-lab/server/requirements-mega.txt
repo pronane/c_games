@@ -1,0 +1,5 @@
+# Optional runtime for the MVSep Mega 53 guitar specialist.
+# The checkpoint downloads on first use; it is not stored in git.
+einops>=0.7
+rotary-embedding-torch>=0.6.1,<0.7
+beartype>=0.18
