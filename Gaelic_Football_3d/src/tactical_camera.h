@@ -493,7 +493,7 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
  * A viewer needs the man on the ball; a player also needs the pass he has not picked yet. The camera
  * stands and pans exactly as on television and only the lens is wider: more again while a kick is
  * charging, and enough to keep the man you control in the picture when he is anywhere near play. */
-#define TCS_PLAY_WIDEN 1.12f
+#define TCS_PLAY_WIDEN 1.15f
 #define TCS_PLAY_CHARGE 1.5f
 #define TCS_PLAY_MAX_FOVY 44.0f
 #define TCS_PLAY_NEAR 30.0f     /* metres from the ball within which your man is always kept in */

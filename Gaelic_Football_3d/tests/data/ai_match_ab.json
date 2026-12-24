@@ -4,8 +4,8 @@
   "matches": 4,
   "ticks_per_match": 3600,
   "modes": {
-    "rule": {"poss": [2985, 1604], "goals": [1, 1], "points": [8, 0], "two_pointers": [3, 0], "tackles": [0, 2], "turnovers_won": [1, 0]},
-    "learned": {"poss": [2754, 2320], "goals": [0, 0], "points": [7, 3], "two_pointers": [3, 0], "tackles": [2, 0], "turnovers_won": [0, 1]},
-    "hybrid": {"poss": [3963, 1497], "goals": [1, 0], "points": [9, 0], "two_pointers": [3, 0], "tackles": [0, 2], "turnovers_won": [1, 0]}
+    "rule": {"poss": [2477, 1245], "goals": [1, 0], "points": [10, 3], "two_pointers": [3, 1], "tackles": [2, 1], "turnovers_won": [0, 1]},
+    "learned": {"poss": [2241, 2127], "goals": [0, 0], "points": [7, 2], "two_pointers": [3, 0], "tackles": [2, 4], "turnovers_won": [0, 1]},
+    "hybrid": {"poss": [2687, 1994], "goals": [0, 0], "points": [7, 1], "two_pointers": [3, 0], "tackles": [1, 3], "turnovers_won": [1, 1]}
   }
 }

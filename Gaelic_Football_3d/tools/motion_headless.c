@@ -1056,6 +1056,60 @@ static int validate_run_gait(float dt)
     return 1;
 }
 
+/* A jump for a high ball, drawn on the real model from a stand and on the run: he leaves the ground, his
+ * hands are well above his head when the ball arrives, feet carry no weight through the grass, and he is
+ * back on his stride (or his feet) at the end. */
+static int validate_leap(float dt)
+{
+    const float speeds[] = {0.0f, 3.0f, 6.0f};
+    for (int i = 0; i < 3; ++i) {
+        AnimState *s = &as[9]; GamePlayer *p;
+        float lowest = 9, off = 0, hands = 0, slip = 0, step = 0, prev[2][2] = {{0}}, was[2][3] = {{0}};
+        int have[2] = {0}, had = 0, done = 0;
+        game_init(&game); game.ball_team = game.ball_player = -1; game.human_team[0] = 0;
+        p = &game.players[0][9]; p->action = GAME_ACT_NONE; p->x = 60; p->z = 42; p->facing_x = 0; p->facing_z = 1; p->vel_x = 0; p->vel_z = speeds[i];
+        game.ball.x = 60; game.ball.z = 42 + speeds[i] * .42f - 6.f * .42f; game.ball.velocity_x = 0; game.ball.velocity_z = 6; game.ball.velocity_y = -4;
+        game.ball.height = 2.70f + 4.f * .42f + .5f * GAME_BALL_GRAVITY * .42f * .42f; game.ball.in_flight = 1;
+        memset(s, 0, sizeof *s); s->speed = s->localVz = speeds[i]; s->blend = 1; s->gaitDirZ = 1; s->lastX = 60; s->lastZ = 42; s->yawInit = 1;
+        s->clip = s->prevClip = C_IDLE;
+        p->jump_time = 0.70f;
+        for (int n = 0; n < (int)(1.4f / dt); ++n) {
+            int clip; float t, top;
+            advanceGait(s, p, dt);
+            desiredClip(0, 9, p, s, dt, &clip, &t);
+            sampleClip(clip, t, s->pose);
+            runGait(s, clip);
+            leapBody(s);
+            if (s->leapOn) {
+                ArenaLeapPose l = arena_leap_pose(&s->leap, s->leapT, s->speed, s->leapFoot, .863f);
+                float a = fminf(s->pose[boneFootL].translation.y, s->pose[boneFootR].translation.y);
+                off = fmaxf(off, a);
+                if (s->leapT > s->leapPeak - .04f && s->leapT < s->leapPeak + .04f) {
+                    top = fminf(s->pose[boneHandL].translation.y, s->pose[boneHandR].translation.y);
+                    hands = fmaxf(hands, top);
+                }
+                for (int side = 0; side < 2; ++side) {
+                    Vector3 f = s->pose[side ? boneFootR : boneFootL].translation;
+                    int down = l.foot[side].down && l.weight > .98f;
+                    if (!finite3(f)) return 0;
+                    lowest = fminf(lowest, f.y);
+                    if (down && have[side]) slip = fmaxf(slip, fabsf(f.z + s->lastZ - prev[side][1]) / dt);
+                    if (had) step = fmaxf(step, Vector3Distance(f, (Vector3){was[side][0], was[side][1], was[side][2]}) / dt);
+                    prev[side][1] = f.z + s->lastZ; have[side] = down;
+                    was[side][0] = f.x; was[side][1] = f.y; was[side][2] = f.z;
+                }
+                had = 1;
+            } else if (n > 10) done = 1;
+            s->lastZ += speeds[i] * dt; p->z += speeds[i] * dt;
+            p->jump_time = fmaxf(0, p->jump_time - dt);
+            game.ball.z += 6 * dt; game.ball.height += game.ball.velocity_y * dt; game.ball.velocity_y -= GAME_BALL_GRAVITY * dt;
+        }
+        printf("leap dt=%.4f speed=%.1f off_ground_m=%.2f hands_m=%.2f low_ankle_m=%.3f planted_slip_mps=%.2f foot_max_mps=%.1f\n", dt, speeds[i], off, hands, lowest, slip, step);
+        if (!done || off < .25f || hands < 2.25f || lowest < .05f || slip > .60f || step > 20.f) return 0;
+    }
+    return 1;
+}
+
 /* Drive the actual presentation gait at constant world velocity. The ankle
  * proxy measures horizontal world displacement while the unadjusted clip is
  * low, not sole/mesh contact or proof of rendered foot planting. */
@@ -2619,7 +2673,7 @@ int main(int argc, char **argv)
         !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
         !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
         !validate_release_contacts() || !validate_action_review_fixtures() ||
-        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_run_gait(1.f/60) || !validate_run_gait(1.f/30) || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
+        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_run_gait(1.f/60) || !validate_run_gait(1.f/30) || !validate_leap(1.f/60) || !validate_leap(1.f/30) || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }

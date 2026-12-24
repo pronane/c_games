@@ -413,6 +413,9 @@ typedef struct GameState {
     float team_possession_time[2];
     float tick_seconds;     /* length of the tick being stepped */
     float carry_budget;     /* #1050: seconds the CPU carrier wants to run with this ball */
+    float scramble_time;    /* seconds left of a fight for a ball on the ground; 0 none */
+    int scramble_team;      /* the side that had it, or got there first */
+    int scramble_winner;    /* once it is over: 1 + the side that comes up with it, 0 nobody */
     float team_tackle_time[2];
     int team_tackle_plan[2];
     int cpu_wides[2];
