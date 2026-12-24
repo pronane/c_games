@@ -1094,13 +1094,14 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
 }
 
 /* ---- squad looks (v3.3): gaelic_player.parts lists, per mesh, which look (variant) it belongs to and its role
- * (body / kit / hair / brows / lashes / eyes).  Each player draws only his look's meshes; the kit texture goes on the
+ * (body / kit / boots / hair / brows / lashes / eyes).  Each player draws only his look's meshes; the kit texture goes on the
  * kit garments.  Without a .parts file the model is one look (mesh 0 takes the kit), as before. */
-enum { ROLE_BODY, ROLE_KIT, ROLE_HAIR, ROLE_BROWS, ROLE_LASHES, ROLE_EYES };
+enum { ROLE_BODY, ROLE_KIT, ROLE_HAIR, ROLE_BROWS, ROLE_LASHES, ROLE_EYES, ROLE_BOOTS };
 #define MAX_PARTS 512
 #define MAX_LOOKS 32
 static int partRole[MAX_PARTS], partLook[MAX_PARTS], partKitType[MAX_PARTS], nParts = 0, nLooks = 1;
 static int lookFirst[MAX_LOOKS], lookCount[MAX_LOOKS];
+static int nCoatLooks = 0;   /* the last looks of the file: men in the umpire's long coat, never players */
 
 /* Put every look's meshes side by side, keeping their order. Two looks have hair that was added at the end
  * of the file; taking everything between their first and last mesh drew five players in one. */
@@ -1130,24 +1131,29 @@ static void loadParts(const char *glb)
     char path[512]; snprintf(path, sizeof path, "%.*s.parts", (int)(strlen(glb) - 4), glb);
     FILE *f = fopen(path, "r");
     if (!f) return;
-    char line[256], role[32]; int i, v, maxv = -1;
+    char line[256], role[32]; int i, v, maxv = -1, coats = 0;
     for (int k = 0; k < MAX_LOOKS; k++) { lookFirst[k] = -1; lookCount[k] = 0; }
     memset(partKitType, 0, sizeof partKitType);
     for (int k = 0; k < MAX_PARTS; k++) partLook[k] = -1;
     while (fgets(line, sizeof line, f)) {
         if (line[0] == '#' || sscanf(line, "%d %d %31s", &i, &v, role) != 3) continue;
         if (i < 0 || i >= MAX_PARTS || v < 0 || v >= MAX_LOOKS) continue;
-        partRole[i] = !strcmp(role, "kit") ? ROLE_KIT : !strcmp(role, "hair") ? ROLE_HAIR : !strcmp(role, "brows") ? ROLE_BROWS :
-                      !strcmp(role, "lashes") ? ROLE_LASHES : !strcmp(role, "eyes") ? ROLE_EYES : ROLE_BODY;
+        partRole[i] = !strcmp(role, "kit") || !strcmp(role, "coat") ? ROLE_KIT : !strcmp(role, "hair") ? ROLE_HAIR : !strcmp(role, "brows") ? ROLE_BROWS :
+                      !strcmp(role, "lashes") ? ROLE_LASHES : !strcmp(role, "eyes") ? ROLE_EYES :
+                      !strcmp(role, "boots") ? ROLE_BOOTS : ROLE_BODY;
+        if (!strcmp(role, "coat")) coats++;
         partLook[i] = v;
         if (v > maxv) maxv = v;
         if (i + 1 > nParts) nParts = i + 1;
     }
     fclose(f);
+    nCoatLooks = 0;
     if (nParts > model.meshCount || maxv < 0) { nParts = 0; nLooks = 1; return; }
     nLooks = maxv + 1;
+    nCoatLooks = coats < nLooks ? coats : 0;
     groupLooks();
     for (i = 0; i < nParts; i++) {
+        if (partRole[i] == ROLE_BOOTS) partKitType[i] = 4;
         if (partRole[i] != ROLE_KIT || !model.meshes[i].vertices || model.meshes[i].vertexCount <= 0) continue;
         float minY = model.meshes[i].vertices[1], maxY = minY;
         for (int k = 1; k < model.meshes[i].vertexCount; k++) {
@@ -1176,7 +1182,8 @@ static Model lookModel(int look)
 static int lookOf(const AnimState *s)
 {
     int i = (int)(s - as);
-    return (i * 7 + 3) % (nLooks > 0 ? nLooks : 1);
+    if (nCoatLooks > 0 && i > 2 * GAME_TEAM_SIZE) return nLooks - nCoatLooks + i % nCoatLooks;   /* umpires */
+    return (i * 7 + 3) % (nLooks - nCoatLooks > 0 ? nLooks - nCoatLooks : 1);
 }
 
 static int poseFar = 0;   /* skip the cross-fade on players the camera can barely read */
@@ -2814,7 +2821,7 @@ static void pickFootProbe(void)
      * the body part: in gaelic_player.glb the body mesh carries foot_l at weight 0.035 while the
      * boot mesh carries it at 1.000. Looking only at the look's first mesh found nothing above the
      * old 0.2 threshold and the probe reported "never sampled a posed mesh" on every run. */
-    probeLook = nParts ? (9 * 7 + 3) % (nLooks > 0 ? nLooks : 1) : 0;
+    probeLook = nParts ? lookOf(&as[9]) : 0;
     first = nParts ? lookFirst[probeLook] : 0;
     last = nParts ? first + lookCount[probeLook] : model.meshCount;
     if (first < 0) { first = 0; last = model.meshCount; }
@@ -3028,12 +3035,12 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
             if (lod >= 1 && (role == ROLE_BROWS || role == ROLE_LASHES)) continue;
             if ((lod >= 2 || dist > hairCut) && role == ROLE_HAIR) continue;
             if (lod >= 2 && role == ROLE_EYES) continue;
-            int shRole = role == ROLE_KIT ? 1 : role == ROLE_BODY ? 2 : role == ROLE_HAIR ? 3 : role == ROLE_EYES ? 4 : 0;
+            int shRole = role == ROLE_KIT || role == ROLE_BOOTS ? 1 : role == ROLE_BODY ? 2 : role == ROLE_HAIR ? 3 : role == ROLE_EYES ? 4 : 0;
             setCharacterShaderUniforms(shRole, pbrTier, role == ROLE_KIT ? shirtNum : 0,
                                        role == ROLE_KIT ? s->grassStain : 0.0f,
                                        role == ROLE_KIT ? flutter : 0.0f, cc.primary, cc.trim,
                                        role == ROLE_KIT ? countyId : -1);
-            setCharacterKitPart(role == ROLE_KIT ? partKitType[first + i] : 0);
+            setCharacterKitPart(partKitType[first + i]);
             setCharacterGloveMode(role == ROLE_BODY ? gloveMode : 0);
             mat = model.materials[lm.meshMaterial[i]];
             if (role == ROLE_KIT) mat.maps[MATERIAL_MAP_DIFFUSE].texture = kits[kit];

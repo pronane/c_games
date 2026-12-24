@@ -21,7 +21,7 @@ for mesh in control['paired_ik_delta']:
 for fps in (30, 60):
     report = compare(model, tool, 3.5, fps)
     assert report['ik_applied'] and report['samples'] == fps * 3
-    assert len(report['paired_ik_delta']) == 9
+    assert len(report['paired_ik_delta']) == 11
     largest = 0
     for mesh in report['paired_ik_delta']:
         for side in mesh['sides'].values():
