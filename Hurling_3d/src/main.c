@@ -107,6 +107,7 @@ static const char *CLIP_NAMES[C_COUNT] = {
  * playback rate. Contact frame is detected from the bones at load time. */
 /* contactBy: 0 none, 1 foot, 2 hand, 3 hook reach, 4 head reach, 5 hurley bas. */
 typedef struct { int clip; float start, end, rate; int contactBy; } ActionClip;
+#define SOLO_LAND 0.24f         /* s from the hand to the hurley when a solo starts */
 #define FREE_LIFT 0.45f         /* s of a free spent lifting the ball before the swing begins */
 static ActionClip ACTION_CLIPS[GAME_ACT_COUNT] = {
     [GAME_ACT_NONE]        = { C_IDLE, 0, 0, 1, 0 },
@@ -581,6 +582,8 @@ static void detectContacts(void)
     }
     /* a free is the lift and then the strike from the hand, one after the other */
     game_set_action_timing(GAME_ACT_FREE_KICK, FREE_LIFT + game_action_contact(GAME_ACT_KICK), FREE_LIFT + game_action_duration(GAME_ACT_KICK));
+    /* the ball leaves the hand as the solo starts and is on the hurley this much later */
+    game_set_action_timing(GAME_ACT_SOLO, SOLO_LAND, game_action_duration(GAME_ACT_SOLO));
 }
 
 static int motionLocomotion(int clip)
@@ -2693,7 +2696,7 @@ static Vector3 carriedBall(int team, int idx)
     switch (p->action) {
     case GAME_ACT_SOLO: {       /* out of the hand onto the hurley, then it hops */
         Vector3 bas = hurleyFlatWorld(s, p, yaw);
-        float t = Clamp(p->action_time / 0.24f, 0.0f, 1.0f);
+        float t = Clamp(p->action_time / game_action_contact(GAME_ACT_SOLO), 0.0f, 1.0f);
         if (t >= 1.0f) return Vector3Add(bas, (Vector3){ 0, hurleyHop(s, NULL), 0 });
         hands = Vector3Lerp(hands, bas, t);
         hands.y += 0.12f * sinf(t * PI);
