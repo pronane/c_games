@@ -364,6 +364,21 @@ typedef struct {
 
 #define N_CHAR (2 * GAME_TEAM_SIZE + 5)   /* players, referee, 4 umpires */
 static AnimState as[N_CHAR];
+
+/* How tall each man is drawn, against the 1.80 m of the model: full-back, midfield and full-forward tall, corner-backs
+ * and corner-forwards smaller. Drawing only: the rules know nothing of it. His strides and jumps are worked out
+ * for his own legs, so nobody's feet slide. */
+static float bodySize(const AnimState *s)
+{
+    static const float shirt[GAME_TEAM_SIZE] = { 1.030f, 0.970f, 1.050f, 0.980f, 1.000f, 1.030f, 0.985f, 1.055f,
+                                                 1.035f, 1.000f, 1.020f, 0.975f, 0.955f, 1.045f, 0.965f };
+    static const float official[N_CHAR - 2 * GAME_TEAM_SIZE] = { 0.980f, 1.000f, 0.965f, 1.020f, 0.950f };
+    int idx = (int)(s - as);
+    if (idx < 0 || idx >= N_CHAR) return 1.0f;
+    if (idx >= 2 * GAME_TEAM_SIZE) return official[idx - 2 * GAME_TEAM_SIZE];
+    /* the two sides are not copies of each other */
+    return shirt[idx % GAME_TEAM_SIZE] + (idx < GAME_TEAM_SIZE ? 0.0f : 0.010f * (float)((idx * 7) % 5 - 2));
+}
 static unsigned int worldDrawSerial;
 static int poseDrawnThisFrame(const AnimState *s)
 {
@@ -2100,7 +2115,7 @@ static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int 
     lift = s->pose[foot].translation.y;
     yaw = s->bodyYaw;
     worldFoot = Vector3Add(W(s->lastX, 0, s->lastZ),
-                           Vector3RotateByAxisAngle(s->pose[foot].translation, (Vector3){ 0, 1, 0 }, yaw));
+                           Vector3RotateByAxisAngle(Vector3Scale(s->pose[foot].translation, bodySize(s)), (Vector3){ 0, 1, 0 }, yaw));
     if (lift > 0.185f) s->plantOn[side] = 0;
     if (!s->plantOn[side] && s->plantWeight[side] < .08f && lift <= 0.125f) {
         s->plantX[side] = worldFoot.x;
@@ -2110,7 +2125,7 @@ static void plantOne(AnimState *s, int side, int thigh, int calf, int foot, int 
     if (!s->plantOn[side] && s->plantWeight[side] < .001f) { s->plantWeight[side] = 0; return; }
     wp = W(s->lastX, 0, s->lastZ);
     rel = (Vector3){ s->plantX[side] - wp.x, 0.08f, s->plantZ[side] - wp.z };
-    model = Vector3RotateByAxisAngle(rel, (Vector3){ 0, 1, 0 }, -yaw);
+    model = Vector3Scale(Vector3RotateByAxisAngle(rel, (Vector3){ 0, 1, 0 }, -yaw), 1.0f / bodySize(s));
     model.y = 0.08f;
     hip = s->pose[thigh].translation;
     L1 = Vector3Distance(hip, s->pose[calf].translation);
@@ -2303,6 +2318,7 @@ static void plantKickingBase(AnimState *s, int clip)
         float left = fmaxf(contact - t, 0.0f);
         Vector3 at = Vector3RotateByAxisAngle((Vector3){ s->pose[foot].translation.x, 0, s->pose[thigh].translation.z },
                                               (Vector3){ 0, 1, 0 }, s->bodyYaw);
+        at = Vector3Scale(at, bodySize(s));
         s->kickPlantX = root.x + at.x + p->vel_x * left * 0.94f;
         s->kickPlantZ = root.z + at.z + p->vel_z * left * 0.94f;
         s->kickPlantOn = 1;
@@ -2313,6 +2329,7 @@ static void plantKickingBase(AnimState *s, int clip)
     for (b = 0; b < MODEL_BONECOUNT(model); b++) s->pose[b].translation.y -= KICK_PLANT_DIP * w;
     local = Vector3RotateByAxisAngle((Vector3){ s->kickPlantX - root.x, 0, s->kickPlantZ - root.z },
                                      (Vector3){ 0, 1, 0 }, -s->bodyYaw);
+    local = Vector3Scale(local, 1.0f / bodySize(s));
     local.y = 0.085f;
     old = s->pose[foot].translation;
     local = Vector3Lerp(old, local, w);
@@ -2633,7 +2650,7 @@ static float updatePoseBlend(AnimState *s, int clip, float t, float dt)
         s->prevClip = s->clip; s->prevT = s->t; s->blend = 0.0f;
         s->clip = clip;
         if (s->poseValid && bonePelvis >= 0) {
-            float dstY = s->pose[bonePelvis].translation.y;
+            float dstY = s->pose[bonePelvis].translation.y / bodySize(s);
             am_inertial_start(&s->hipInertialY, s->lastPelvisY, 0.0f, dstY, 0.0f);
         }
     } else {
@@ -2689,7 +2706,7 @@ static float yawOf(float fx, float fz);
 /* GAA-1101: side-stepping or going backwards he takes shorter, quicker steps, sits lower and leans in. */
 static ArenaGaitParams gaitFor(const AnimState *s, float leg)
 {
-    ArenaGaitParams g = arena_gait_params(s->speed, leg);
+    ArenaGaitParams g = arena_gait_params(s->speed / bodySize(s), leg);
     float off = Clamp(1.0f - s->gaitDirZ, 0.0f, 1.0f), k = 1.0f - 0.40f * off, mean = 0.5f * (g.ahead + g.behind);
     if (off < 0.02f || (s->gaitDirX == 0.0f && s->gaitDirZ == 0.0f)) return g;
     g.ahead = Lerp(g.ahead, mean, off) * k;
@@ -2909,6 +2926,7 @@ static void leapBody(AnimState *s)
             const int upper[2] = { boneArmUL, boneArmUR }, lower[2] = { boneArmLL, boneArmLR }, hand[2] = { boneHandL, boneHandR };
             Vector3 ball = Vector3RotateByAxisAngle(Vector3Subtract(W(game.ball.x, BALL_R, game.ball.z), W(s->lastX, 0, s->lastZ)),
                                                     (Vector3){ 0, 1, 0 }, -s->bodyYaw);
+            ball = Vector3Scale(ball, 1.0f / bodySize(s));
             for (side = 0; side < 2; side++) {
                 Vector3 S = s->pose[upper[side]].translation, was = s->pose[hand[side]].translation, want, d;
                 float arm = Vector3Distance(S, s->pose[lower[side]].translation) + Vector3Distance(s->pose[lower[side]].translation, was), len;
@@ -2931,7 +2949,7 @@ static void leapBody(AnimState *s)
     }
     leg = Vector3Distance(flat[boneThighL].translation, flat[boneCalfL].translation) +
           Vector3Distance(flat[boneCalfL].translation, flat[boneFootL].translation);
-    l = arena_leap_pose(&s->leap, s->leapT, s->speed, s->leapFoot, leg);
+    l = arena_leap_pose(&s->leap, s->leapT, s->speed / bodySize(s), s->leapFoot, leg);
     w = l.weight;
     if (w <= 0.001f) return;
     fwd = am_smoothstep((s->speed - 0.8f) / 0.8f);
@@ -2973,6 +2991,7 @@ static void leapBody(AnimState *s)
         const int upper[2] = { boneArmUL, boneArmUR }, lower[2] = { boneArmLL, boneArmLR }, hand[2] = { boneHandL, boneHandR };
         Vector3 ball = Vector3RotateByAxisAngle(Vector3Subtract(W(game.ball.x, game.ball.height, game.ball.z), W(s->lastX, 0, s->lastZ)),
                                                 (Vector3){ 0, 1, 0 }, -s->bodyYaw);
+        ball = Vector3Scale(ball, 1.0f / bodySize(s));
         float near = Vector3Distance(ball, s->pose[boneSpine1 >= 0 ? boneSpine1 : boneSpine].translation);
         float u = am_smoothstep((s->leapT - 0.10f) / 0.16f) * (1.0f - am_smoothstep((near - 2.2f) / 1.6f)) *
                   am_smoothstep((ball.z + 0.45f) / 0.45f) * am_smoothstep((ball.y - 1.5f) / 0.5f) *
@@ -3097,6 +3116,14 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     plantFeet(s, dt);
     plantKickingBase(s, clip);
     coordinateTurn(s);
+    if (bodySize(s) != 1.0f) {      /* last of all: everything above is in the model's own size */
+        float size = bodySize(s);
+        for (int b = 0; b < MODEL_BONECOUNT(model); b++) {
+            s->pose[b].translation = Vector3Scale(s->pose[b].translation, size);
+            s->pose[b].scale = Vector3Scale(s->pose[b].scale, size);
+        }
+        s->cradleCenter = Vector3Scale(s->cradleCenter, size);
+    }
     uploadPose(s, &lm);
     if ((int)(s - as) == 9) measureCarrierFoot();
     s->poseTime = GetTime(); s->poseValid = 1; s->poseClip = clip;

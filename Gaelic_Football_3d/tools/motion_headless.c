@@ -1012,30 +1012,30 @@ static int validate_extra_hand_relax(int mode)
 
 /* #1045: the legs of a running player come from his speed. On the real model, at each speed, a foot
  * that carries weight must stay where it landed, knees must not lock or split, and nothing may jump. */
-static int validate_run_gait(float dt)
+static int validate_run_gait(float dt, int who)
 {
     const float speeds[] = {1.8f, 3.0f, 4.5f, 6.0f, 7.4f, 8.2f};
     for (int i = 0; i < 6; ++i) {
-        AnimState *s = &as[9]; GamePlayer *p;
+        AnimState *s = &as[who]; GamePlayer *p;
         float prev[2][2] = {{0}}, slip = 0, spread = 0, jump = 0, prevLocal[2][2] = {{0}}, legLen, low = 9;
         double slid = 0, held = 0; int have[2] = {0}, had = 0;
         game_init(&game); game.ball_team = game.ball_player = -1;
-        p = &game.players[0][9]; p->action = GAME_ACT_NONE; p->jump_time = 0;
+        p = &game.players[0][who]; p->action = GAME_ACT_NONE; p->jump_time = 0;
         memset(s, 0, sizeof *s); s->speed = s->localVz = speeds[i]; s->blend = 1; s->gaitDirZ = 1;
         s->clip = s->prevClip = speeds[i] < 4 ? C_JOG : C_RUN;
         for (int step = 0; step < (int)(3.0f / dt); ++step) {
             int clip; float t;
             advanceGait(s, p, dt);
-            desiredClip(0, 9, p, s, dt, &clip, &t);
+            desiredClip(0, who, p, s, dt, &clip, &t);
             if (clip != C_JOG && clip != C_RUN) return 0;
             sampleClip(clip, t, s->pose);
             runGait(s, clip);
             s->lastZ += speeds[i] * dt;
-            ArenaGaitParams g = arena_gait_params(speeds[i], .863f);
+            ArenaGaitParams g = arena_gait_params(speeds[i] / bodySize(s), .863f);
             legLen = Vector3Distance(s->pose[boneThighL].translation, s->pose[boneCalfL].translation) +
                      Vector3Distance(s->pose[boneCalfL].translation, s->pose[boneFootL].translation);
             for (int side = 0; side < 2; ++side) {
-                Vector3 f = s->pose[side ? boneFootR : boneFootL].translation;
+                Vector3 f = Vector3Scale(s->pose[side ? boneFootR : boneFootL].translation, bodySize(s));    /* as drawn */
                 ArenaGaitFoot foot = arena_gait_foot(&g, s->gait + (side ? .5f : 0));
                 if (!finite3(f)) return 0;
                 if (foot.down && have[side]) {
@@ -1049,8 +1049,8 @@ static int validate_run_gait(float dt)
             had = 1;
             spread = fmaxf(spread, fabsf(s->pose[boneFootL].translation.z - s->pose[boneFootR].translation.z) / legLen);
         }
-        printf("run_gait dt=%.4f speed=%.1f slip_mean_mps=%.3f slip_max_mps=%.3f spread_legs=%.2f foot_max_mps=%.1f low_ankle_m=%.3f\n",
-               dt, speeds[i], held > 0 ? slid / held : 0, slip, spread, jump, low);
+        printf("run_gait size=%.3f dt=%.4f speed=%.1f slip_mean_mps=%.3f slip_max_mps=%.3f spread_legs=%.2f foot_max_mps=%.1f low_ankle_m=%.3f\n",
+               bodySize(s), dt, speeds[i], held > 0 ? slid / held : 0, slip, spread, jump, low);
         if (held <= 0 || slid / held > .10 || slip > .6f || spread > 1.35f || jump > 3.2f * speeds[i] + 2 || low < .05f || low > .12f) return 0;
     }
     return 1;
@@ -2673,7 +2673,7 @@ int main(int argc, char **argv)
         !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
         !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
         !validate_release_contacts() || !validate_action_review_fixtures() ||
-        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_run_gait(1.f/60) || !validate_run_gait(1.f/30) || !validate_leap(1.f/60) || !validate_leap(1.f/30) || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
+        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_run_gait(1.f/60, 9) || !validate_run_gait(1.f/30, 9) || !validate_run_gait(1.f/60, 7) || !validate_run_gait(1.f/60, 12) || !validate_leap(1.f/60) || !validate_leap(1.f/30) || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
