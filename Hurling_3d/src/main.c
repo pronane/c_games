@@ -107,6 +107,7 @@ static const char *CLIP_NAMES[C_COUNT] = {
  * playback rate. Contact frame is detected from the bones at load time. */
 /* contactBy: 0 none, 1 foot, 2 hand, 3 hook reach, 4 head reach, 5 hurley bas. */
 typedef struct { int clip; float start, end, rate; int contactBy; } ActionClip;
+#define FREE_LIFT 0.45f         /* s of a free spent lifting the ball before the swing begins */
 static ActionClip ACTION_CLIPS[GAME_ACT_COUNT] = {
     [GAME_ACT_NONE]        = { C_IDLE, 0, 0, 1, 0 },
     [GAME_ACT_KICK]        = { C_KICK_RUN, 0.00f, 1.20f, 1.0f, 5 },
@@ -242,8 +243,10 @@ typedef struct {
     float contactWeight;           /* smoothed shoulder/hook/block/stumble blend */
     Vector3 duelAt;             /* where his hurley is to meet the ball or the other hurley, world space */
     float duelW;
+    int markSide;               /* he stands side-on to it (a sideline cut), not behind it */
     float markShift;            /* how far he has moved over to stand beside a dead ball */
     float saveW, saveHold;      /* a goalkeeper going for a shot: how far into it, and s to stay there */
+    float turnSide;             /* which way round he last turned to the ball */
     float lookYaw, lookPitch;   /* how far his head is turned to the ball */
     float saveY, saveZ;         /* where it will cross him: height, and z on the pitch */
     float runPhase;
@@ -575,6 +578,8 @@ static void detectContacts(void)
         ActionClip *ac = &ACTION_CLIPS[a];
         if (!ac->contactBy) game_set_action_timing(a, 0.0f, (ac->end - ac->start) / ac->rate);
     }
+    /* a free is the lift and then the strike from the hand, one after the other */
+    game_set_action_timing(GAME_ACT_FREE_KICK, FREE_LIFT + game_action_contact(GAME_ACT_KICK), FREE_LIFT + game_action_duration(GAME_ACT_KICK));
 }
 
 static int motionLocomotion(int clip)
@@ -784,6 +789,12 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     if (p->action != GAME_ACT_NONE) {
         ActionClip *ac = &ACTION_CLIPS[p->action];
         *clip = ac->clip;
+        if (p->action == GAME_ACT_FREE_KICK) {      /* the lift, then the strike */
+            float u = p->action_time;
+            *clip = u < FREE_LIFT ? C_TOE_LIFT : C_KICK_RUN;
+            *t = u < FREE_LIFT ? 0.60f * ACTION_CLIPS[GAME_ACT_PICKUP].end * u / FREE_LIFT : fminf(u - FREE_LIFT, ACTION_CLIPS[GAME_ACT_KICK].end);
+            return;
+        }
         if (p->action == GAME_ACT_CATCH && keeper) { *clip = C_KEEPER_HIGH_CATCH; *t = fminf(0.55f + p->action_time * 1.05f, 1.7f); return; }
         if (ac->contactBy != 0 && p->action >= 0 && p->action < GAME_ACT_COUNT) {
             float simContact = game_action_contact(p->action);
@@ -1174,8 +1185,13 @@ static void seatHandOnSliotar(Transform *pose, int hand, Vector3 ball, Vector3 c
 #define LIFT_UNDER 0.36f        /* the bas is under the ball */
 #define LIFT_FLICK 0.60f        /* and lets it go */
 #define LIFT_HAND 0.76f         /* the ball is in the hand */
+static int lifting(const GamePlayer *p)
+{
+    return p->action == GAME_ACT_PICKUP || (p->action == GAME_ACT_FREE_KICK && p->action_time < FREE_LIFT);
+}
 static float liftShare(const GamePlayer *p)
 {
+    if (p->action == GAME_ACT_FREE_KICK) return Clamp(p->action_time / FREE_LIFT, 0.0f, 1.0f) * LIFT_FLICK;
     float d = game_action_duration(GAME_ACT_PICKUP);
     return d > 0.05f ? Clamp(p->action_time / d, 0.0f, 1.0f) : 1.0f;
 }
@@ -1241,6 +1257,7 @@ static Vector3 handpassHand(const AnimState *s, const GamePlayer *p, float yaw, 
 /* The player's own frame, +x to his left: a right-hander stands side-on, so the ball is out to his right. These are
  * where the captured swings pass at contact, measured from the clips. */
 static const Vector3 GROUND_MARK = { -0.70f, BALL_R, 0.21f };
+static const Vector3 LIFT_MARK = { 0.03f, BALL_R, 0.66f };          /* where a ball he is going to lift lies: straight ahead */
 static const Vector3 STRIKE_MARK = { -0.72f, 0.90f, 0.36f };
 static const Vector3 TOSS_HAND = { -0.40f, 1.12f, 0.34f };
 static int strikeFromHand(int action) { return action == GAME_ACT_KICK || action == GAME_ACT_KICKOUT; }
@@ -1248,7 +1265,8 @@ static int ballOnGrass(int team, int idx)
 {
     int act = game.players[team][idx].action;
     if (game.ball_team != team || game.ball_player != idx) return 0;
-    if (act == GAME_ACT_GROUND_KICK || act == GAME_ACT_FREE_KICK) return 1;
+    if (act == GAME_ACT_GROUND_KICK) return 1;
+    if (act == GAME_ACT_FREE_KICK) return game.players[team][idx].action_time < FREE_LIFT * 0.55f;
     return game.restart_pending && act == GAME_ACT_NONE &&
            (game.restart_type == GAME_RESTART_FREE || game.restart_type == GAME_RESTART_65M ||
             game.restart_type == GAME_RESTART_SIDELINE || game.restart_type == GAME_RESTART_PENALTY);
@@ -1280,7 +1298,8 @@ static void standToBall(int team, int idx, AnimState *s, float dt, float *px, fl
     }
     s->markShift += Clamp(want - s->markShift, -dt / 0.4f, dt / 0.4f);
     if (s->markShift < 0.001f) return;
-    off = Vector3RotateByAxisAngle(GROUND_MARK, (Vector3){ 0, 1, 0 }, yaw);
+    if (want > 0.0f && p->action == GAME_ACT_NONE) s->markSide = game.restart_type == GAME_RESTART_SIDELINE;
+    off = Vector3RotateByAxisAngle(s->markSide ? GROUND_MARK : LIFT_MARK, (Vector3){ 0, 1, 0 }, yaw);
     *px -= off.x * s->markShift;
     *pz -= off.z * s->markShift;
 }
@@ -1866,7 +1885,7 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
         int alignActive = 0, flat = 0, duel = 0;
         Vector3 basTarget = { 0 };
         float alignW = 0.0f;
-        if (p->action == GAME_ACT_PICKUP) {
+        if (lifting(p)) {
             float u = liftShare(p);
             float under = am_smoothstep((u - 0.10f) / 0.24f) * (1.0f - am_smoothstep((u - LIFT_FLICK) / 0.24f));
             if (under > 0.01f) {
@@ -1874,7 +1893,7 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
                 alignW = under;
                 basTarget = liftBas(u);
             }
-        } else if (p->action == GAME_ACT_GROUND_KICK || p->action == GAME_ACT_FREE_KICK) {
+        } else if (p->action == GAME_ACT_GROUND_KICK) {
             float d = game_action_duration(p->action);
             float ct = game_action_contact(p->action);
             float win = d > 0.05f ? 1.0f - Clamp(fabsf(p->action_time - ct) / 0.18f, 0.0f, 1.0f) : 0.0f;
@@ -1883,7 +1902,7 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
                 alignW = am_smoothstep(win);
                 basTarget = Vector3Add(GROUND_MARK, (Vector3){ 0, 0.03f, 0 });
             }
-        } else if (p->action == GAME_ACT_KICK || p->action == GAME_ACT_KICKOUT) {
+        } else if (strikeFromHand(p->action) || p->action == GAME_ACT_FREE_KICK) {
             float d = game_action_duration(p->action);
             float ct = game_action_contact(p->action);
             float win = d > 0.05f ? 1.0f - Clamp(fabsf(p->action_time - ct) / 0.10f, 0.0f, 1.0f) : 0.0f;
@@ -1925,7 +1944,7 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
             Vector3 curBas = hurleyBasLocal(s);
             Vector3 delta = Vector3Scale(Vector3Subtract(basTarget, curBas), alignW);
             Vector3 targetW = Vector3Add(wr, delta);
-            if (p->action == GAME_ACT_PICKUP) {      /* hand low and back, so that the stick lies nearly level */
+            if (lifting(p)) {      /* hand low and back, so that the stick lies nearly level */
                 Vector3 low = { fminf(wr.x, -0.24f), basTarget.y + 0.34f, basTarget.z - 0.66f };
                 targetW = Vector3Lerp(wr, low, alignW);
                 flat = 1;
@@ -1933,7 +1952,7 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
                 targetW = Vector3Lerp(wr, (Vector3){ -0.20f, basTarget.y - 0.06f, basTarget.z - 0.70f }, alignW);
                 flat = 1;
             }
-            if (strikeFromHand(p->action)) {        /* the hand goes where the stick between it and the ball is a stick long */
+            if (!lifting(p) && (strikeFromHand(p->action) || p->action == GAME_ACT_FREE_KICK)) {        /* the hand goes where the stick between it and the ball is a stick long */
                 Vector3 back = Vector3Subtract(wr, basTarget);
                 targetW = Vector3Lerp(wr, Vector3Add(basTarget, Vector3Scale(Vector3Normalize(back), Vector3Distance(wr, curBas))), alignW);
             }
@@ -1990,8 +2009,8 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
 
     /* Lifting: the hand may not touch a ball on the ground. The free hand stays on the hurley all the way down and
      * while the ball comes up, then lets go and cups for it; it never goes near the grass. */
-    if (p->action == GAME_ACT_PICKUP && boneHurley >= 0 && boneArmUL >= 0 && boneArmLL >= 0 && boneHandL >= 0) {
-        float u = liftShare(p), off = am_smoothstep((u - LIFT_FLICK + 0.12f) / 0.14f);
+    if (lifting(p) && boneHurley >= 0 && boneArmUL >= 0 && boneArmLL >= 0 && boneHandL >= 0) {
+        float u = liftShare(p), off = p->action == GAME_ACT_PICKUP ? am_smoothstep((u - LIFT_FLICK + 0.12f) / 0.14f) : 0.0f;
         float w = am_smoothstep((u - 0.02f) / 0.14f) * (1.0f - am_smoothstep((u - LIFT_FLICK) / 0.16f));
         Vector3 top = s->pose[boneHurley].translation, bas = hurleyBasLocal(s);
         Vector3 grip = Vector3Add(top, Vector3Scale(Vector3Normalize(Vector3Subtract(bas, top)), 0.17f));
@@ -2688,6 +2707,19 @@ static Vector3 carriedBall(int team, int idx)
         return Vector3Add(origin, Vector3RotateByAxisAngle(ball, up, yaw));
     }
 
+    case GAME_ACT_FREE_KICK: {      /* up on the hurley, tossed off it, and struck as it drops */
+        Vector3 origin = W(p->x, 0.0f, p->z), up = { 0, 1, 0 }, from, b;
+        float air = game_action_contact(GAME_ACT_FREE_KICK) - FREE_LIFT, t = Clamp(p->action_time - FREE_LIFT, 0.0f, air);
+        /* he is drawn standing back from the spot by his mark, and the ball with him */
+        Vector3 back = Vector3Scale(Vector3RotateByAxisAngle(LIFT_MARK, up, yaw), s->markShift);
+        if (lifting(p)) return Vector3Subtract(hurleyFlatWorld(s, p, yaw), (Vector3){ back.x, 0.0f, back.z });
+        from = Vector3Add(liftBas(LIFT_FLICK), (Vector3){ 0, 0.06f, 0 });
+        b = Vector3Lerp(from, STRIKE_MARK, t / air);
+        b.y = from.y + ((STRIKE_MARK.y - from.y) / air + 0.5f * 9.81f * air) * t - 0.5f * 9.81f * t * t;
+        origin.x -= back.x;
+        origin.z -= back.z;
+        return Vector3Add(origin, Vector3RotateByAxisAngle(b, up, yaw));
+    }
     case GAME_ACT_PICKUP: {
         Vector3 ground = Vector3Add(W(p->x, BALL_R, p->z), Vector3Scale(f, 0.66f)), hand = hold;
         Vector3 lift = hurleyFlatWorld(s, p, yaw);
@@ -5075,10 +5107,14 @@ static void drawWorld(float dt)
             face = yawOf(p->facing_x, p->facing_z);
             if (p->off && s->speed > 0.6f && (dx * dx + dz * dz) > 1e-6f) face = yawOf(dx, dz);
             if (i == 0 && s->saveW > 0.0f) face = yawOf(team == 0 ? 1.0f : -1.0f, 0.0f);
-            else if (s->speed < 1.0f && p->action == GAME_ACT_NONE && !p->off && !(game.ball_team == team && game.ball_player == i)) {
-                /* standing: turn to the play, however he happened to stop */
+            else if (p->action == GAME_ACT_NONE && !p->off && !(game.ball_team == team && game.ball_player == i)) {
+                /* Standing, he turns to the play. Drifting or jogging he half turns to it, side-stepping or going
+                 * backwards (the gait takes its direction from where he is going); at a run he faces his run. */
                 Vector3 to = Vector3Subtract(ballDrawPos, W(px, ballDrawPos.y, pz));
-                if (Vector3Length(to) > 1.5f) face = yawOf(to.x, to.z);
+                float k = 1.0f - am_smoothstep((s->speed - 1.4f) / 2.2f), off = wrapAngle(yawOf(to.x, to.z) - face);
+                if (fabsf(off) > 2.6f && off * s->turnSide < 0.0f) off += off < 0.0f ? 2.0f * PI : -2.0f * PI;     /* keep turning the same way */
+                s->turnSide = off < 0.0f ? -1.0f : 1.0f;
+                if (k > 0.0f && Vector3Length(to) > 1.5f) face = wrapAngle(face + off * k);
             }
             if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
             {

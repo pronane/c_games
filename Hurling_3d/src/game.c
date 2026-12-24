@@ -1798,7 +1798,7 @@ static void release_ball_team(GameState *game, int team, int player_idx,
             lift = lift_for(d, speed, 1.1f, 1.3f);
         }
     } else if (team == 0 && game->pass_assist_mode < 2 &&
-               is_kick_action(action) && action != GAME_ACT_GROUND_KICK &&
+               is_kick_action(action) && game->restart_type != GAME_RESTART_PENALTY &&
                assist_valid(game, player, 6.0f, 70.0f)) {
         /* v3.2 kick-pass assist: aim at the receiver's run (power stays the player's) */
         GamePlayer *other = &game->players[0][game->assist_target];
@@ -1830,7 +1830,7 @@ static void release_ball_team(GameState *game, int team, int player_idx,
             float keep = game->pass_assist_mode == 1 ? 0.65f : 0.4f;
             aim_x = aim_x * keep + dx / d * w;
             aim_z = aim_z * keep + dz / d * w;
-            if (action != GAME_ACT_GROUND_KICK)
+            if (game->restart_type != GAME_RESTART_PENALTY)
                 lift = fmaxf(lift, lift_for(d, speed, 1.0f, 4.0f + d * 0.05f));
         }
     }
@@ -1843,8 +1843,8 @@ static int restart_kick_action(const GameState *game)
     if (!game->restart_pending) return GAME_ACT_KICK;
     if (game->restart_type == GAME_RESTART_KICKOUT ||
         game->restart_type == GAME_RESTART_NONE) return GAME_ACT_KICKOUT;
-    if (game->restart_type == GAME_RESTART_PENALTY) return GAME_ACT_GROUND_KICK;
-    return GAME_ACT_FREE_KICK;
+    /* Rule 2.8 and 4.22: a sideline cut is struck off the ground. A free, a 65 and a penalty are lifted and struck (2.5). */
+    return game->restart_type == GAME_RESTART_SIDELINE ? GAME_ACT_GROUND_KICK : GAME_ACT_FREE_KICK;
 }
 
 static void cpu_release_toward_team_player(GameState *game, int team, int player_index,
@@ -4689,8 +4689,8 @@ static int step_human_actions(GameState *game, int team, int player_idx,
                               GAME_EVENT_KICKED, action, fe);
         } else if (input.kick_low) {
             release_ball_team(game, team, player_idx,
-                              action == GAME_ACT_GROUND_KICK ? 27.0f : fe ? 30.0f : 34.0f,
-                              action == GAME_ACT_GROUND_KICK ? 0.9f : fe ? 0.8f : -1.0f,
+                              game->restart_type == GAME_RESTART_PENALTY ? 27.0f : fe ? 30.0f : 34.0f,
+                              game->restart_type == GAME_RESTART_PENALTY ? 0.9f : fe ? 0.8f : -1.0f,
                               input.curve, GAME_EVENT_KICKED, action, fe);
         } else if (input.kick_long) {
             release_ball_team(game, team, player_idx, fe ? 36.0f : 38.0f, fe ? 8.0f : 7.0f,
