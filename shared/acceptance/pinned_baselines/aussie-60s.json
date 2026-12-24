@@ -3,13 +3,13 @@
   "scenarioId": "ai-vs-ai-live-match",
   "seed": 20261030,
   "cameraPathId": "broadcast-camera-view:broadcast",
-  "simTraceSha256": "d25a82a5e06ba7823a1dd5e2b7d7232ebacc225f47155ab9fa856a442bd74ca5",
-  "eventTraceSha256": "12234d4ea711bc2bd40239134c81edf187366671295768b32f9a8fe1c0d0d8fe",
+  "simTraceSha256": "147502f55508c3ed638467c1dc2fff3d01e51623c44439a09d6ad10be0e198c0",
+  "eventTraceSha256": "b56085ff746ee785ede9400c3e8c3ba35cd31062fb47bbe0138883170730fda4",
   "durationSeconds": 60,
   "provenance": {
-    "repoSha": "a1e399c54c12dccb06744c73cffa31a18fc53061",
+    "repoSha": "076f7c6c41e385e68e1e59210a7642204df88bab",
     "method": "node replication of the recorder setup (matchRecording.spec pattern: shipped AFL_SETTINGS, seed 20261030, attract, 3600 ticks, canonical trace formatters + Sha256), run in Node 22 and in Chromium 159 with identical hashes",
-    "recordedUtc": "2026-12-23",
-    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for the match pace change: AI carriers run on from marks, carry at speed and kick on the run, deliberately. Re-pinned again for tackles: both men go to ground, and a ball jolted loose stays in play. Re-pinned again so that tackles, handballs, marks and free kicks come in real-game proportions. Re-pinned again: truer field kicks, and each mark announced once. Re-pinned again for ruck contests at ball-ups and throw-ins."
+    "recordedUtc": "2026-12-24",
+    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for the match pace change: AI carriers run on from marks, carry at speed and kick on the run, deliberately. Re-pinned again for tackles: both men go to ground, and a ball jolted loose stays in play. Re-pinned again so that tackles, handballs, marks and free kicks come in real-game proportions. Re-pinned again: truer field kicks, and each mark announced once. Re-pinned again for ruck contests at ball-ups and throw-ins. Re-pinned again for the 2026 Laws, goal celebrations, set-shot run-ups, harder shots on the run, and tiredness with interchange."
   }
 }
