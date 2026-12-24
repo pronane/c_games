@@ -78,7 +78,7 @@ int main(int argc, char **argv)
         game_set_teams(&g, 0, 1, 9);
         g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1;
         game_set_tactical_shape(&g, 1, GAME_TACTIC_HIGH_PRESS);
-        g.two_v_two_throw_in = g.keeper_sweeper = g.shoulder_barge = g.advantage_enabled = 1;
+        g.keeper_sweeper = g.shoulder_barge = g.advantage_enabled = 1;
         game_apply_match_settings(&g, &settings);
         game_start_half(&g, 1);
         g.rng = 424242u + (unsigned)seed * 7919u;

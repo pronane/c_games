@@ -6,6 +6,46 @@
 
 ---
 
+## Checked against the March 2026 Official Guide (24 Dec 2026)
+
+The trial rules of 2025 became permanent at Special Congress in October 2025, with changes, and are in force from
+1 January 2026. Source: [GAA Official Guide Part 2, March 2026](https://gaelicbreizh.bzh/site2024/wp-content/uploads/2026/09/GAA-Official-Guide-Part-2-Mars-2026.pdf).
+It was read through a text extract, so check the wording before leaning on a fine point.
+Where this section and the older notes below differ, this section is right.
+
+`make rules-probe` is a second referee. It plays whole AI matches, keeps its own count of twenty rules and fails if
+one is broken without a whistle. `test_rules_2026` in `tests/core_tests.c` checks the changes one at a time.
+
+| Rule | What the game did | What it does now |
+|---|---|---|
+| 2.1 Throw-in | Two from each side in the middle | One each; the second men on opposite sidelines, swapping at half-time |
+| 2.2 (i), (ii) Free near your own goal | At the spot, even 3 m out; a double bounce in the large rectangle was a penalty | Technical foul: penalty in the small rectangle, centre of the 13 m line in the large one, 13 m line opposite if wide of it |
+| 2.3 Substitutes | Five in all | Five, and three more in extra time |
+| 2.4 Penalty | Men could stand 10 m from the ball in front of the arc | Outside the 20 m line and 13 m from the ball |
+| 2.8 The 45 | Kicked from the hands | Off the ground |
+| 2.14, 4.35, 4.36 Men in each half | Three outfield players each way, to the centimetre | Four back, the goalkeeper counting if he is there, and three up. 4 m of leeway at halfway off the ball. Caught carrying it over: free where he crossed |
+| 3.1 Two points | Lost on any touch, off the post, and from a mark | Lost only if a team-mate touches it, or from a 45 |
+| 4.9 Square ball | Judged when the ball arrived; never at a set play; free on the 13 m line | Open play: in there before the last play of the ball. Set play: in there before the ball. Free where the foul was |
+| 4.13 Goal from the hand | A hand-pass into the net counted | No goal, free out. Over the bar is still a point |
+| 4.15 Penalty goalkeeper | Could come 3.2 m off his line before the kick | Stays on it, moving along it if he likes |
+| 4.16 Fifteen seconds over a mark | Nothing happened | Free to the other side |
+| 4.21 Taker plays it again | Could, once 3.5 m away | Not until somebody else has touched it |
+| End of a half | On the clock, even with the ball in the air | A kick in the air counts, and a free in range, 45 or penalty already given is taken |
+
+**One rule is the owner's (24 Dec 2026).** For a kick-out everybody but the kicker is outside the 20 m line and its arc. The
+guide only asks for 13 m from the ball, so this is stricter and never breaks it.
+
+**Already right:** four steps, one bounce between solos, 13 m at frees and kick-outs, the kick-out from the 20 m line and past
+the arc, sideline kicks from outside the line, both marks, the goalkeeper's back-pass, 50 m for dissent, the cards and the
+sin bin, extra time and penalties.
+
+**Not in the game:** captain-only talk to the referee and offences by team officials (nobody speaks to him); throwing the ball,
+lying on it on purpose, wasting time and moving the ball at a free, because no player can do them; choosing to bring a
+50 m or 2.14 free back outside the arc for two points; Rule 2.2 (iii), a free from where the ball lands when a man is
+fouled after playing it away. Halves are 5 minutes of play by default, shown as 35.
+
+---
+
 ## Discrepancies Identified & Resolved (#304)
 
 1. **Carry step limit (`GAME_CARRY_STEPS`)**:

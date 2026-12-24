@@ -269,7 +269,7 @@ static void nobody_teleports_at_restarts(void)
 {
     int seed, t, k, jumps = 0, taken[8] = { 0 }, close_in = 0;
     float longest = 0.0f, waited = 0.0f, total = 0.0f;
-    for (seed = 0; seed < 12; seed++) {
+    for (seed = 0; seed < 16; seed++) {
         static GameState g, was;
         game_set_teams(&g, 0, 1, 9);
         g.rng = 1000u + (unsigned)seed;

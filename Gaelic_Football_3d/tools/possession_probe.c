@@ -55,7 +55,6 @@ static void start(GameState *g, unsigned seed)
     game_set_tactical_shape(g, 0, GAME_TACTIC_TRADITIONAL);
     game_set_tactical_shape(g, 1, GAME_TACTIC_HIGH_PRESS);
     g->use_role_profiles = 1;
-    g->two_v_two_throw_in = 1;
     g->keeper_sweeper = 1;
     g->shoulder_barge = 1;
     g->advantage_enabled = 1;
