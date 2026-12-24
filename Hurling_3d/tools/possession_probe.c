@@ -47,7 +47,7 @@ static void timing(void)
 {
     static const struct { int action; float contact, duration; } T[] = {
         { GAME_ACT_KICK, 0.5667f, 1.2f }, { GAME_ACT_FREE_KICK, 0.3f, 0.9f }, { GAME_ACT_GROUND_KICK, 0.3f, 0.9f },
-        { GAME_ACT_KICKOUT, 1.2f, 1.7f }, { GAME_ACT_HANDPASS, 0.2333f, 0.8f }, { GAME_ACT_SOLO, 0.0f, 0.74f },
+        { GAME_ACT_KICKOUT, 1.2f, 1.7f }, { GAME_ACT_HANDPASS, 0.3f, 0.8f }, { GAME_ACT_SOLO, 0.0f, 0.74f },
         { GAME_ACT_PICKUP, 0.0f, 1.0f }, { GAME_ACT_CATCH, 0.0f, 1.1f }, { GAME_ACT_TACKLE, 0.0f, 0.8f },
         { GAME_ACT_DIVE, 0.0f, 1.56f }, { GAME_ACT_HOOK, 0.3667f, 0.8f }, { GAME_ACT_BLOCK, 0.3667f, 0.8f },
         { GAME_ACT_HEAD_HIT, 0.4667f, 0.7f }, { GAME_ACT_TRIP, 0.0f, 0.9f }, { GAME_ACT_FALL, 0.0f, 1.6f } };
