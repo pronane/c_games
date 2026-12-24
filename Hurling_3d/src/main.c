@@ -243,6 +243,8 @@ typedef struct {
     Vector3 duelAt;             /* where his hurley is to meet the ball or the other hurley, world space */
     float duelW;
     float markShift;            /* how far he has moved over to stand beside a dead ball */
+    float saveW, saveHold;      /* a goalkeeper going for a shot: how far into it, and s to stay there */
+    float saveY, saveZ;         /* where it will cross him: height, and z on the pitch */
     float runPhase;
     float gait;                    /* running cycle, 0..1, left foot lands at 0 (#1045) */
     float gaitWeight;              /* how much of the drawn legs is the gait */
@@ -1488,6 +1490,7 @@ static int legBusy(const AnimState *s)
     int idx = (int)(s - as), act;
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return 0;
     act = game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].action;
+    if (s->saveW > 0.05f) return 1;
     return act == GAME_ACT_KICK || act == GAME_ACT_FREE_KICK || act == GAME_ACT_KICKOUT ||
            act == GAME_ACT_GROUND_KICK || act == GAME_ACT_SOLO || act == GAME_ACT_PICKUP ||
            act == GAME_ACT_DIVE || act == GAME_ACT_FALL || act == GAME_ACT_TRIP ||
@@ -1724,12 +1727,85 @@ static Vector3 hurleyBasLocal(const AnimState *s)
 static float poseYaw(const AnimState *s, const GamePlayer *p);
 static Vector3 hurleyBasWorld(const AnimState *s, const GamePlayer *p, float yaw);
 static Vector3 ballDrawPos;
+/* A goalkeeper sees the shot coming. He used to stand until the ball was on him, and then it turned back in mid-air
+ * wherever it was. Now, over the last third of a second, he steps or dives across and his hurley goes to where it will
+ * cross him. The save is still the game's to decide; this only draws him trying. */
+#define SAVE_SEES 0.36f         /* s before the ball reaches him */
+static int isKeeper(const AnimState *s, int *team)
+{
+    int idx = (int)(s - as);
+    if (idx != 0 && idx != GAME_TEAM_SIZE) return 0;
+    if (team) *team = idx / GAME_TEAM_SIZE;
+    return 1;
+}
+static void watchShot(int team, AnimState *s, float dt)
+{
+    const GamePlayer *p = &game.players[team][0];
+    float out = team == 0 ? -1.0f : 1.0f, vx = game.ball.velocity_x, when;
+    int coming = 0;
+    if (game.ball_team < 0 && game.ball.in_flight && vx * out > 8.0f && !p->off) {
+        when = (p->x - game.ball.x) / vx;
+        if (when > 0.0f && when < SAVE_SEES) {
+            float y = game.ball.height + game.ball.velocity_y * when - 0.5f * GAME_BALL_GRAVITY * when * when;
+            float z = game.ball.z + game.ball.velocity_z * when;
+            if (fabsf(z - HW) < GAME_GOAL_WIDTH * 0.5f + 0.7f && y < 3.0f) {
+                s->saveY = Clamp(y, 0.15f, 2.4f);
+                s->saveZ = z;
+                s->saveW = fmaxf(s->saveW, 1.0f - when / SAVE_SEES);
+                s->saveHold = 0.28f;
+                coming = 1;
+            }
+        }
+    }
+    if (coming) return;
+    s->saveHold -= dt;
+    if (s->saveHold <= 0.0f) s->saveW = fmaxf(s->saveW - dt / 0.45f, 0.0f);
+    else if (s->saveW > 0.0f) s->saveW = fminf(s->saveW + dt / 0.10f, 1.0f);
+}
+/* +1 when the ball is to his left; `far` is how far across it is. */
+static float saveSide(const AnimState *s, const GamePlayer *p, float *far)
+{
+    float dz = s->saveZ - p->z, left = p < game.players[1] ? -1.0f : 1.0f;      /* he turns to face the shot: up +x, his left is -z */
+    *far = fabsf(dz);
+    return dz * left >= 0.0f ? 1.0f : -1.0f;
+}
+static float saveStep(const AnimState *s, const GamePlayer *p)
+{
+    float dz = s->saveZ - p->z;
+    return (dz < 0.0f ? -1.0f : 1.0f) * Clamp(fabsf(dz) - 0.75f, 0.0f, 1.7f) * am_smoothstep(s->saveW);
+}
+/* Over on to his side, about his feet, when it is too far to reach standing. */
+static void diveAcross(AnimState *s)
+{
+    const GamePlayer *p;
+    float far, side, lean, low = 9.0f;
+    Quaternion q;
+    int team, b, n;
+    if (!isKeeper(s, &team) || s->saveW < 0.01f) return;
+    p = &game.players[team][0];
+    side = saveSide(s, p, &far);
+    lean = Clamp((far - 1.0f) / 1.3f, 0.0f, 1.0f) * (s->saveY < 1.7f ? 1.0f : 0.55f) * 1.25f * am_smoothstep(s->saveW);
+    if (lean < 0.02f) return;
+    q = QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, -side * lean);
+    n = MODEL_BONECOUNT(model);
+    for (b = 0; b < n; b++) {
+        s->pose[b].translation = Vector3RotateByQuaternion(s->pose[b].translation, q);
+        s->pose[b].rotation = QuaternionMultiply(q, s->pose[b].rotation);
+        if (b != boneHurley) low = fminf(low, s->pose[b].translation.y);
+    }
+    for (b = 0; b < n; b++) s->pose[b].translation.y += fmaxf(0.08f - low, 0.0f);
+}
+
 /* Tackles, hooks and blocks: his hurley goes to the ball, or to the hurley that is about to strike it, and gets there
  * when the game settles the duel. One authored swing served for all of them and pointed wherever it pointed. */
 static float duelReach(AnimState *s, int team, int pi, const GamePlayer *p, float dt)
 {
     int mine = game.duel_kind != GAME_DUEL_NONE && game.duel_team == team && game.duel_player == pi;
     int rival = game.ball_team == 1 - team ? game.ball_player : -1;
+    if (pi == 0 && s->saveW > 0.0f) {
+        s->duelAt = W(p->x + (team == 0 ? 0.55f : -0.55f), s->saveY, s->saveZ);      /* out in front of him */
+        return am_smoothstep(s->saveW * 1.6f);
+    }
     if (p->action != GAME_ACT_HOOK && p->action != GAME_ACT_BLOCK && p->action != GAME_ACT_TACKLE) { s->duelW = 0.0f; return 0.0f; }
     if (mine || (p->action == GAME_ACT_TACKLE && p->action_time < 0.30f && rival >= 0)) {
         float left = mine ? game.duel_time : 0.30f - p->action_time;
@@ -1803,8 +1879,8 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
             float w = duelReach(s, team, pi, p, dt);
             if (w > 0.01f) {
                 Vector3 sh = s->pose[boneArmUR].translation, to;
-                basTarget = Vector3RotateByAxisAngle(Vector3Subtract(s->duelAt, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -poseYaw(s, p));
-                basTarget.y = Clamp(basTarget.y, 0.35f, 2.2f);
+                basTarget = Vector3RotateByAxisAngle(Vector3Subtract(s->duelAt, W(p->x, 0, p->z + (pi == 0 ? saveStep(s, p) : 0.0f))), (Vector3){ 0, 1, 0 }, -poseYaw(s, p));
+                basTarget.y = Clamp(basTarget.y, pi == 0 ? 0.12f : 0.35f, pi == 0 ? 2.5f : 2.2f);
                 to = Vector3Subtract(basTarget, sh);
                 if (Vector3Length(to) > 1.30f) basTarget = Vector3Add(sh, Vector3Scale(Vector3Normalize(to), 1.30f));      /* as far as he can reach */
                 alignActive = duel = 1;
@@ -2226,6 +2302,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
         s->lastPelvisY = s->pose[bonePelvis].translation.y;
     }
     shapeRunningTorso(s, clip, dt);
+    diveAcross(s);
     alignHurleyContact(s, clip, dt);
     cradleBall(s, clip);
     lengthenStride(s);
@@ -4822,6 +4899,46 @@ static void interpBallPos(float *ox, float *oh, float *oz)
     *oz = game.ball.z;
 }
 
+/* The rules put the ball on the puck-out spot the moment it crosses the line, so a goal never reached the net and a
+ * point vanished between the posts. Draw it carrying on, into the net or away over the end line, for a second or so. */
+#define SPENT_SECONDS 1.5f
+static struct { Vector3 at, v; float left; int net; } spentBall;
+static int ballRunsOn(float dt)
+{
+    static Vector3 was, wasV;
+    static int flew = 0;
+    Vector3 now = W(game.ball.x, fmaxf(game.ball.height, BALL_R), game.ball.z);
+    if (flew && game.restart_pending && !replayActive && Vector3Distance(was, now) > 2.0f) {
+        spentBall.at = Vector3Add(was, Vector3Scale(wasV, 1.0f / 60.0f));
+        spentBall.v = wasV;
+        spentBall.left = SPENT_SECONDS;
+        spentBall.net = game.event == GAME_EVENT_GOAL && fabsf(spentBall.at.z) < GAME_GOAL_WIDTH * 0.5f + 0.3f;
+    }
+    flew = game.ball_team < 0 && game.ball.in_flight;
+    was = now;
+    wasV = (Vector3){ game.ball.velocity_x, game.ball.velocity_y, game.ball.velocity_z };
+    if (spentBall.left <= 0.0f) return 0;
+    if (!game.restart_pending || (game.ball_team >= 0 && game.ball_player >= 0 &&
+        game.players[game.ball_team][game.ball_player].action != GAME_ACT_NONE)) { spentBall.left = 0.0f; return 0; }
+    spentBall.left -= dt;
+    spentBall.v.y -= GAME_BALL_GRAVITY * dt;
+    spentBall.at = Vector3Add(spentBall.at, Vector3Scale(spentBall.v, dt));
+    /* the net in stadium.c slopes from the crossbar to 2 m back at the ground */
+    if (spentBall.net && fabsf(spentBall.at.x) > HL + 2.0f * (1.0f - fminf(spentBall.at.y, 2.3f) / GAME_CROSSBAR_HEIGHT)) {
+        spentBall.at.x = (spentBall.at.x > 0.0f ? 1.0f : -1.0f) * (HL + 2.0f * (1.0f - fminf(spentBall.at.y, 2.3f) / GAME_CROSSBAR_HEIGHT));
+        spentBall.v.x *= -0.06f;
+        spentBall.v.z *= 0.25f;
+        spentBall.v.y *= 0.4f;
+    }
+    if (spentBall.at.y < BALL_R) {
+        spentBall.at.y = BALL_R;
+        if (spentBall.v.y < 0.0f) spentBall.v.y *= -0.42f;
+        spentBall.v.x *= 0.72f;
+        spentBall.v.z *= 0.72f;
+    }
+    return 1;
+}
+
 static void syncPairedContact(AnimState *s, int team, int idx, float *px, float *pz, float *yaw)
 {
     const GamePlayer *p = &game.players[team][idx];
@@ -4881,9 +4998,10 @@ static void drawWorld(float dt)
     drawSky(cam);
     lightingBegin(cam, (float)GetTime());
     if (!(benchSkip & 1)) drawStadium();
-    if (game.restart_pending && game.restart_type != GAME_RESTART_KICKOUT)
+    /* aids for whoever is playing: a match being watched has a clean pitch, as on television */
+    if (game.restart_pending && game.restart_type != GAME_RESTART_KICKOUT && !spectatorMatchMode())
         DrawCircle3D(W(game.ball.x, 0.04f, game.ball.z), game_restart_ring(&game), (Vector3){ 1, 0, 0 }, 90, (Color){ 255, 255, 255, 120 });
-    if (game.ball_team < 0 && game.ball.in_flight && game.ball.height > 1.3f) {
+    if (game.ball_team < 0 && game.ball.in_flight && game.ball.height > 1.3f && !spectatorMatchMode()) {
         float lx, lz;
         landingPoint(&lx, &lz, NULL);
         groundRing(W(lx, 0.05f, lz), 0.35f, 1.15f + 0.25f * (0.5f + 0.5f * sinf((float)GetTime() * 6.0f)), (Color){ 255, 220, 50, 200 });
@@ -4912,6 +5030,7 @@ static void drawWorld(float dt)
             float px, pz;
             interpPlayerPos(team, i, &px, &pz);
             standToBall(team, i, s, dt, &px, &pz);
+            if (i == 0) { watchShot(team, s, dt); if (s->saveW > 0.0f) pz += saveStep(s, p); }
             float dx = px - s->lastX, dz = pz - s->lastZ;
             float sp = dt > 0 ? sqrtf(dx * dx + dz * dz) / dt : 0;
             float face, err, maxw;
@@ -4923,7 +5042,7 @@ static void drawWorld(float dt)
             if (hiddenOff(team, i) || (benchSkip & 2)) continue;
             face = yawOf(p->facing_x, p->facing_z);
             if (p->off && s->speed > 0.6f && (dx * dx + dz * dz) > 1e-6f) face = yawOf(dx, dz);
-            if (p->action == GAME_ACT_DIVE) face += (float)game.keeper_guess * PI / 2 * (team == 0 ? 1.0f : -1.0f);
+            if (i == 0 && s->saveW > 0.0f) face = yawOf(team == 0 ? 1.0f : -1.0f, 0.0f);
             if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
             {
                 float dface = wrapAngle(face - s->faceYaw);
@@ -4985,7 +5104,8 @@ static void drawWorld(float dt)
         ga_visual_position(&releaseVisual, simulated, dt, game.ball.in_flight && game.ball_team < 0, visual);
         ballDrawPos = (Vector3){ visual[0], visual[1], visual[2] };
     }
-    drawBallLit(cam, ballDrawPos, dt, game.ball_team < 0 && (game.ball.in_flight || game.ball.height > 0.5f));
+    if (ballRunsOn(dt)) ballDrawPos = spentBall.at;
+    drawBallLit(cam, ballDrawPos, dt, spentBall.left > 0.0f || (game.ball_team < 0 && (game.ball.in_flight || game.ball.height > 0.5f)));
     drawWeatherFX(cam, (float)GetTime());
 }
 
@@ -6893,12 +7013,12 @@ static const GaaPresentationBackend raylibBackend = {
  * ball, or the nearest man to a loose one, so every lift, strike, hook and catch of a recorded match can be judged
  * at body size. Drawing only: the match is the same one the broadcast camera shows. GF_CLOSEUP=10.5-14 looks at
  * empty sky outside those seconds of the half, so a contest late in a match can be reached quickly, and
- * GF_CLOSEUP=10.5-14/180 looks from the far side of the pitch. */
+ * GF_CLOSEUP=10.5-14/180 looks from the far side of the pitch. A last /0 or /1 stays on that side's goalkeeper. */
 static void closeupCamera(const char *window)
 {
     static Vector3 at;
     float from = 0.0f, to = 0.0f, turn = 0.0f;
-    int given = sscanf(window, "%f-%f/%f", &from, &to, &turn);
+    int keeper = 0, given = sscanf(window, "%f-%f/%f/%d", &from, &to, &turn, &keeper);
     static int have = 0;
     Vector3 want = { ballDrawPos.x, 1.0f, ballDrawPos.z };
     float best = 1.0e9f;
@@ -6911,6 +7031,7 @@ static void closeupCamera(const char *window)
         float d = Vector3Distance(w, (Vector3){ ballDrawPos.x, 1.0f, ballDrawPos.z });
         if (!p->off && d < best) { best = d; if (d < 7.0f) want = w; }
     }
+    if (given >= 4) want = W(game.players[keeper & 1][0].x, 1.0f, game.players[keeper & 1][0].z);
     at = have && Vector3Distance(at, want) < 14.0f ? Vector3Lerp(at, want, 0.24f) : want;
     have = 1;
     cam.position = Vector3Add((Vector3){ at.x, 2.0f, at.z }, Vector3RotateByAxisAngle((Vector3){ 1.2f, 0.0f, 5.6f }, (Vector3){ 0, 1, 0 }, turn * DEG2RAD));

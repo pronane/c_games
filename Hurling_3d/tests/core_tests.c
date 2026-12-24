@@ -1708,6 +1708,34 @@ static void test_hurling_substitutions_bench_blood_and_black_card(void)
     assert(game.subs_used[1] == 2);
 }
 
+/* Rules 1.4 and 4.6: the ball may be taken into the hand twice at most, a catch or a lift being the first. In this game
+ * the ball leaves the hurley only to be passed or struck, so one possession is: into the hand, on to the hurley, into
+ * the hand to play it away. This fails if anyone is ever given a way to put it back in his hand and carry on. */
+static void test_the_ball_goes_back_to_the_hand_only_to_be_played(void)
+{
+    unsigned seed;
+    int carried = 0;
+    for (seed = 1; seed <= 6; seed++) {
+        GameState game;
+        int t, was_on = 0, team = -1, player = -1;
+        game_init(&game);
+        game.tactical_ai = 1;
+        game.ai_support = 1;
+        game_start_half(&game, 1);
+        game.rng = seed * 7919u;
+        for (t = 0; t < 60 * 60 * 2; t++) {
+            game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+            if (was_on && game.ball_team == team && game.ball_player == player && !game.restart_pending)
+                assert(game.ball_on_hurley);
+            carried += game.ball_on_hurley && !was_on;
+            was_on = game.ball_on_hurley;
+            team = game.ball_team;
+            player = game.ball_player;
+        }
+    }
+    assert(carried > 60);
+}
+
 /* Specification 2.3: a substitute comes on in a break in play, not while the ball is live. */
 static void test_substitutes_wait_for_a_break(void)
 {
@@ -2335,6 +2363,7 @@ int main(void)
     test_hurling_fixed_60hz_step_and_two_human_teams();
     test_hurling_county_and_role_profiles();
     test_hurling_substitutions_bench_blood_and_black_card();
+    test_the_ball_goes_back_to_the_hand_only_to_be_played();
     test_substitutes_wait_for_a_break();
     test_hurling_extra_time_and_65m_shootout();
     test_hurling_throw_in_early_entry_infringement();
