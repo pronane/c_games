@@ -1,6 +1,6 @@
 import { predictDrop } from './ball';
 import { attackGoalX, clampInside, defendGoalX, inFrontOfGoals } from '../rules/field';
-import { slotOf, type MatchState } from '../rules/types';
+import { slotOf, type MatchState, type PlayerState } from '../rules/types';
 
 export type Difficulty = 'rookie' | 'club' | 'afl';
 
@@ -62,6 +62,27 @@ function emptyIntentCounts(): Record<TeamJobKind, number> {
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+/** A defender keeps the man he has unless another is this much better placed for him. */
+const KEEP_HIS_MAN_METRES = 12;
+/** How much each metre nearer goal makes a man worth picking up. */
+const DANGER_WEIGHT = 0.25;
+
+/** Where else a receiver may lead, up and across the ground from the spot he is wanted at. */
+const LEAD_OPTIONS = [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [7, 7], [7, -7], [-7, 7], [-7, -7]] as const;
+/** More room than this is no extra use to him. */
+const OPEN_ENOUGH_METRES = 12;
+
+/** Where a man is marked from: a step or two goal-side of where he is about to be. */
+export function markingSpot(target: PlayerState, difficulty: Difficulty): { x: number; z: number } {
+  const cushion = difficulty === 'afl' ? 2.3 : difficulty === 'club' ? 2.5 : 3.0;
+  const ahead = difficulty === 'afl' ? 0.4 : difficulty === 'club' ? 0.25 : 0;
+  const x = target.x + target.vx * ahead;
+  const z = target.z + target.vz * ahead;
+  const gx = defendGoalX(target.team === 0 ? 1 : 0) - x;
+  const length = Math.hypot(gx, z) || 1;
+  return clampInside(x + (gx / length) * cushion, z - (z / length) * cushion, 4);
 }
 
 /** Persistent, utility-scored Perception -> Intent -> Execution assignments (no RNG consumption). */
@@ -132,6 +153,19 @@ export class TeamPlan {
         if (o.team === team) continue;
         const d = Math.hypot(o.x - x, o.z - z);
         if (d < best) best = d;
+      }
+      return best;
+    };
+
+    /** The opening nearest where the plan wants a receiver, so he leads away from his man and not to a fixed spot. */
+    const opening = (spot: { x: number; z: number }, team: 0 | 1): { x: number; z: number } => {
+      if (difficulty === 'rookie') return spot;
+      let best = spot;
+      let bestScore = -Infinity;
+      for (const [dx, dz] of LEAD_OPTIONS) {
+        const at = clampInside(inFrontOfGoals(spot.x + (team === 0 ? dx : -dx), 6), spot.z + dz, 9);
+        const score = Math.min(OPEN_ENOUGH_METRES, spaceAt(at.x, at.z, team)) - Math.hypot(at.x - spot.x, at.z - spot.z) * 0.2;
+        if (score > bestScore) { bestScore = score; best = at; }
       }
       return best;
     };
@@ -257,7 +291,8 @@ export class TeamPlan {
           anchor.z - side * (attack ? 24 : 18),
           8
         );
-        const pickReceiver = (spot: { x: number; z: number }, kind: 'short' | 'outlet') => {
+        const pickReceiver = (wanted: { x: number; z: number }, kind: 'short' | 'outlet') => {
+          const spot = opening(wanted, team);
           const candidates = players.filter((p) => !assigned.has(p.id));
           if (candidates.length === 0) return;
           const ranked = candidates
@@ -318,7 +353,8 @@ export class TeamPlan {
             clampInside(clampForwardX(Math.max(anchor.x * dir, 22) * dir + dir * 30, 14), -side * 22, 9),
           ];
           void pocketSpots;
-          leadTargets.slice(0, leadQuota).forEach((spot, idx) => {
+          leadTargets.slice(0, leadQuota).forEach((wanted, idx) => {
+            const spot = opening(wanted, team);
             const avail = forwards.filter((p) => !assigned.has(p.id));
             if (avail.length === 0) return;
             const ranked = avail
@@ -349,43 +385,30 @@ export class TeamPlan {
       }
 
       // --- 2c. Defensive structure: goal-side 1-on-1 marking + corridor cover ---
-      // Stay on the man while the kick is in the air, or every forward leads unmarked.
-      const kickInFlight = !carrier && b.mode === 'loose' && b.lastDisposal === 'kick' && !b.bounced;
-      const defending = carrier
-        ? !attack
-        : kickInFlight && this.lastPossessingTeam !== null && this.lastPossessingTeam !== team;
+      // They stay with him while the ball is loose too, and only leave him to go and win it.
+      const defending = carrier ? !attack : this.lastPossessingTeam !== null && this.lastPossessingTeam !== team;
       if (defending) {
         const markRange = difficulty === 'afl' ? 68 : difficulty === 'club' ? 58 : 45;
-        const markCushion = difficulty === 'afl' ? 2.3 : difficulty === 'club' ? 2.5 : 3.0;
-        const available = activePlayers.filter(
-          (p) =>
-            p.team !== team &&
-            p.id !== carrier?.id &&
-            Math.abs(p.x - defendGoal) < markRange
+        const opponents = activePlayers.filter(
+          (p) => p.team !== team && p.id !== carrier?.id && Math.abs(p.x - defendGoal) < markRange
         );
-        const taken = new Set<number>();
         const defenders = players.filter(
-          (p) =>
-            !assigned.has(p.id) &&
-            ['fullback', 'keyDefender', 'halfBack'].includes(p.role)
+          (p) => !assigned.has(p.id) && ['fullback', 'keyDefender', 'halfBack'].includes(p.role)
         );
-        for (const defender of defenders) {
-          const target = available
-            .filter((p) => !taken.has(p.id))
-            .sort(
-              (a, b2) =>
-                Math.hypot(a.x - defender.x, a.z - defender.z) -
-                  Math.hypot(b2.x - defender.x, b2.z - defender.z) || a.id - b2.id
-            )[0];
-          if (!target) continue;
+        // Best pairs first, over the whole back line: the man he has, then the nearest, then the most dangerous.
+        const pairs = defenders
+          .flatMap((defender) => opponents.map((target) => {
+            const spot = markingSpot(target, difficulty);
+            const kept = previous.get(defender.id)?.targetId === target.id ? KEEP_HIS_MAN_METRES : 0;
+            return { defender, target, spot, cost: Math.hypot(spot.x - defender.x, spot.z - defender.z)
+              + Math.abs(target.x - defendGoal) * DANGER_WEIGHT - kept };
+          }))
+          .sort((a, c) => a.cost - c.cost || a.defender.id - c.defender.id || a.target.id - c.target.id);
+        const taken = new Set<number>();
+        for (const { defender, target, spot } of pairs) {
+          if (taken.has(target.id) || assigned.has(defender.id)) continue;
           taken.add(target.id);
           assigned.add(defender.id);
-          const gx = defendGoal - target.x;
-          const gz = -target.z;
-          const length = Math.hypot(gx, gz) || 1;
-          const mx = target.x + (gx / length) * markCushion;
-          const mz = target.z + (gz / length) * markCushion;
-          const spot = clampInside(mx, mz, 4);
           this.jobs.set(defender.id, {
             kind: 'mark',
             x: spot.x,

@@ -76,7 +76,7 @@ const OFF_THE_BOOT_METRES = 6;
 /** A fist reaches further than two hands; bodies are also held ~1.7 m apart. */
 const SPOIL_RADIUS = 2.4;
 /** Chance an evenly matched opponent in the contest spoils a mark. */
-const SPOIL_CHANCE = 0.8;
+const SPOIL_CHANCE = 0.65;
 /** Added to that when the man under the ball is within range of goal. */
 const DEEP_SPOIL = 0.4;
 /** The lowest a kick can be marked, metres. */

@@ -2,7 +2,7 @@
  * Team AI — Perception -> Intent -> Execution with role-aware full-oval shape,
  * utility-scored support leads, goal-side marking and difficulty-scaled tactics.
  */
-import type { Difficulty, TeamJob } from './teamPlan';
+import { markingSpot, type Difficulty, type TeamJob } from './teamPlan';
 import { MatchState, PlayerState, TeamId, slotOf } from '../rules/types';
 import type { TacticalDecisionObservation, TacticalDecisionObserver } from '../rules/types';
 import { attackGoalX, clampInside, defendGoalX, inFrontOfGoals, insideAttackArc, metresInside } from '../rules/field';
@@ -70,8 +70,12 @@ const MAX_PASS_METRES = 52;
 /** Goal chance worth a set or hurried shot, and worth stopping an open run for. */
 const SHOT_CHANCE_TAKE = 0.42;
 const SHOT_CHANCE_OPEN = 0.5;
+/** A marker this far from his spot runs flat out to it, metres. */
+const SPRINT_TO_MAN = 5;
 /** No more than this many of one side this close to the ball. */
 const CROWD_A_SIDE = 3;
+/** Fewer still round a team-mate who has it: he needs room, and someone to give it to. */
+const CROWD_ROUND_OWN_MAN = 2;
 const CROWD_METRES = 6;
 /** A set shot is struck up to this far behind the mark. */
 const SET_SHOT_SHORT = 3;
@@ -274,7 +278,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    const handballRate = ctx.difficulty === 'afl' ? 0.097 : ctx.difficulty === 'club' ? 0.09 : 0.04;
+    const handballRate = ctx.difficulty === 'afl' ? 0.09 : ctx.difficulty === 'club' ? 0.09 : 0.04;
     if (pressured && ctx.rng() < handballRate * diff.reaction) {
       const mate = bestHandballTarget(p, ctx);
       if (mate) {
@@ -354,8 +358,8 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
   }
 
   // ------------------------------------------------ out of the crowd
-  // Three of a side round the ball is enough: the next man gets out to where he can be used.
-  if (s.phase === 'live' && distBall < CROWD_METRES && teammatesCloserToBall(p, ctx) >= CROWD_A_SIDE) {
+  // A few of a side round the ball is enough: the next man gets out to where he can be used.
+  if (s.phase === 'live' && distBall < CROWD_METRES && teammatesCloserToBall(p, ctx) >= (ctx.possessingTeam === p.team ? CROWD_ROUND_OWN_MAN : CROWD_A_SIDE)) {
     const d = distBall || 1;
     intent.moveX = -toBallX / d;
     intent.moveZ = -toBallZ / d;
@@ -375,12 +379,15 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       job.kind === 'cover' ||
       job.kind === 'stage')
   ) {
-    const spot = clampInside(job.x, job.z, 6);
+    // A marker follows the man himself, not where he was when the job was given.
+    const man = job.kind === 'mark' ? s.players.find((q) => q.id === job.targetId && !q.onBench) : undefined;
+    const at = man ? markingSpot(man, ctx.difficulty) : job;
+    const spot = clampInside(at.x, at.z, man ? 4 : 6);
     const d = Math.hypot(spot.x - p.x, spot.z - p.z);
     if (d > 1.5) {
       intent.moveX = normalize(spot.x - p.x);
       intent.moveZ = normalize(spot.z - p.z);
-      intent.sprint = d > (job.kind === 'lead' || job.kind === 'outlet' ? 8 : 11);
+      intent.sprint = d > (man ? SPRINT_TO_MAN : job.kind === 'lead' || job.kind === 'outlet' ? 8 : 11);
     }
     const marked = job.kind === 'mark' && job.targetId !== undefined;
     return observeDecision(ctx, p, intent, {
