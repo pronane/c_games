@@ -479,6 +479,9 @@ GaelicRoleProfile game_role_profile(int player_index);
 GaelicCountyProfile game_county_profile(int county_index);
 /* One man in four kicks with his left. */
 int game_left_footed(int player_index);
+/* Is this a free (or a mark) near enough to be kicked at the posts, and how long a computer player takes over it. */
+int game_free_at_posts(const GameState *game);
+float game_free_wait(const GameState *game);
 int game_carrier_steps(const GameState *game);
 int game_step_ring(const GameState *game);
 int game_solo_rhythm_due(const GameState *game);

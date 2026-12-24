@@ -552,6 +552,23 @@ float game_action_duration(int action)
 
 int game_left_footed(int player_index) { return player_index % 4 == 3; }
 
+#define FREE_WAIT 0.7f              /* seconds, once everybody is back, before a computer player kicks */
+#define FREE_WAIT_POSTS 1.7f        /* and when it is for a score: a look at the posts, then the run-up */
+
+int game_free_at_posts(const GameState *game)
+{
+    float d, off;
+    if (!game->restart_pending || game->restart_type != GAME_RESTART_FREE || game->ball_team < 0) return 0;
+    d = game_distance_to_goal(game->ball_team, game->ball.x, game->ball.z);
+    off = fabsf(game->ball.z - GAME_PITCH_WIDTH * 0.5f);
+    return (d < 48.0f && off < 24.0f) || (game->tactical_ai && (game->mark_play_on ? d < 40.0f : d < 36.0f && off < 30.0f));
+}
+
+float game_free_wait(const GameState *game)
+{
+    return game->tactical_ai && !game->shootout_active && game_free_at_posts(game) ? FREE_WAIT_POSTS : FREE_WAIT;
+}
+
 int game_carrier_steps(const GameState *game) { return game->steps_carried; }
 
 /* Ring colour from the steps taken since the last solo, bounce or catch. */
@@ -6792,7 +6809,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
         ((game->ball_team == 1 && !away_in) ||
          (game->tactical_ai && game->ball_team == 0 && !home_in) ||
          (game->shootout_active && game->ball_team == 0 && !home_in)) &&
-        game->restart_time > 0.7f && (game->restart_clear || !staged_restart(game)) &&
+        game->restart_time > game_free_wait(game) && (game->restart_clear || !staged_restart(game)) &&
         (game->restart_type != GAME_RESTART_KICKOUT || !ko_applies(game, game->ball_team) || ko_ready(game, game->ball_team)) &&
         !player_busy(&game->players[game->ball_team][game->ball_player])) {
         int rteam = game->ball_team;
