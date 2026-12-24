@@ -50,6 +50,8 @@ export class Hud {
   callout(text: string, sub = '', color = '#ffffff'): void {
     const el = $('callout');
     el.textContent = text;
+    // The lettering shrinks to fit a long call on one line: see #callout.
+    (el as HTMLElement).style.setProperty('--letters', String(text.length));
     (el as HTMLElement).style.color = color;
     el.classList.add('show');
     this.calloutTimer = 2.2;

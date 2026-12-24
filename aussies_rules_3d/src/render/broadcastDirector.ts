@@ -5,7 +5,7 @@
  * - The siren: folded into the score card that beat it, or a card of its own
  * - Quarter-time / Half-time / Three-quarter-time / Full-time broadcast summary
  */
-import { scoreString, type MatchEvent, type MatchState } from '../rules/types';
+import { scoreString, type FreeKickReason, type MatchEvent, type MatchState } from '../rules/types';
 import type { CameraMode, ViewName } from './camera';
 
 export interface LowerThirdGraphic {
@@ -28,16 +28,26 @@ export interface DirectorTeams {
   awayName: string;
 }
 
-const FREE_KICK_LABELS: Record<string, string> = {
-  highTackle: 'HIGH TACKLE',
-  pushInBack: 'PUSH IN THE BACK',
+const FREE_KICK_LABELS: Record<Exclude<FreeKickReason, 'mark'>, string> = {
   holdingTheBall: 'HOLDING THE BALL',
-  outOnTheFull: 'OUT ON THE FULL',
-  lastDisposalOob: 'LAST DISPOSAL OOB',
   runningTooFar: 'RAN TOO FAR',
-  deliberateRushed: 'DELIBERATE RUSHED',
-  steppedOffLine: 'PLAY ON',
-  standInfringement: '50M PENALTY',
+  highTackle: 'HIGH TACKLE',
+  pushInTheBack: 'PUSH IN THE BACK',
+  holdingTheMan: 'HOLDING THE MAN',
+  throwing: 'THROWING THE BALL',
+  trip: 'TRIPPING',
+  kickInDanger: 'KICKING IN DANGER',
+  charge: 'CHARGING',
+  outOnTheFull: 'OUT ON THE FULL',
+  lastDisposalOOB: 'LAST DISPOSAL OUT OF BOUNDS',
+  deliberateOOB: 'DELIBERATE OUT OF BOUNDS',
+  deliberateRushedBehind: 'DELIBERATE RUSHED BEHIND',
+  interferenceAfterMark: '50 M PENALTY',
+  protectedArea: '50 M PENALTY',
+  thirdManUp: 'THIRD MAN UP',
+  ruckCrossedCentre: 'RUCK CROSSED THE LINE',
+  kickInNotCleared: 'KICK-IN TOO SLOW',
+  advantage: 'ADVANTAGE',
 };
 
 /** How long the set-shot view stays after the ball leaves the boot. */
@@ -150,8 +160,9 @@ export class BroadcastDirector {
           break;
         }
         case 'freeKick': {
-          const reason = FREE_KICK_LABELS[e.text ?? ''] ?? 'FREE KICK';
-          this.lowerThird = {
+          const reason = FREE_KICK_LABELS[e.text as keyof typeof FREE_KICK_LABELS] ?? '';
+          // A mark is announced as a free kick too, and has a card of its own.
+          if (e.text !== 'mark') this.lowerThird = {
             badge: 'FREE KICK',
             title: teamLabel(e.team),
             subtitle: reason,
@@ -168,7 +179,7 @@ export class BroadcastDirector {
         case 'ballUp':
         case 'throwIn': {
           const title =
-            e.type === 'centreBallUp' ? 'CENTRE BOUNCE' :
+            e.type === 'centreBallUp' ? 'CENTRE BALL-UP' :
             e.type === 'throwIn' ? 'BOUNDARY THROW-IN' : 'BALL UP';
           this.lowerThird = {
             badge: 'CONTEST',

@@ -155,7 +155,7 @@ const FREE_KICK_TEXT: Record<string, string> = {
   kickInDanger: 'KICK IN DANGER!',
   charge: 'CHARGE!',
   outOnTheFull: 'OUT ON THE FULL!',
-  lastDisposalOOB: 'LAST DISPOSAL — FREE KICK',
+  lastDisposalOOB: 'LAST DISPOSAL',
   deliberateOOB: 'DELIBERATE OUT OF BOUNDS!',
   deliberateRushedBehind: 'DELIBERATE RUSHED BEHIND!',
   interferenceAfterMark: '50m PENALTY!',

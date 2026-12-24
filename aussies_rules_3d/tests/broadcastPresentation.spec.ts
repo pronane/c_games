@@ -76,6 +76,29 @@ describe('Broadcast presentation layer (#695)', () => {
     expect(director.recommendedView).toBe('aerial');
   });
 
+  it('keeps the card of the man who marked it, and says what a free kick was for', () => {
+    const sim = new MatchSim({ ...AFL_SETTINGS, seed: 42 });
+    sim.start();
+    const director = new BroadcastDirector();
+    const teams = { homeName: 'Home', awayName: 'Away' };
+    const taker = sim.state.players[0];
+    director.update(1 / 60, [
+      { type: 'mark', playerId: taker.id, team: 0 },
+      { type: 'freeKick', playerId: taker.id, team: 0, text: 'mark' },
+    ], sim.state, teams);
+    expect(director.lowerThird?.badge).toBe('MARK');
+    expect(director.lowerThird?.title).toContain(taker.name);
+    for (const [reason, says] of [
+      ['lastDisposalOOB', 'LAST DISPOSAL'], ['pushInTheBack', 'PUSH IN THE BACK'], ['deliberateRushedBehind', 'RUSHED BEHIND'],
+    ]) {
+      director.update(1 / 60, [{ type: 'freeKick', playerId: taker.id, team: 0, text: reason }], sim.state, teams);
+      expect(director.lowerThird?.badge).toBe('FREE KICK');
+      expect(director.lowerThird?.subtitle).toContain(says);
+    }
+    director.update(1 / 60, [{ type: 'centreBallUp' }], sim.state, teams);
+    expect(director.lowerThird?.title).toBe('CENTRE BALL-UP');
+  });
+
   it('the siren folds into the score card that beat it and never replaces it', () => {
     const sim = new MatchSim({ ...AFL_SETTINGS, seed: 7 });
     sim.start();

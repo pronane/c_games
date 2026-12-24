@@ -126,7 +126,7 @@ body {
   top: 22%;
   left: 50%;
   transform: translateX(-50%);
-  font-size: clamp(30px, 8vw, 72px);
+  font-size: min(clamp(30px, 8vw, 72px), calc((94vw / var(--letters, 10) - 3px) / 0.76));
   font-weight: 900;
   letter-spacing: 3px;
   text-shadow: 0 4px 24px rgba(0, 0, 0, 0.65);
