@@ -495,7 +495,7 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
  * charging, and enough to keep the man you control in the picture when he is anywhere near play. */
 #define TCS_PLAY_WIDEN 1.15f
 #define TCS_PLAY_CHARGE 1.5f
-#define TCS_PLAY_MAX_FOVY 44.0f
+#define TCS_PLAY_MAX_FOVY 50.0f     /* past the television lens at its widest (46), so a charge still opens it */
 #define TCS_PLAY_NEAR 30.0f     /* metres from the ball within which your man is always kept in */
 
 typedef struct TcsPlayLens { float fovy; int inited; } TcsPlayLens;
