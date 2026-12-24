@@ -489,6 +489,45 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     s->fovy = nfv;
 }
 
+/* ---- the same gantry when you are playing -------------------------------------------------------
+ * A viewer needs the man on the ball; a player also needs the pass he has not picked yet. The camera
+ * stands and pans exactly as on television and only the lens is wider: more again while a kick is
+ * charging, and enough to keep the man you control in the picture when he is anywhere near play. */
+#define TCS_PLAY_WIDEN 1.12f
+#define TCS_PLAY_CHARGE 1.5f
+#define TCS_PLAY_MAX_FOVY 44.0f
+#define TCS_PLAY_NEAR 30.0f     /* metres from the ball within which your man is always kept in */
+
+typedef struct TcsPlayLens { float fovy; int inited; } TcsPlayLens;
+
+static inline float tcs_widen(float fovy, float by)
+{
+    const float RAD = 3.14159265358979323846f / 180.0f;
+    return 2.0f * atanf(tanf(fovy * 0.5f * RAD) * by) / RAD;
+}
+
+/* Returns the lens for this frame. `you` is the controlled player's chest in world metres; zoom is the
+ * right stick (1 = leave it alone). Never narrower than the camera's own lens unless zoomed in by hand. */
+static inline float tcs_play_lens(TcsPlayLens *l, const TcsCamState *cam, const GameState *g,
+                                  TcsVec3 you, int charging, float zoom, float dt)
+{
+    TcsVec3 ball = tcs_ball_world(g), pts[2];
+    float want = tcs_widen(cam->softFovy, charging ? TCS_PLAY_CHARGE : TCS_PLAY_WIDEN);
+    float dx = you.x - ball.x, dz = you.z - ball.z, need;
+    if (want > TCS_PLAY_MAX_FOVY) want = TCS_PLAY_MAX_FOVY;
+    want = tcs_widen(want, tm_clampf(zoom, 0.55f, 1.7f));
+    if (dx * dx + dz * dz < TCS_PLAY_NEAR * TCS_PLAY_NEAR) {
+        need = tcs_fit_fovy(cam->pos, cam->tgt, &you, 1, 0.86f, 0.82f);
+        if (need > TCS_PLAY_MAX_FOVY) need = TCS_PLAY_MAX_FOVY;
+        if (want < need) want = need;
+    }
+    if (!l->inited || cam->cut) { l->fovy = want; l->inited = 1; }
+    else l->fovy += (want - l->fovy) * (1.0f - expf((want > l->fovy ? -3.0f : -0.9f) * dt));
+    pts[0] = ball;
+    need = tcs_fit_fovy(cam->pos, cam->tgt, pts, 1, 0.86f, 0.84f);     /* the ball never leaves */
+    if (need > 85.0f) need = 85.0f;
+    return l->fovy > need ? l->fovy : need;
+}
 
 /* ---- #695 broadcast lower-third score card (pure, driven by score data) ----
  * Detects goal/point changes between snapshots and raises a timed card the

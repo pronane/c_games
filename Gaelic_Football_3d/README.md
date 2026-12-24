@@ -81,6 +81,12 @@ like the CPU is glued to your back. It does not change the renderer to another e
   "Free - over the shoulder"). He usually gets in front before he tackles, and only
   sometimes dives in. Chasing your carrier he closes at 7.25 m/s and, inside 8 m, holds
   at 6.35 m/s instead of sprinting through you.
+- **Your tackle.** It lands when your man is reached, not when the button goes down: you are run in on him
+  for the last stride, and the ball is won, knocked loose or ridden there. Ridden, he is often stopped and
+  has to look for a pass, so press again. Pressed as he gathers the ball, it waits for him. From straight
+  behind it is still a free. `make played-match-probe` plays forty spells through the pad input.
+- **Three in each half.** Your CPU team-mates keep the shape for you, during restarts too, and leave the
+  man you are playing out of the count. You are not whistled for a rule you cannot see coming.
 - **Jockey.** Hold **L2** or **Ctrl**. You shadow the carrier about 2 m on your own goal
   side, at a jog, facing him. The stick only shades you across. A **tap of L2**, or **B**
   with no ball (keyboard **K** or **Space**), is the tackle. A solo or bounce in front of
@@ -193,7 +199,11 @@ Launch options:
   - With the stick idle while the ball is in the air, he runs to the drop and jumps to catch it.
 - **Movement:** acceleration, turning that is slower at full speed, a plant-and-turn on
   reversals, and a sprint that builds up. It is smoother than the old instant movement.
-- **Dynamic camera:**
+- **Broadcast camera (1):** the television gantry of a watched match, with a wider lens. It opens further while
+  a kick is charging, and keeps your man in the picture near play. The right stick zooms and swings it.
+- **Screen text:** one column in the middle, so nothing prints over anything else. The key list shows for the
+  first 20 seconds, or when you change a view setting; F1 always has it.
+- **Dynamic camera (the other views):**
   - All views frame the ball, the carrier and nearby players, with smoothing.
   - The view widens for long kicks, kick-outs and spread play, and tightens for close contests.
   - Any right-stick zoom or orbit recentres after 3 s.

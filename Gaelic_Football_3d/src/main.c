@@ -4524,6 +4524,26 @@ static void updateSpectatorCamera(float dt)
     cam.fovy = specCam.fovy;
 }
 
+/* Playing with the broadcast view: the television gantry, with a lens wide enough to pick a pass. */
+static TcsCamState playCam;
+static TcsPlayLens playLens;
+static int playCamLive(void)
+{
+    return camMode == 0 && !demo && !training && !benchMode && !shotsScriptMode && !camOverride && !camSide;
+}
+static void updatePlayCamera(float dt)
+{
+    const GamePlayer *h = &game.players[0][game.selected_player];
+    TcsVec3 you = tcs_world_of(h->x, 1.0f, h->z);
+    Vector3 off;
+    tcs_step_camera(&playCam, &game, TCS_PREF_AUTO, dt);
+    cam.fovy = tcs_play_lens(&playLens, &playCam, &game, you, charge >= 0.0f, camZoom, dt);
+    cam.target = (Vector3){ playCam.tgt.x, playCam.tgt.y, playCam.tgt.z };
+    off = (Vector3){ playCam.pos.x - playCam.tgt.x, playCam.pos.y - playCam.tgt.y, playCam.pos.z - playCam.tgt.z };
+    cam.position = Vector3Add(cam.target, Vector3RotateByAxisAngle(off, (Vector3){ 0, 1, 0 }, camOrbit));
+    cam.position.x = Clamp(cam.position.x, -66.0f, 66.0f);      /* right stick: round towards an end, never into it */
+}
+
 static void updateCamera(float dt)
 {
     Vector3 b = W(game.ball.x, 0, game.ball.z);
@@ -4581,6 +4601,11 @@ static void updateCamera(float dt)
             return;
         }
     }
+    if (playCamLive()) {
+        updatePlayCamera(dt);
+        return;
+    }
+    playCam.inited = playLens.inited = 0;       /* coming back to it later is a cut, not a flight */
     GamePlayer *h = &game.players[0][game.selected_player];
     Vector3 hp = W(h->x, 0, h->z);
     Vector3 focus;
@@ -5343,6 +5368,17 @@ static void drawSpectatorHUD(int sw, int sh)
     }
 }
 
+#define HUD_LEGEND_FOR 20.0f    /* seconds of the first half the key list stays up */
+static float hudLegendT;
+
+/* Things that happen every few seconds and that you did yourself: the picture shows them. */
+static int hudRoutineEvent(GameEvent ev)
+{
+    return ev == GAME_EVENT_KICKED || ev == GAME_EVENT_HANDPASSED || ev == GAME_EVENT_SOLOED ||
+           ev == GAME_EVENT_BOUNCED || ev == GAME_EVENT_PICKUP || ev == GAME_EVENT_KICKOUT ||
+           ev == GAME_EVENT_FREE || ev == GAME_EVENT_SIDELINE || ev == GAME_EVENT_THROW_IN;
+}
+
 static void drawHUD(int sw, int sh)
 {
     if (spectatorMatchMode()) { drawSpectatorHUD(sw, sh); return; }
@@ -5392,9 +5428,11 @@ static void drawHUD(int sw, int sh)
         else
             DrawText(TextFormat("%s %02d'", halfLbl, mins), sx + 550, 19, 20, YELLOW);
         if (!training)
-            DrawText(TextFormat("Subs %d/%d  %s(Y)", GAME_MAX_SUBS - game.subs_used[0], GAME_MAX_SUBS,
-                                game_tactical_shape_name(game.tactical_shape[0])),
-                     sx + 528, 46, 14, (Color){ 190, 225, 195, 255 });
+        {
+            const char *sub = TextFormat("Subs %d/%d %s", GAME_MAX_SUBS - game.subs_used[0], GAME_MAX_SUBS,
+                                         game_tactical_shape_name(game.tactical_shape[0]));
+            DrawText(sub, sx + 638 - MeasureText(sub, 14), 46, 14, (Color){ 190, 225, 195, 255 });   /* inside the box (#1031) */
+        }
     }
     if (onlineActive && npClient) {
         const NpState *nst = Np_State(npClient);
@@ -5466,8 +5504,12 @@ static void drawHUD(int sw, int sh)
         }
     }
 
+    /* The middle of the screen is one column, filled from the top: restart card, what you can do,
+     * why the whistle went, how your jump was. Nothing is printed over anything else (#1031). */
+    int row = 86 + (sp_active(&setPiece) && !pb_active(&periodSeq) ? 80 : 0);
+
     /* carrier status: steps and bounce legality */
-    if (game.has_ball) {
+    if (game.has_ball && !game.restart_pending) {
         int st = game_carrier_steps(&game);
         int band = game_step_ring(&game);
         Color pip = band == GAME_RING_RED ? (Color){ 220, 40, 30, 255 } :
@@ -5494,17 +5536,19 @@ static void drawHUD(int sw, int sh)
                         game.restart_type == GAME_RESTART_PENALTY ?
                         TextFormat("PENALTY: aim, F / Y shoot  |  Keeper %s", game.penalty_keeper_rush ? "RUSHING" : "ON LINE") : "RESTART";
         int w = MeasureText(r, 24);
-        DrawRectangle(sw / 2 - w / 2 - 10, 84, w + 20, 34, (Color){ 0, 0, 0, 160 });
-        DrawText(r, sw / 2 - w / 2, 90, 24, game.ball_team == 0 ? SKYBLUE : PINK);
+        DrawRectangle(sw / 2 - w / 2 - 10, row, w + 20, 34, (Color){ 0, 0, 0, 160 });
+        DrawText(r, sw / 2 - w / 2, row + 6, 24, game.ball_team == 0 ? SKYBLUE : PINK);
+        row += 40;
     }
     if (game.advantage_team >= 0 && game.advantage_time > 0.0f) {
         const char *adv = TextFormat("ADVANTAGE: %s (%.1fs)",
                                      game_team_name(game.advantage_team == 0 ? game.home_team : game.away_team),
                                      game.advantage_time);
         int aw = MeasureText(adv, 20);
-        DrawRectangle(sw / 2 - aw / 2 - 12, 122, aw + 24, 28, (Color){ 20, 118, 52, 225 });
-        DrawRectangleLines(sw / 2 - aw / 2 - 12, 122, aw + 24, 28, GOLD);
-        DrawText(adv, sw / 2 - aw / 2, 126, 20, RAYWHITE);
+        DrawRectangle(sw / 2 - aw / 2 - 12, row, aw + 24, 28, (Color){ 20, 118, 52, 225 });
+        DrawRectangleLines(sw / 2 - aw / 2 - 12, row, aw + 24, 28, GOLD);
+        DrawText(adv, sw / 2 - aw / 2, row + 4, 20, RAYWHITE);
+        row += 34;
     }
     /* referee showing a card: big card + who */
     if (game.card_time > 0.0f && game.card_team >= 0) {
@@ -5526,10 +5570,11 @@ static void drawHUD(int sw, int sh)
         DrawText(chargeLow ? "LOW / GROUND SHOT" : "KICK (drop punt)", sw / 2 - 100, sh - 82, 18, RAYWHITE);
     }
     const char *ev = fullTime ? "" : game_event_text(game.event);
-    if (game.event_time > 0 && ev[0] && !fullTime && halfTimeBanner <= 0.0f && game.card_time <= 0.0f) {
-        int w = MeasureText(ev, 34);
-        DrawText(ev, sw / 2 - w / 2 + 2, sh / 4 + 2, 34, BLACK);
-        DrawText(ev, sw / 2 - w / 2, sh / 4, 34, RAYWHITE);
+    if (game.event_time > 0 && ev[0] && !hudRoutineEvent(game.event) && !fullTime && halfTimeBanner <= 0.0f && game.card_time <= 0.0f) {
+        int w = MeasureText(ev, 28);
+        DrawText(ev, sw / 2 - w / 2 + 2, row + 6, 28, BLACK);
+        DrawText(ev, sw / 2 - w / 2, row + 4, 28, RAYWHITE);
+        row += 38;
     }
     if ((halfTimeBanner > 0.0f || fullTime) && !training && !pb_active(&periodSeq)) {
         int cw = 520, ch = 176, cx = sw / 2 - cw / 2, cy = sh / 4 - 24;
@@ -5565,7 +5610,16 @@ static void drawHUD(int sw, int sh)
     drawSetPiece(sw, sh);
     drawPeriodBreak(sw, sh);
     drawTacticalRadar(sw, sh);
+    /* The key list and the view settings are for the first moments, or when a setting has just changed. F1 has it all. */
     {
+        static int was = -1;
+        int now = camMode + 10 * radarMode + 100 * passAssistMode;
+        if (game.half == 1 && clockT < HUD_LEGEND_FOR) hudLegendT = 0.1f;
+        else if (was >= 0 && now != was) hudLegendT = 4.0f;
+        else hudLegendT = fmaxf(0.0f, hudLegendT - GetFrameTime());
+        was = now;
+    }
+    if (hudLegendT > 0.0f || training) {
         static const char *PASS_MODES[3] = { "Assist", "Semi", "Manual" };
         DrawText(TextFormat("Cam %d: %s   Radar(M): %s   Pass(F5): %s   F7 %s   F2 %s",
                             camMode + 1, CAM_NAMES[camMode],
@@ -5580,9 +5634,9 @@ static void drawHUD(int sw, int sh)
         const char *g = game.contest_grade == 2 ? "JUMP: PERFECT" : game.contest_grade == 1 ? "JUMP: EARLY" :
                         game.contest_grade == 3 ? "JUMP: LATE" : "BROKE IN THE AIR";
         int gw = MeasureText(g, 22);
-        DrawText(g, sw / 2 - gw / 2, 132, 22, game.contest_grade == 2 ? LIME : game.contest_grade == 4 ? ORANGE : YELLOW);
+        DrawText(g, sw / 2 - gw / 2, row + 4, 22, game.contest_grade == 2 ? LIME : game.contest_grade == 4 ? ORANGE : YELLOW);
     }
-    if (!broadcastDemoMode) {
+    if (hudLegendT > 0.0f && !broadcastDemoMode) {
         if (padId >= 0)
             DrawText("PAD: A pass/pickup  B solo/tackle  X kick  L2+X chip  L1+pass 1-2  L2 shield/jockey  F5 pass-assist  F6 replay",
                      10, sh - 22, 15, RAYWHITE);

@@ -511,6 +511,61 @@ static void test_held_up_carrier_draws_a_crowd(void)
     assert(crowds >= 15 && passed >= 10 && passed < 40 && longest <= 160);
 }
 
+/* A person's own tackle lands the same way: no ball won or free given from an arm's length away, and a
+ * good one that is ridden stops the man for others to close on. */
+static void test_human_tackle_lands_at_contact(void)
+{
+    int seed, swings = 0, won = 0, frees = 0, held = 0, furthest = 0;
+    for (seed = 0; seed < 300; ++seed) {
+        GameState g;
+        GamePlayer *who, *man;
+        int t;
+        game_set_teams(&g, 0, 1, 9);
+        g.tactical_ai = g.ai_support = 1;
+        game_start_half(&g, 1);
+        g.rng = 1000u + (unsigned)seed * 7919u;
+        for (t = 0; t < 30; ++t) {
+            GamePlayer *p = &g.players[t / 15][t % 15];
+            p->z = 2.0f + (float)(t % 15) * 1.5f;
+            p->tackle_cooldown = 9.0f;
+        }
+        g.ball_team = 1; g.ball_player = 9; g.has_ball = 0;
+        who = &g.players[0][5]; man = &g.players[1][9];
+        g.selected_player = 5;
+        man->x = 78.0f; man->z = 60.0f; man->facing_x = -1.0f; man->facing_z = 0.0f;
+        man->last_x = man->x + 6.0f / 60.0f; man->last_z = man->z;
+        who->x = 75.8f; who->z = 60.2f; who->facing_x = 1.0f; who->facing_z = 0.0f;
+        who->last_x = who->x; who->last_z = who->z;
+        who->tackle_cooldown = 0.0f;
+        g.restart_pending = g.throw_in_active = 0; g.restart_type = GAME_RESTART_NONE; g.protect_time = 0.0f;
+        g.ball.in_flight = 0; g.ball.x = man->x; g.ball.z = man->z;
+        for (t = 0; t < 40; ++t) {
+            GameInput in = { 0 };
+            int frees_before = g.fouls;
+            in.tackle = t == 0;
+            game_update(&g, in, 1.0f / 60.0f);
+            if (t == 0) {
+                if (who->action != GAME_ACT_TACKLE) break;      /* the CPU got it away first */
+                swings++;
+                assert(g.ball_team == 1 && g.fouls == frees_before);   /* the press alone settles nothing */
+            }
+            if (g.ball_team != 1 || g.fouls != frees_before || man->held_time > 0.0f) {
+                float gap = hypotf(who->x - man->x, who->z - man->z);
+                if (gap > 1.5f) furthest++;
+                won += g.ball_team == 0 && !g.restart_pending;
+                frees += g.fouls != frees_before;
+                held += man->held_time > 0.0f;
+                break;
+            }
+            if (!who->tackle_due) break;
+        }
+    }
+    printf("human tackles: %d swings, %d won, %d held the man up, %d frees\n", swings, won, held, frees);
+    assert(swings > 200 && furthest == 0);
+    assert(won * 4 > swings && won * 4 < swings * 3);       /* worth pressing, never a certainty */
+    assert(held > 10 && frees > 5 && frees * 5 < swings);
+}
+
 static void test_missed_cpu_tackle_keeps_off_ball_support(void)
 {
     GameState g;
@@ -2964,6 +3019,7 @@ int main(void)
     test_tackle_wins_possession();
     test_cpu_tackles_home_carrier_after_closing_down();
     test_tactical_tackles_land_at_contact();
+    test_human_tackle_lands_at_contact();
     test_held_up_carrier_draws_a_crowd();
     test_missed_cpu_tackle_keeps_off_ball_support();
     test_kick_curve_changes_ball_lateral_path();
