@@ -670,7 +670,7 @@ static inline int tcs_close_step(TcsCloseUp *c, const GameState *g, float dt)
     if (!tcs_close_dead_ball(g) || p->off || (c->on && c->age >= TCS_CLOSE_LONGEST)) {
         if (c->on || c->wait <= 0.0f || !g->restart_pending) { c->team = -1; c->on = 0; return 0; }
     }
-    man = tcs_world_of(p->x, p->action == GAME_ACT_FALL ? 0.75f : 1.32f, p->z);
+    man = tcs_world_of(p->x, p->action == GAME_ACT_FALL ? 0.75f : 1.12f, p->z);
     if (!c->on) {
         int k;
         float face = atan2f(p->facing_x, p->facing_z);
@@ -706,7 +706,7 @@ static inline int tcs_close_step(TcsCloseUp *c, const GameState *g, float dt)
     c->tgt = tcs_vlerp(c->tgt, man, 1.0f - expf(-9.0f * dt));
     {
         float d = tcs_vlen(tcs_vsub(c->tgt, c->pos));
-        c->fovy = 2.0f * atanf(1.28f / (d > 3.0f ? d : 3.0f)) * 57.29578f;      /* head to boot, with room */
+        c->fovy = 2.0f * atanf(1.30f / (d > 3.0f ? d : 3.0f)) * 57.29578f;      /* head to boot, with room */
     }
     return 1;
 }

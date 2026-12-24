@@ -1190,10 +1190,14 @@ static Image paintBoards(void)
         { "HAWTHORN DAIRY", { 236, 237, 238, 255 }, { 24, 84, 60, 255 } }, { "MUDLARK BOOTS", { 22, 112, 62, 255 }, { 245, 245, 245, 255 } },
         { "COPPERBEECH BUS", { 226, 176, 34, 255 }, { 34, 34, 40, 255 } }, { "TOWNLAND RADIO", { 28, 30, 38, 255 }, { 120, 208, 226, 255 } } };
     Image im = GenImageColor(BW, BH * BOARDS, BLACK);
+    /* the same lettering as the screen; raylib's pixel letters if the file is not there */
+    Font f = { 0 };
+    int own = FileExists("assets/BarlowSemiCondensed-Bold.ttf");
+    if (own) f = LoadFontEx("assets/BarlowSemiCondensed-Bold.ttf", 92, NULL, 0);
     for (int b = 0; b < BOARDS; b++) {
-        Image t = ImageText(B[b].text, 40, B[b].ink);
-        float k = fminf((BW - 70.0f) / t.width, 1.9f);
-        int w = (int)(t.width * k), h = (int)(t.height * 1.75f);
+        Image t = own ? ImageTextEx(f, B[b].text, 92.0f, 6.0f, B[b].ink) : ImageText(B[b].text, 40, B[b].ink);
+        float k = fminf((BW - 70.0f) / t.width, own ? 1.0f : 1.9f);
+        int w = (int)(t.width * k), h = (int)(t.height * (own ? k : 1.75f));
         ImageDrawRectangle(&im, 0, b * BH, BW, BH, B[b].back);
         ImageDrawRectangle(&im, 0, b * BH + BH - 7, BW, 7, B[b].ink);
         ImageResize(&t, w, h);
@@ -1204,6 +1208,7 @@ static Image paintBoards(void)
         }
         UnloadImage(t);
     }
+    if (own) UnloadFont(f);
     return im;
 }
 
