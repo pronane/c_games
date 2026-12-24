@@ -88,6 +88,11 @@ Sidecar actions (all three sidecars agree; `test_hurling_corpus.py` pins it):
 * Ball model pinned: `radius_m` 0.0365 (= `GAME_BALL_REST`), `clearance_m`
   0.012.
 
+**The strike from the hand and the puck-out** keep the stride and hips of the batting take (124_07) and take the back, arms and
+hurley from the downswing of the ground strike (64_03), with the wrists cocked at the top. The batting take on its own met the
+ball at 0.90 m on a level swing; the hurley now meets it at 0.48 m, knee height, on the way down (GAA Learning, "Striking from
+the hand"). See `hurling_swing` in `tools/hurling_clips.py`.
+
 **Open deltas between the two shipped metadata layers** (report-only; the
 owner decides which is authoritative — nothing was changed):
 
