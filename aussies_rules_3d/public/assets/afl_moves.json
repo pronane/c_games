@@ -129,6 +129,40 @@
    }
   },
   {
+   "id": "afl_spoil",
+   "category": "Approach",
+   "ballState": "Aerial",
+   "contactFraction": 0.5128,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.3,
+   "about": "a defender's spoil: up on one leg, right fist over the pack, left arm low",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_gaelic_fist_shoot.json",
+    "sha256": "1d3c705422fae93b16df5187caaa7f046d165f42491ac44c469b3e2ac6f87ba9",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  },
+  {
    "id": "afl_wrap_tackle",
    "category": "Tackle",
    "ballState": "Contested",

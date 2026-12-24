@@ -6,7 +6,7 @@
  */
 import type { MatchEvent, MatchState } from '../rules/types';
 import type { BallReadability } from './ballReadability';
-import { getPlayerContactBoneWorldPos, markStyle, triggerOneShot, triggerTackle, type PlayerView } from './players';
+import { getPlayerContactBoneWorldPos, markStyle, triggerOneShot, triggerSpoil, triggerTackle, type PlayerView } from './players';
 import { ReleaseVisual, type Vec3Like } from './releaseVisual';
 import type * as THREE from 'three';
 
@@ -39,6 +39,8 @@ export class WatchedMatch {
         this.contact = { playerId: id, kind: 'catch' };
       } else if (e.type === 'tackle') {
         triggerTackle(views, state, id, this.holderId);
+      } else if (e.type === 'stat' && e.text === 'spoil') {
+        triggerSpoil(view);
       } else if (e.type === 'stat' && (e.text === 'kick' || e.text === 'handball')) {
         triggerOneShot(view, e.text);
         this.contact = { playerId: id, kind: e.text };

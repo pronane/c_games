@@ -353,6 +353,14 @@ export class MotionBinding {
     return true;
   }
 
+  /** Start a move so that its contact comes in `seconds`: not yet, if there is longer to go than its wind-up. */
+  playToContact(clip: string, seconds: number): boolean {
+    const meta = this.assets.meta.get(clip);
+    if (!meta || meta.contactFraction <= 0) return false;
+    const phase = meta.contactFraction - seconds / meta.duration;
+    return phase >= 0 && this.playMove(clip, phase);
+  }
+
   /** The move being played, or null once it is over. */
   get move(): string | null {
     return this.forcedClip;

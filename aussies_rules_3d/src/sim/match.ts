@@ -56,7 +56,7 @@ export function emptyHumanIntent(): HumanIntent {
   };
 }
 
-const CATCH_RADIUS = 1.45;
+export const CATCH_RADIUS = 1.45;
 const CPU_TACKLE_RANGE = 1.95;
 const CPU_TACKLE_COMMIT_TIME = 0.3;
 const CPU_TACKLE_COOLDOWN = 0.9;
@@ -77,13 +77,18 @@ const SPILL_CHANCE = 0.8;
 /** A kick is still climbing off the boot for this far. */
 const OFF_THE_BOOT_METRES = 6;
 /** A fist reaches further than two hands; bodies are also held ~1.7 m apart. */
-const SPOIL_RADIUS = 2.4;
+export const SPOIL_RADIUS = 2.4;
 /** Chance an evenly matched opponent in the contest spoils a mark. */
 const SPOIL_CHANCE = 0.65;
 /** Added to that when the man under the ball is within range of goal. */
-const DEEP_SPOIL = 0.4;
+const DEEP_SPOIL = 0.2;
 /** The lowest a kick can be marked, metres. */
-const CHEST_MARK_Y = 1.0;
+export const CHEST_MARK_Y = 1.0;
+/** The highest, metres. */
+export const OVERHEAD_REACH_Y = 2.65;
+/** Opponents under a dropping ball may stand this close. */
+const SHOULDER_TO_SHOULDER = 0.9;
+const CONTEST_METRES = 3;
 // Keep bodies from stacking, but stay below the tackle range (1.55 m) so the
 // contest resolves — and resolve softly so a standing player isn't bulldozed.
 const SEPARATION_RADIUS = 0.85;
@@ -741,6 +746,7 @@ export class MatchSim {
           const soft = (SEPARATION_RADIUS * 2 - d) * 0.4;
           // Ruckmen go up body to body.
           if (d > HUDDLE_GAP && celebratingTogether(this.engine.state.celebration, a.id, c.id)) continue;
+          if (d > SHOULDER_TO_SHOULDER && a.team !== c.team && this.underTheBall(a) && this.underTheBall(c)) continue;
           if (d > 0.9 && this.ruck.isRuck(this.engine.state, a.id) && this.ruck.isRuck(this.engine.state, c.id)) continue;
           const push = Math.min(soft, this.falls.separationCap(a.id, c.id, dt) ?? soft);
           if (push <= 0) continue;
@@ -754,6 +760,13 @@ export class MatchSim {
         }
       }
     }
+  }
+
+  /** In a marking contest: a kick is coming down on him. */
+  private underTheBall(p: PlayerState): boolean {
+    const b = this.engine.state.ball;
+    return b.mode === 'loose' && b.lastDisposal === 'kick' && !b.bounced && b.vy < 0 && b.y > CHEST_MARK_Y
+      && Math.hypot(p.x - b.x, p.z - b.z) < CONTEST_METRES + b.y;
   }
 
   // ------------------------------------------------------------- contests
@@ -770,7 +783,7 @@ export class MatchSim {
     // A spoiled ball has to come to ground before anyone can take it cleanly.
     // On the chest as well as over the head, as long as it is a kick taken on the full.
     const chest = b.lastDisposal === 'kick' && !b.bounced && b.y >= CHEST_MARK_Y;
-    const markCatch = (b.y >= 1.8 || chest) && b.y < 2.65 && !b.touched &&
+    const markCatch = (b.y >= 1.8 || chest) && b.y < OVERHEAD_REACH_Y && !b.touched &&
       !(b.lastDisposal === 'kick' && !b.bounced && b.kickDistance < OFF_THE_BOOT_METRES);
     // A handball is meant for the hands: it is taken on the full at any pace.
     const handballReceive = b.lastDisposal === 'handball' && !b.bounced && b.y < 2.2;
@@ -780,7 +793,7 @@ export class MatchSim {
         !p.onBench && !p.down &&
         !(p.id === this.kickGraceId && this.kickGraceT > 0) &&
         Math.hypot(p.x - b.x, p.z - b.z) < CATCH_RADIUS &&
-        b.y < 2.65
+        b.y < OVERHEAD_REACH_Y
     );
     if (candidates.length === 0) return;
 
@@ -819,6 +832,7 @@ export class MatchSim {
   /** A defender gets a fist to a marking contest: the ball drops to the pack. */
   private spoil(p: PlayerState, b: BallState): void {
     this.engine.onBallTouched(p.id);
+    this.engine.emit({ type: 'stat', playerId: p.id, team: p.team, text: 'spoil' });
     // Punched away from the goal he is defending, with most of the flight taken off it.
     const dir = attackDir(p.team, this.engine.state.ends);
     b.vx = b.vx * 0.2 + dir * (1 + this.rng() * 3);
