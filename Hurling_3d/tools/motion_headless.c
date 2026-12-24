@@ -903,7 +903,9 @@ static int hur_adapter_init(void *ctx, const AMCaptureConfig *cfg)
             "{\"event_type\": \"release\", \"action\": \"strike\", \"min_count\": 1, \"max_count\": 1}"
             "], "
             "\"contact_windows\": ["
-            "{\"event_type\": \"action_start\", \"action\": \"strike\", \"joint\": \"hurley_bas\", "
+            /* the ball is in the hand as the swing starts; where the hurley meets
+             * it is measured at contact by validate_hurley_contact */
+            "{\"event_type\": \"action_start\", \"action\": \"strike\", \"joint\": \"left_wrist\", "
             "\"min_offset_s\": 0.0, \"max_offset_s\": 0.04, \"max_dist_m\": 0.20, \"require_sample_in_window\": true}"
             "]}";
     } else {
@@ -1017,17 +1019,18 @@ static int hur_adapter_pose(void *ctx, int frame, int sim_tick, double sim_time)
 {
     HurCaptureAdapter *ad = (HurCaptureAdapter *)ctx;
     const GamePlayer *p = &ad->g.players[0][9];
-    AnimState *s = &ad->s;
+    AnimState *s = &as[9];      /* the squad's own slot, as in the game: the free hand and the cradle look him up there */
     GameState savedGame = game;
     int clip = C_IDLE;
     float t = 0.0f;
     float dt = 1.0f / 30.0f;
     float yaw;
-    Vector3 bas, rw, ball;
+    Vector3 bas, rw, lw, ball;
     char jbuf[320];
     float ap[3], pp[3];
 
     game = ad->g;
+    *s = ad->s;
     {
         float face = yawOf(p->facing_x, p->facing_z);
         if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
@@ -1046,13 +1049,14 @@ static int hur_adapter_pose(void *ctx, int frame, int sim_tick, double sim_time)
     yaw = poseYaw(s, p);
     bas = hurleyBasWorld(s, p, yaw);
     rw = boneWorld(s, boneHandR, p->x, p->z, yaw);
+    lw = boneWorld(s, boneHandL, p->x, p->z, yaw);
     if (game.ball_team == 0 && game.ball_player == 9) {
-        as[9] = *s;
         ball = carriedBall(0, 9);
     } else {
         ball = W(game.ball.x, game.ball.height, game.ball.z);
     }
     game = savedGame;
+    ad->s = *s;
 
     if (!ad->is_strike && p->action == GAME_ACT_SOLO) ad->pose_samples++;
     /* Keep actor, prop and joints in the same centered render-world frame.
@@ -1060,8 +1064,8 @@ static int hur_adapter_pose(void *ctx, int frame, int sim_tick, double sim_time)
     ap[0] = p->x - HL; ap[1] = 0.0f; ap[2] = p->z - HW;
     pp[0] = ball.x; pp[1] = ball.y; pp[2] = ball.z;
     snprintf(jbuf, sizeof jbuf,
-             "{\"hurley_bas\": [%.4f, %.4f, %.4f], \"right_wrist\": [%.4f, %.4f, %.4f]}",
-             bas.x, bas.y, bas.z, rw.x, rw.y, rw.z);
+             "{\"hurley_bas\": [%.4f, %.4f, %.4f], \"right_wrist\": [%.4f, %.4f, %.4f], \"left_wrist\": [%.4f, %.4f, %.4f]}",
+             bas.x, bas.y, bas.z, rw.x, rw.y, rw.z, lw.x, lw.y, lw.z);
     if (ad->trace.active) {
         am_sync_trace_add_sample(&ad->trace, sim_tick, sim_time, 1, s->clip, s->t, ap, pp, jbuf);
     }
