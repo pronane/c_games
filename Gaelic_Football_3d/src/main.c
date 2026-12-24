@@ -23,6 +23,43 @@
 #include "ai_adapter.h"
 #include "../../shared/arena_motion/run_gait.h"
 #include "../../shared/arena_motion/jump_arc.h"
+
+/* All lettering on screen: Barlow Semi Condensed (SIL Open Font Licence, assets/OFL-Barlow.txt) in place of
+ * raylib's pixel font, which it matches in height and width. Without the file the pixel font still works. */
+static Font uiFont;
+#define UI_TEXT_SCALE 1.28f
+static int uiFontReady(void)
+{
+    static int tried;
+    if (!tried) {
+        tried = 1;
+        if (FileExists("assets/BarlowSemiCondensed-Bold.ttf")) {
+            uiFont = LoadFontEx("assets/BarlowSemiCondensed-Bold.ttf", 64, NULL, 0);
+            if (uiFont.texture.id == GetFontDefault().texture.id) uiFont.texture.id = 0;
+            if (uiFont.texture.id) {
+                GenTextureMipmaps(&uiFont.texture);
+                SetTextureFilter(uiFont.texture, TEXTURE_FILTER_TRILINEAR);
+            }
+        }
+    }
+    return uiFont.texture.id != 0;
+}
+static float hudWidth(const char *text, float size)
+{
+    return uiFontReady() ? MeasureTextEx(uiFont, text, size, size * 0.02f).x : (float)MeasureText(text, (int)(size / UI_TEXT_SCALE));
+}
+static void hudText(const char *text, float x, float y, float size, Color col)
+{
+    if (uiFontReady()) DrawTextEx(uiFont, text, (Vector2){ x, y }, size, size * 0.02f, col);
+    else DrawText(text, (int)x, (int)y, (int)(size / UI_TEXT_SCALE), col);
+}
+static void uiText(const char *text, int x, int y, int size, Color col)
+{
+    hudText(text, (float)x, (float)y - (uiFontReady() ? 0.14f * (float)size : 0.0f), (float)size * UI_TEXT_SCALE, col);
+}
+static int uiMeasure(const char *text, int size) { return (int)ceilf(hudWidth(text, (float)size * UI_TEXT_SCALE)); }
+#define DrawText uiText
+#define MeasureText uiMeasure
 #include "../../shared/sports_core/ai_acceptance.h"
 #include "release_visual.h"
 #include "contact_ik.h"
@@ -5517,59 +5554,65 @@ static void drawSpectatorMap(int sw, int sh)
     DrawCircleLines((int)m.ballPxX, (int)m.ballPxY, 3.2f, (Color){ 20, 20, 20, 255 });
 }
 
+/* Two rows with the full names, the score and the total, and the clock beside them. */
+static float drawScoreBug(int sh)
+{
+    const float k = fmaxf(0.62f, (float)sh / 720.0f), x = 22.0f * k, y = 18.0f * k, h = 31.0f * k, size = 24.0f * k, pad = 10.0f * k;
+    float nameW = 0.0f, scoreW = 0.0f, w;
+    char score[2][16], total[2][8], clk[16];
+    int t, i, mins, sinbins = 0;
+    for (t = 0; t < 2; t++) {
+        snprintf(score[t], sizeof score[t], "%d-%02d", game.team_goals[t], game.team_points[t]);
+        snprintf(total[t], sizeof total[t], "%d", game_total_score(&game, t));
+        nameW = fmaxf(nameW, hudWidth(game_team_name(t ? game.away_team : game.home_team), size));
+        scoreW = fmaxf(scoreW, hudWidth(score[t], size));
+        for (i = 0; i < GAME_TEAM_SIZE; i++) sinbins += game.players[t][i].off == 1;
+    }
+    w = 7.0f * k + pad + nameW + 1.6f * pad + scoreW + pad;
+    for (t = 0; t < 2; t++) {
+        CountyColors cc = COUNTY_COLORS[t ? game.away_team : game.home_team];
+        float ry = y + (h + 2.0f * k) * (float)t;
+        DrawRectangleRec((Rectangle){ x, ry, w, h }, (Color){ 13, 18, 30, 228 });
+        DrawRectangleRec((Rectangle){ x, ry, 7.0f * k, h }, cc.primary);
+        hudText(game_team_name(t ? game.away_team : game.home_team), x + 7.0f * k + pad, ry + 3.5f * k, size, (Color){ 226, 231, 240, 255 });
+        hudText(score[t], x + w - pad - hudWidth(score[t], size), ry + 3.5f * k, size, WHITE);
+        /* the total, for anybody who does not add goals and points in his head */
+        DrawRectangleRec((Rectangle){ x + w, ry, 34.0f * k, h }, (Color){ 38, 49, 74, 228 });
+        hudText(total[t], x + w + 17.0f * k - 0.5f * hudWidth(total[t], 20.0f * k), ry + 5.5f * k, 20.0f * k, (Color){ 176, 190, 216, 255 });
+    }
+    w += 34.0f * k;
+    mins = gaa_match_minute(gaa_profile_gaelic(), game.half, clockT);
+    if (game.shootout_active) snprintf(clk, sizeof clk, "%d-%d", game.shootout_score[0], game.shootout_score[1]);
+    else snprintf(clk, sizeof clk, "%02d'", mins);
+    {
+        const char *half = game.shootout_active ? "PENS" : game.half == 1 ? "1ST HALF" : game.half == 2 ? "2ND HALF" : "EXTRA TIME";
+        float cw = fmaxf(hudWidth(clk, 27.0f * k), hudWidth(half, 13.0f * k)) + 2.0f * pad, cx = x + w + 2.0f * k;
+        DrawRectangleRec((Rectangle){ cx, y, cw, 2.0f * h + 2.0f * k }, (Color){ 238, 240, 244, 236 });
+        hudText(clk, cx + 0.5f * (cw - hudWidth(clk, 27.0f * k)), y + 10.0f * k, 27.0f * k, (Color){ 15, 20, 32, 255 });
+        hudText(half, cx + 0.5f * (cw - hudWidth(half, 13.0f * k)), y + 40.0f * k, 13.0f * k, (Color){ 74, 84, 104, 255 });
+        w += cw + 2.0f * k;
+    }
+    if (game.wind_enabled) {
+        float spd = sqrtf(game.wind_x * game.wind_x + game.wind_z * game.wind_z), r = 9.0f * k;
+        float cx = x + w + 26.0f * k, cy = y + 21.0f * k;
+        const char *ms = TextFormat("%.0f m/s", spd);
+        DrawRectangleRec((Rectangle){ x + w + 2.0f * k, y, 48.0f * k, 2.0f * h + 2.0f * k }, (Color){ 13, 18, 30, 200 });
+        if (spd > 0.1f) {
+            Vector2 d = { game.wind_x / spd, game.wind_z / spd }, tip = { cx + d.x * r, cy + d.y * r };
+            DrawLineEx((Vector2){ cx - d.x * r, cy - d.y * r }, tip, 2.0f * k, (Color){ 158, 205, 255, 255 });
+            DrawLineEx(tip, (Vector2){ tip.x - (d.x * 0.7f - d.y * 0.7f) * 7.0f * k, tip.y - (d.y * 0.7f + d.x * 0.7f) * 7.0f * k }, 2.0f * k, (Color){ 158, 205, 255, 255 });
+            DrawLineEx(tip, (Vector2){ tip.x - (d.x * 0.7f + d.y * 0.7f) * 7.0f * k, tip.y - (d.y * 0.7f - d.x * 0.7f) * 7.0f * k }, 2.0f * k, (Color){ 158, 205, 255, 255 });
+        }
+        hudText(ms, cx - 0.5f * hudWidth(ms, 13.0f * k), y + 40.0f * k, 13.0f * k, (Color){ 158, 205, 255, 255 });
+        w += 50.0f * k;
+    }
+    if (sinbins > 0) hudText(TextFormat("SIN BIN %d", sinbins), x + w + pad, y + 5.0f * k, 18.0f * k, GOLD);
+    return k;
+}
+
 static void drawSpectatorHUD(int sw, int sh)
 {
-    char sa[40], sb[40], hn[24], an[24], clk[24];
-    int bx = 8, by = 8, bw = 284, bh = 46;
-    int mins, sinbins = 0, i, t;
-    const char *halfLbl;
-    snprintf(sa, sizeof sa, "%d-%02d (%d)", game.team_goals[0], game.team_points[0],
-             game.team_goals[0] * 3 + game.team_points[0]);
-    snprintf(sb, sizeof sb, "%d-%02d (%d)", game.team_goals[1], game.team_points[1],
-             game.team_goals[1] * 3 + game.team_points[1]);
-    snprintf(hn, sizeof hn, "%s", game_team_name(game.home_team));
-    snprintf(an, sizeof an, "%s", game_team_name(game.away_team));
-    /* Fit by width, not by a letter count that cut "North Coast" to "North Coas" (#1031). */
-    while (hn[0] && MeasureText(hn, 13) > 124) hn[strlen(hn) - 1] = '\0';
-    while (an[0] && MeasureText(an, 13) > 124) an[strlen(an) - 1] = '\0';
-    for (t = 0; t < 2; t++)
-        for (i = 0; i < GAME_TEAM_SIZE; i++)
-            if (game.players[t][i].off == 1) sinbins++;
-
-    DrawRectangle(bx, by, bw, bh, (Color){ 10, 14, 24, 215 });
-    DrawRectangle(bx, by, 4, bh, GOLD);
-    DrawRectangleLines(bx, by, bw, bh, (Color){ 80, 110, 160, 180 });
-    DrawRectangle(bx + 8, by + 5, 10, 12, COUNTY_COLORS[game.home_team].primary);
-    DrawRectangleLines(bx + 8, by + 5, 10, 12, COUNTY_COLORS[game.home_team].trim);
-    DrawText(hn, bx + 24, by + 4, 13, RAYWHITE);
-    DrawText(sa, bx + 218 - MeasureText(sa, 14), by + 4, 14, RAYWHITE);
-    DrawRectangle(bx + 8, by + 25, 10, 12, COUNTY_COLORS[game.away_team].primary);
-    DrawRectangleLines(bx + 8, by + 25, 10, 12, COUNTY_COLORS[game.away_team].trim);
-    DrawText(an, bx + 24, by + 24, 13, RAYWHITE);
-    DrawText(sb, bx + 218 - MeasureText(sb, 14), by + 24, 14, RAYWHITE);
-
-    mins = gaa_match_minute(gaa_profile_gaelic(), game.half, clockT);
-    halfLbl = game.half == 1 ? "1st" : game.half == 2 ? "2nd" : game.half == 3 ? "ET1" : "ET2";
-    if (game.shootout_active) snprintf(clk, sizeof clk, "SO %d-%d", game.shootout_score[0], game.shootout_score[1]);
-    else snprintf(clk, sizeof clk, "%s %02d'", halfLbl, mins);
-    DrawText(clk, bx + 224, by + 6, 12, YELLOW);
-    if (sinbins > 0) DrawText(TextFormat("sin-bin %d", sinbins), bx + 224, by + 33, 9, GOLD);
-
-    if (game.wind_enabled) {
-        float spd = sqrtf(game.wind_x * game.wind_x + game.wind_z * game.wind_z);
-        int wcx = bx + bw + 14, wcy = by + 11;
-        DrawRectangle(wcx - 11, wcy - 11, 22, 22, (Color){ 10, 16, 28, 200 });
-        DrawRectangleLines(wcx - 11, wcy - 11, 22, 22, (Color){ 110, 150, 210, 200 });
-        if (spd > 0.1f) {
-            float dx = game.wind_x / spd, dz = game.wind_z / spd;
-            int txp = wcx + (int)(dx * 8.0f), typ = wcy + (int)(dz * 8.0f);
-            DrawLine(wcx, wcy, txp, typ, SKYBLUE);
-            DrawCircle(txp, typ, 2.0f, SKYBLUE);
-        } else {
-            DrawCircle(wcx, wcy, 2.0f, LIGHTGRAY);
-        }
-        DrawText(TextFormat("%.0fm/s", spd), wcx - 11, wcy + 12, 8, SKYBLUE);
-    }
+    const float k = drawScoreBug(sh);
 
     if (radarMode != GAME_RADAR_OFF) drawSpectatorMap(sw, sh);
 
@@ -5578,27 +5621,22 @@ static void drawSpectatorHUD(int sw, int sh)
         int isHalf = !isFull && ((pb_active(&periodSeq) && periodSeq.kind != PB_FULL_TIME) || halfTimeBanner > 0.0f);
         if (tcs_card_active(&specCard)) {
             /* #695 lower-third score card supersedes the context line. */
-            Color bar = (specCard.team == 0) ? COUNTY_COLORS[game.home_team].primary
-                                             : COUNTY_COLORS[game.away_team].primary;
-            int cw = MeasureText(specCard.sub, 13) + 56;
-            if (cw > sw - 178) cw = sw - 178;
-            DrawRectangleRounded((Rectangle){ 10, sh - 66, cw, 44 }, 0.35f, 8, (Color){ 10, 14, 24, 215 });
-            DrawRectangleRounded((Rectangle){ 10, sh - 66, 6, 44 }, 0.35f, 8, bar);
-            DrawText(specCard.title, 26, sh - 60, 17, RAYWHITE);
-            DrawText(specCard.sub, 26, sh - 38, 13, (Color){ 210, 220, 235, 255 });
+            Color bar = COUNTY_COLORS[specCard.team == 0 ? game.home_team : game.away_team].primary;
+            float cw = fmaxf(hudWidth(specCard.sub, 21.0f * k), hudWidth(specCard.title, 30.0f * k)) + 40.0f * k, cy = (float)sh - 92.0f * k;
+            DrawRectangleRec((Rectangle){ 22.0f * k, cy, cw, 68.0f * k }, (Color){ 13, 18, 30, 228 });
+            DrawRectangleRec((Rectangle){ 22.0f * k, cy, 7.0f * k, 68.0f * k }, bar);
+            hudText(specCard.title, 42.0f * k, cy + 6.0f * k, 30.0f * k, WHITE);
+            hudText(specCard.sub, 42.0f * k, cy + 38.0f * k, 21.0f * k, (Color){ 206, 216, 234, 255 });
         } else {
             const char *label = tcs_context_label(&game, replayActive, isHalf, isFull);
             if (label && label[0]) {
-                char plabel[64];
-                int maxW = sw - 178, w;
-                snprintf(plabel, sizeof plabel, "%s", label);
-                while (plabel[0] && MeasureText(plabel, 14) > maxW - 20) plabel[strlen(plabel) - 1] = '\0';
-                w = MeasureText(plabel, 14);
-                DrawRectangleRounded((Rectangle){ 10, sh - 26, w + 20, 20 }, 0.5f, 8, (Color){ 10, 14, 24, 200 });
-                DrawText(plabel, 20, sh - 23, 14, RAYWHITE);
+                float w = hudWidth(label, 21.0f * k) + 24.0f * k, y = (float)sh - 54.0f * k;
+                DrawRectangleRec((Rectangle){ 22.0f * k, y, w, 30.0f * k }, (Color){ 13, 18, 30, 214 });
+                hudText(label, 34.0f * k, y + 4.0f * k, 21.0f * k, WHITE);
             }
         }
     }
+    (void)sw;
 }
 
 #define HUD_LEGEND_FOR 20.0f    /* seconds of the first half the key list stays up */
