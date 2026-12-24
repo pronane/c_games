@@ -356,6 +356,7 @@ static float brPct(float *sorted, int n, float q)
     return sorted[idx];
 }
 
+#include "my_club.c"       /* #707 the player's own club: names, colours, jersey */
 #include "stadium.c"
 #include "sfx.c"
 #include "pad.c"
@@ -2538,8 +2539,8 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
 {
     int away = kit == KIT_AWAY || kit == KIT_GK_AWAY;
     if (!haveModel) {
-        Color capCol = kit == KIT_HOME ? COUNTY_COLORS[game.home_team].primary :
-                       kit == KIT_AWAY ? COUNTY_COLORS[game.away_team].primary : DARKGRAY;
+        Color capCol = kit == KIT_HOME ? teamColours(game.home_team).primary :
+                       kit == KIT_AWAY ? teamColours(game.away_team).primary : DARKGRAY;
         DrawCapsule(W(x, 0.3f, z), W(x, 1.5f, z), 0.3f, 8, 4, capCol);
         return;
     }
@@ -2565,8 +2566,8 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
     Model lm = lookModel(lookOf(s));
     int shirtNum = isPlayer ? (charIdx % GAME_TEAM_SIZE) + 1 : 0;
     int countyId = isPlayer ? ((kit == KIT_AWAY || kit == KIT_GK_AWAY) ? game.away_team : game.home_team) : -1;
-    CountyColors cc = (kit == KIT_AWAY || kit == KIT_GK_AWAY) ? COUNTY_COLORS[game.away_team] :
-                      (kit == KIT_HOME || kit == KIT_GK_HOME) ? COUNTY_COLORS[game.home_team] :
+    CountyColors cc = (kit == KIT_AWAY || kit == KIT_GK_AWAY) ? teamColours(game.away_team) :
+                      (kit == KIT_HOME || kit == KIT_GK_HOME) ? teamColours(game.home_team) :
                       (CountyColors){ { 42, 46, 54, 255 }, { 220, 224, 232, 255 } };
     float flutter = (replayAutoAllowed && lod < 2) ? Clamp(0.18f + s->speed / 8.5f, 0.0f, 1.0f) : 0.0f;
     int pbrTier = lod >= 2 ? 0 : renderCfg.pbr_detail;
@@ -3597,8 +3598,8 @@ static PbSequence periodSeq;
 static void periodSnapshot(PbSnapshot *s)
 {
     memset(s, 0, sizeof *s);
-    snprintf(s->home_name, sizeof s->home_name, "%s", game_team_name(game.home_team));
-    snprintf(s->away_name, sizeof s->away_name, "%s", game_team_name(game.away_team));
+    snprintf(s->home_name, sizeof s->home_name, "%s", teamLabel(game.home_team));
+    snprintf(s->away_name, sizeof s->away_name, "%s", teamLabel(game.away_team));
     s->home_goals = game.team_goals[0]; s->home_points = game.team_points[0];
     s->away_goals = game.team_goals[1]; s->away_points = game.team_points[1];
     for (int k = 0; k < 3; ++k) {
@@ -3665,8 +3666,8 @@ static void lowerThirdEvent(GameEvent ev)
     if (player >= 0 && player < GAME_TEAM_SIZE)
         snprintf(title, sizeof title, "#%d %s", player + 1, COUNTY_SURNAMES[team][player]);
     else
-        snprintf(title, sizeof title, "%s", game_team_name(team));
-    snprintf(subtitle, sizeof subtitle, "%s  -  %s", what, game_team_name(team));
+        snprintf(title, sizeof title, "%s", teamLabel(team));
+    snprintf(subtitle, sizeof subtitle, "%s  -  %s", what, teamLabel(team));
     snprintf(footer, sizeof footer, "%d-%02d (%d)", game.team_goals[team], game.team_points[team],
              game.team_goals[team] * 3 + game.team_points[team]);
     int accent = team == game.home_team ? 0 : team == game.away_team ? 1 : 2;
@@ -3848,7 +3849,7 @@ static void updateSpectatorCamera(float dt)
     } else {
         tcs_card_on_scores(&specCard, specPrevGoals, specPrevPoints,
                            game.team_goals, game.team_points,
-                           game_team_name(game.home_team), game_team_name(game.away_team));
+                           teamLabel(game.home_team), teamLabel(game.away_team));
         specPrevGoals[0] = game.team_goals[0]; specPrevGoals[1] = game.team_goals[1];
         specPrevPoints[0] = game.team_points[0]; specPrevPoints[1] = game.team_points[1];
     }
@@ -4178,8 +4179,8 @@ static void drawSetPiece(int sw, int sh)
     if (pb_active(&periodSeq) || !sp_active(&setPiece)) return;
     float a = Clamp(sp_alpha(&setPiece), 0.0f, 1.0f);
     const char *title = sp_title(setPiece.kind);
-    Color accent = setPiece.team == game.away_team ? COUNTY_COLORS[game.away_team].primary :
-                   setPiece.team == game.home_team ? COUNTY_COLORS[game.home_team].primary :
+    Color accent = setPiece.team == game.away_team ? teamColours(game.away_team).primary :
+                   setPiece.team == game.home_team ? teamColours(game.home_team).primary :
                                                     (Color){ 220, 190, 90, 255 };
     int tw = MeasureText(title, 34);
     int w = tw + 40;
@@ -4224,7 +4225,7 @@ static void drawPeriodBreak(int sw, int sh)
         Color col = i == 0 ? GOLD : i == 5 ? LIME : i == 3 ? (Color){ 236, 226, 176, 255 } : RAYWHITE;
         if (i == 1 || i == 2) {
             /* The county's colour against its own score line, as on the scorebug. */
-            Color bar = i == 1 ? COUNTY_COLORS[game.home_team].primary : COUNTY_COLORS[game.away_team].primary;
+            Color bar = i == 1 ? teamColours(game.home_team).primary : teamColours(game.away_team).primary;
             DrawRectangle(x + 22, y + ys[i], 10, sizes[i], Fade(bar, la));
         }
         DrawText(line, x + (i <= 2 ? 40 : 22), y + ys[i], sizes[i], Fade(col, la));
@@ -4240,8 +4241,8 @@ static void drawLowerThird(int sw, int sh)
     const int w = 470, h = 84;
     int x = (int)Lerp(-(float)w - 24.0f, 24.0f, slide);
     int y = sh - h - 96;
-    Color accent = lowerThird.accent == 1 ? COUNTY_COLORS[game.away_team].primary :
-                   lowerThird.accent == 0 ? COUNTY_COLORS[game.home_team].primary :
+    Color accent = lowerThird.accent == 1 ? teamColours(game.away_team).primary :
+                   lowerThird.accent == 0 ? teamColours(game.home_team).primary :
                                            (Color){ 200, 205, 215, 255 };
     DrawRectangle(x, y, w, h, (Color){ 8, 12, 20, 228 });
     DrawRectangle(x, y, 6, h, accent);
@@ -4323,8 +4324,8 @@ static void drawSpectatorMap(int sw, int sh, int spectator)
         for (team = 0; team < 2; team++) {
             float ax, ay;
             int dir;
-            Color col = team == 0 ? COUNTY_COLORS[game.home_team].primary
-                                  : COUNTY_COLORS[game.away_team].primary;
+            Color col = team == 0 ? teamColours(game.home_team).primary
+                                  : teamColours(game.away_team).primary;
             tm_attack_arrow(team, rx, ry, rw, rh, &ax, &ay, &dir);
             if (dir > 0) {
                 DrawTriangle((Vector2){ ax + 3.0f, ay }, (Vector2){ ax - 2.0f, ay - 3.0f },
@@ -4338,10 +4339,10 @@ static void drawSpectatorMap(int sw, int sh, int spectator)
     for (i = 0; i < m.playerCount; i++) {
         const TmPlayerDot *d = &m.players[i];
         if (d->team == 0) {
-            DrawCircle((int)d->sx, (int)d->sy, 3.0f, COUNTY_COLORS[game.home_team].primary);
+            DrawCircle((int)d->sx, (int)d->sy, 3.0f, teamColours(game.home_team).primary);
         } else {
             DrawTriangle((Vector2){ d->sx, d->sy - 4.0f }, (Vector2){ d->sx - 3.5f, d->sy + 3.0f },
-                         (Vector2){ d->sx + 3.5f, d->sy + 3.0f }, COUNTY_COLORS[game.away_team].primary);
+                         (Vector2){ d->sx + 3.5f, d->sy + 3.0f }, teamColours(game.away_team).primary);
         }
     }
     if (m.carrierDotIdx >= 0) {
@@ -4435,8 +4436,8 @@ static void drawSpectatorHUD(int sw, int sh)
     /* one slim strip: kit colour, three letters, score, twice, then the clock */
     hudText("", 0, 0, size, BLANK);
     for (t = 0; t < 2; t++) {
-        const char *full = game_team_name(t == 0 ? game.home_team : game.away_team);
-        CountyColors cc = COUNTY_COLORS[t == 0 ? game.home_team : game.away_team];
+        const char *full = teamLabel(t == 0 ? game.home_team : game.away_team);
+        CountyColors cc = teamColours(t == 0 ? game.home_team : game.away_team);
         char abbr[4] = { 0 };
         int n = 0;
         float w;
@@ -4468,8 +4469,8 @@ static void drawSpectatorHUD(int sw, int sh)
         int isHalf = !isFull && ((pb_active(&periodSeq) && periodSeq.kind != PB_FULL_TIME) || halfTimeBanner > 0.0f);
         if (tcs_card_active(&specCard)) {
             /* #695 lower-third score card supersedes the context line. */
-            Color bar = (specCard.team == 0) ? COUNTY_COLORS[game.home_team].primary
-                                             : COUNTY_COLORS[game.away_team].primary;
+            Color bar = (specCard.team == 0) ? teamColours(game.home_team).primary
+                                             : teamColours(game.away_team).primary;
             int cw = (int)hudWidth(specCard.sub, 20) + 56;
             if (cw > sw - 178) cw = sw - 178;
             DrawRectangleRounded((Rectangle){ 10, sh - 66, cw, 44 }, 0.35f, 8, (Color){ 10, 14, 24, 215 });
@@ -4504,12 +4505,14 @@ static void drawHUD(int sw, int sh)
     DrawRectangleLines(sx, 10, 646, 66, (Color){ 80, 110, 160, 180 });
     if (scoreFlashT[0] > 0.0f) DrawRectangle(sx + 5, 11, 315, 31, Fade(GOLD, 0.35f * Clamp(scoreFlashT[0], 0.0f, 1.0f)));
     if (scoreFlashT[1] > 0.0f) DrawRectangle(sx + 5, 42, 315, 31, Fade(GOLD, 0.35f * Clamp(scoreFlashT[1], 0.0f, 1.0f)));
-    DrawRectangle(sx + 12, 17, 14, 20, COUNTY_COLORS[game.home_team].primary);
-    DrawRectangleLines(sx + 12, 17, 14, 20, COUNTY_COLORS[game.home_team].trim);
-    DrawText(TextFormat("%-12s %s", game_team_name(game.home_team), a), sx + 34, 17, 22, RAYWHITE);
-    DrawRectangle(sx + 12, 44, 14, 20, COUNTY_COLORS[game.away_team].primary);
-    DrawRectangleLines(sx + 12, 44, 14, 20, COUNTY_COLORS[game.away_team].trim);
-    DrawText(TextFormat("%-12s %s", game_team_name(game.away_team), b), sx + 34, 44, 22, RAYWHITE);
+    DrawRectangle(sx + 12, 17, 14, 20, teamColours(game.home_team).primary);
+    DrawRectangleLines(sx + 12, 17, 14, 20, teamColours(game.home_team).trim);
+    DrawText(teamLabel(game.home_team), sx + 34, 17, 22, RAYWHITE);
+    DrawText(a, sx + 202, 17, 22, RAYWHITE);
+    DrawRectangle(sx + 12, 44, 14, 20, teamColours(game.away_team).primary);
+    DrawRectangleLines(sx + 12, 44, 14, 20, teamColours(game.away_team).trim);
+    DrawText(teamLabel(game.away_team), sx + 34, 44, 22, RAYWHITE);
+    DrawText(b, sx + 202, 44, 22, RAYWHITE);
     if (!training) { drawTeamDiscipline(0, sx + 324, 21); drawTeamDiscipline(1, sx + 324, 48); }
     {
         int mins = gaa_match_minute(gaa_profile_hurling(), game.half, clockT);
@@ -4519,10 +4522,11 @@ static void drawHUD(int sw, int sh)
             DrawText(TextFormat("SO %d-%d", game.shootout_score[0], game.shootout_score[1]), sx + 546, 19, 20, GOLD);
         else
             DrawText(TextFormat("%s %02d'", halfLbl, mins), sx + 550, 19, 20, YELLOW);
-        if (!training)
-            DrawText(TextFormat("Subs %d/%d  %s(Y)", GAME_MAX_SUBS - game.subs_used[0], GAME_MAX_SUBS,
-                                game_tactical_shape_name(game.tactical_shape[0])),
-                     sx + 528, 46, 14, (Color){ 190, 225, 195, 255 });
+        if (!training) {   /* right-aligned: "SWEEPER(Y)" used to run out under the player's panel */
+            const char *subs = TextFormat("Subs %d/%d  %s(Y)", GAME_MAX_SUBS - game.subs_used[0], GAME_MAX_SUBS,
+                                          game_tactical_shape_name(game.tactical_shape[0]));
+            DrawText(subs, sx + 636 - MeasureText(subs, 14), 48, 14, (Color){ 190, 225, 195, 255 });
+        }
     }
     if (onlineActive && npClient) {
         const NpState *nst = Np_State(npClient);
@@ -4551,8 +4555,8 @@ static void drawHUD(int sw, int sh)
     }
     if (game.shootout_active) {
         const char *soMsg = TextFormat("65m SHOOTOUT  %s %d - %d %s  (frees %d/%d)",
-                                       game_team_name(game.home_team), game.shootout_score[0],
-                                       game.shootout_score[1], game_team_name(game.away_team),
+                                       teamLabel(game.home_team), game.shootout_score[0],
+                                       game.shootout_score[1], teamLabel(game.away_team),
                                        game.shootout_kicks[0], game.shootout_kicks[1]);
         int sw2 = MeasureText(soMsg, 19);
         DrawRectangle(10, 82, sw2 + 24, 28, (Color){ 16, 48, 96, 215 });
@@ -4575,7 +4579,7 @@ static void drawHUD(int sw, int sh)
         int sp = game.selected_player;
         const char *nm = TextFormat("#%d %s  -  %s", sp + 1, COUNTY_SURNAMES[game.home_team][sp], game_player_role(sp));
         int w = MeasureText(nm, 20);
-        DrawRectangle(660, 10, w + 46, 30, (Color){ 0, 0, 0, 170 });
+        DrawRectangle(660, 10, w + 46 > 250 ? w + 46 : 250, 66, (Color){ 0, 0, 0, 170 });
         DrawCircle(676, 25, 8, (Color){ 255, 220, 0, 255 });
         DrawText(nm, 692, 15, 20, (Color){ 255, 230, 120, 255 });
         {
@@ -4618,7 +4622,7 @@ static void drawHUD(int sw, int sh)
     }
     if (game.advantage_team >= 0 && game.advantage_time > 0.0f) {
         const char *adv = TextFormat("ADVANTAGE: %s (%.1fs)",
-                                     game_team_name(game.advantage_team == 0 ? game.home_team : game.away_team),
+                                     teamLabel(game.advantage_team == 0 ? game.home_team : game.away_team),
                                      game.advantage_time);
         int aw = MeasureText(adv, 18);
         DrawRectangle(10, 118, aw + 20, 26, (Color){ 12, 84, 34, 210 });
@@ -4651,9 +4655,9 @@ static void drawHUD(int sw, int sh)
         const char *what = game.card_type == GAME_CARD_YELLOW ? "YELLOW CARD" : game.card_type == GAME_CARD_BLACK ? "BLACK CARD - 10 MIN SIN BIN" :
                            game.card_second_yellow ? "SECOND CARD - RED, SENT OFF" : "RED CARD - SENT OFF";
         DrawText(what, cx + 90, cy + 16, 28, cardColor(game.card_type).r > 100 || game.card_type == GAME_CARD_BLACK ? RAYWHITE : RAYWHITE);
-        DrawText(TextFormat("%s  #%d  %s", game_team_name(game.card_team ? game.away_team : game.home_team), game.card_player + 1, game_player_role(game.card_player)),
+        DrawText(TextFormat("%s  #%d  %s", teamLabel(game.card_team ? game.away_team : game.home_team), game.card_player + 1, game_player_role(game.card_player)),
                  cx + 90, cy + 52, 20, LIGHTGRAY);
-        if (game.card_type != GAME_CARD_YELLOW) DrawText(TextFormat("%s down to %d", game_team_name(game.card_team ? game.away_team : game.home_team), game_players_on(&game, game.card_team)), cx + 90, cy + 78, 18, ORANGE);
+        if (game.card_type != GAME_CARD_YELLOW) DrawText(TextFormat("%s down to %d", teamLabel(game.card_team ? game.away_team : game.home_team), game_players_on(&game, game.card_team)), cx + 90, cy + 78, 18, ORANGE);
     }
     if (charge >= 0) {
         DrawRectangle(sw / 2 - 100, sh - 60, 200, 18, (Color){ 0, 0, 0, 160 });
@@ -4674,14 +4678,14 @@ static void drawHUD(int sw, int sh)
         DrawRectangle(cx, cy, cw, ch, (Color){ 8, 12, 22, 220 });
         DrawRectangleLines(cx, cy, cw, ch, GOLD);
         DrawText(hdr, sw / 2 - MeasureText(hdr, 24) / 2, cy + 14, 24, GOLD);
-        DrawRectangle(cx + 24, cy + 50, 12, 26, COUNTY_COLORS[game.home_team].primary);
-        DrawRectangleLines(cx + 24, cy + 50, 12, 26, COUNTY_COLORS[game.home_team].trim);
-        DrawText(TextFormat("%-13s %d-%02d  (%d pts)", game_team_name(game.home_team),
+        DrawRectangle(cx + 24, cy + 50, 12, 26, teamColours(game.home_team).primary);
+        DrawRectangleLines(cx + 24, cy + 50, 12, 26, teamColours(game.home_team).trim);
+        DrawText(TextFormat("%-13s %d-%02d  (%d pts)", teamLabel(game.home_team),
                             game.team_goals[0], game.team_points[0], hTot),
                  cx + 46, cy + 52, 22, RAYWHITE);
-        DrawRectangle(cx + 24, cy + 88, 12, 26, COUNTY_COLORS[game.away_team].primary);
-        DrawRectangleLines(cx + 24, cy + 88, 12, 26, COUNTY_COLORS[game.away_team].trim);
-        DrawText(TextFormat("%-13s %d-%02d  (%d pts)", game_team_name(game.away_team),
+        DrawRectangle(cx + 24, cy + 88, 12, 26, teamColours(game.away_team).primary);
+        DrawRectangleLines(cx + 24, cy + 88, 12, 26, teamColours(game.away_team).trim);
+        DrawText(TextFormat("%-13s %d-%02d  (%d pts)", teamLabel(game.away_team),
                             game.team_goals[1], game.team_points[1], aTot),
                  cx + 46, cy + 90, 22, RAYWHITE);
         DrawText(TextFormat("Cards  Home Y:%d B:%d R:%d   Away Y:%d B:%d R:%d",
@@ -4703,8 +4707,8 @@ static void drawHUD(int sw, int sh)
             char settingsLine[160];
             gaa_match_settings_summary(&matchSettings, settingsLine, sizeof settingsLine);
             DrawText(settingsLine, sw / 2 - MeasureText(settingsLine, 13) / 2, cy + 184, 13, GOLD);
-            const char *res = hTot > aTot ? TextFormat("%s win!", game_team_name(game.home_team)) :
-                              aTot > hTot ? TextFormat("%s win!", game_team_name(game.away_team)) : "Match drawn!";
+            const char *res = hTot > aTot ? TextFormat("%s win!", teamLabel(game.home_team)) :
+                              aTot > hTot ? TextFormat("%s win!", teamLabel(game.away_team)) : "Match drawn!";
             DrawText(TextFormat("%s   (Enter / Start: new match)", res),
                      sw / 2 - MeasureText(TextFormat("%s   (Enter / Start: new match)", res), 18) / 2,
                      cy + 208, 18, LIME);
@@ -5183,7 +5187,7 @@ static void drawWorld(float dt)
 }
 
 /* ---- match events -> sound + commentary --------------------------------------- */
-static const char *teamName(int t) { return game_team_name(t == 0 ? game.home_team : game.away_team); }
+static const char *teamName(int t) { return teamLabel(t == 0 ? game.home_team : game.away_team); }
 
 static void onGameEvent(GameEvent ev)
 {
@@ -5343,7 +5347,7 @@ static void applyCountyKitColors(Model *m, const unsigned char *orig, int isAway
         rlUpdateVertexBuffer(me->vboId[3], me->colors, me->vertexCount * 4, 0);
 }
 
-static void applyCountyKit(int kitSlot, const char *baseFile, CountyColors cc)
+static void applyCountyKit(int kitSlot, const char *baseFile, CountyColors cc, float cloth)
 {
     if (!FileExists(baseFile)) return;
     Image img = LoadImage(baseFile);
@@ -5360,7 +5364,7 @@ static void applyCountyKit(int kitSlot, const char *baseFile, CountyColors cc)
             unsigned char r = px[i * 4 + 0], g = px[i * 4 + 1], b = px[i * 4 + 2];
             int weave = ((x + y) & 1) ? 3 : -3;
             if (b > r + 24 && b > g + 10) {
-                float lum = (0.299f * r + 0.587f * g + 0.114f * b) / 145.0f;
+                float lum = (0.299f * r + 0.587f * g + 0.114f * b) / cloth;
                 float scale = Clamp(lum, 0.35f, 1.35f);
                 px[i * 4 + 0] = (unsigned char)Clamp(cc.primary.r * scale + weave, 0.0f, 255.0f);
                 px[i * 4 + 1] = (unsigned char)Clamp(cc.primary.g * scale + weave, 0.0f, 255.0f);
@@ -5384,13 +5388,15 @@ static void applyCountyKit(int kitSlot, const char *baseFile, CountyColors cc)
 static void rebuildTeamKits(void)
 {
     if (!haveModel) return;
+    /* the base jersey is dark cloth, which leaves a white or orange club grey
+     * or brown: the player's own club is drawn in the colour he picked */
     if (nParts > 0 && FileExists("assets/textures/kit_home.png")) {
-        applyCountyKit(KIT_HOME, "assets/textures/kit_home.png", COUNTY_COLORS[homeCounty]);
-        applyCountyKit(KIT_AWAY, "assets/textures/kit_home.png", COUNTY_COLORS[awayCounty]);
+        applyCountyKit(KIT_HOME, "assets/textures/kit_home.png", teamColours(homeCounty), myClubIs(homeCounty) ? 78.0f : 145.0f);
+        applyCountyKit(KIT_AWAY, "assets/textures/kit_home.png", teamColours(awayCounty), myClubIs(awayCounty) ? 78.0f : 145.0f);
     } else {
-        applyCountyKitColors(&homeModel, homeOrigColors, 0, COUNTY_COLORS[homeCounty]);
+        applyCountyKitColors(&homeModel, homeOrigColors, 0, teamColours(homeCounty));
         if (haveAwayModel)
-            applyCountyKitColors(&awayModel, awayOrigColors, 1, COUNTY_COLORS[awayCounty]);
+            applyCountyKitColors(&awayModel, awayOrigColors, 1, teamColours(awayCounty));
     }
 }
 
@@ -5544,7 +5550,7 @@ static void drawTrainingHUD(int sw, int sh)
     }
 }
 
-enum { ST_INTRO, ST_MENU, ST_ONLINE, ST_SEASON, ST_PLAY, ST_SETTINGS };
+enum { ST_INTRO, ST_MENU, ST_ONLINE, ST_SEASON, ST_PLAY, ST_SETTINGS, ST_CLUB };
 #define INTRO_SECONDS 20.0f
 
 static void drawTitle(int sw, int sh, float t, const char *shot)
@@ -5554,7 +5560,7 @@ static void drawTitle(int sw, int sh, float t, const char *shot)
     DrawRectangle(0, sh - 150, sw, 110, Fade(BLACK, 0.45f * a));
     DrawText("HURLING 3D", 60, sh - 142, 56, Fade(GOLD, a));
     DrawText("HURLING", 64, sh - 86, 34, Fade(RAYWHITE, a));
-    DrawText(TextFormat("%s  v  %s   -   live from HQ", game_team_name(game.home_team), game_team_name(game.away_team)), 470, sh - 78, 20, Fade(LIGHTGRAY, a));
+    DrawText(TextFormat("%s  v  %s   -   live from HQ", teamLabel(game.home_team), teamLabel(game.away_team)), 470, sh - 78, 20, Fade(LIGHTGRAY, a));
     if (((int)(t * 2)) % 2 == 0) DrawText("Press ENTER / START / A", sw - 330, sh - 132, 22, Fade(RAYWHITE, a));
     DrawRectangle(sw - 150, 16, 134, 26, Fade((Color){ 200, 20, 30, 255 }, 0.9f));
     DrawText(TextFormat("LIVE  %s", shot), sw - 142, 21, 16, RAYWHITE);
@@ -5639,7 +5645,7 @@ static void drawOnlineLobby(int sw, int sh)
     DrawRectangleLines(cx, cy, cw, ch, GOLD);
     DrawText("ONLINE LOCKSTEP VS (HURLING)", cx + 24, cy + 20, 28, GOLD);
     DrawText(TextFormat("Relay server: %s", onlineServerUrl), cx + 24, cy + 60, 16, LIGHTGRAY);
-    DrawText(TextFormat("Your County: %s   (Left/Right to cycle)", game_team_name(homeCounty)), cx + 24, cy + 88, 19, RAYWHITE);
+    DrawText(TextFormat("Your County: %s   (Left/Right to cycle)", teamLabel(homeCounty)), cx + 24, cy + 88, 19, RAYWHITE);
     DrawText(TextFormat("Room Code: [%s]  %s", onlineRoomCode, onlineEditingCode ? "(typing...)" : "(type code or C to edit)"),
              cx + 24, cy + 124, 22, onlineEditingCode ? GOLD : SKYBLUE);
 
@@ -5670,7 +5676,7 @@ static void drawSeasonHub(int sw, int sh)
     DrawRectangleLines(cx, cy, cw, ch, GOLD);
     DrawText(title, cx + 24, cy + 18, 28, GOLD);
     DrawText(TextFormat("Managing: %s   |   W:%d D:%d L:%d   |   [1] Fixtures  [2] Table  [3] Top Scorers",
-                        game_team_name(seasonState.user_county), seasonState.wins, seasonState.draws, seasonState.losses),
+                        teamLabel(seasonState.user_county), seasonState.wins, seasonState.draws, seasonState.losses),
              cx + 24, cy + 54, 18, SKYBLUE);
 
     int champ = seasonState.active_mode == GAA_SEASON_CHAMPIONSHIP ? seasonState.champ_champion : seasonState.league_champion;
@@ -5678,7 +5684,7 @@ static void drawSeasonHub(int sw, int sh)
         DrawRectangle(cx + 24, cy + 88, cw - 48, 48, (Color){ 28, 72, 34, 230 });
         DrawRectangleLines(cx + 24, cy + 88, cw - 48, 48, GOLD);
         DrawText(TextFormat("CHAMPIONS CROWNED: %s!   (Press N for new season)",
-                            game_team_name(champ)),
+                            teamLabel(champ)),
                  cx + 40, cy + 101, 22, GOLD);
     }
 
@@ -5694,17 +5700,17 @@ static void drawSeasonHub(int sw, int sh)
                     char score[32] = "vs";
                     if (t->played) snprintf(score, sizeof score, "%d-%02d - %d-%02d", t->home_goals, t->home_points, t->away_goals, t->away_points);
                     int isUser = (t->home == seasonState.user_county || t->away == seasonState.user_county);
-                    DrawText(TextFormat("%-18s %-13s %-14s %s", gaa_season_champ_round_name(r), game_team_name(t->home), score, game_team_name(t->away)),
+                    DrawText(TextFormat("%-18s %-13s %-14s %s", gaa_season_champ_round_name(r), teamLabel(t->home), score, teamLabel(t->away)),
                              cx + 24, y0 + 28 + row * 30, 18, isUser ? YELLOW : RAYWHITE);
                     row++;
                 }
             }
         } else {
             DrawText(TextFormat("NATIONAL LEAGUE - ROUND %d / %d", seasonState.league_round + 1, GAA_SEASON_LEAGUE_ROUNDS + 1), cx + 24, y0, 20, GOLD);
-            if (hasNext) DrawText(TextFormat("Next Fixture: %s  (%s v %s)", nextLbl, game_team_name(nextH), game_team_name(nextA)), cx + 24, y0 + 36, 22, YELLOW);
+            if (hasNext) DrawText(TextFormat("Next Fixture: %s  (%s v %s)", nextLbl, teamLabel(nextH), teamLabel(nextA)), cx + 24, y0 + 36, 22, YELLOW);
             if (seasonState.league_final.home >= 0 && seasonState.league_final.away >= 0) {
                 const GaaBracketTie *lf = &seasonState.league_final;
-                DrawText(TextFormat("League Final: %s v %s%s", game_team_name(lf->home), game_team_name(lf->away),
+                DrawText(TextFormat("League Final: %s v %s%s", teamLabel(lf->home), teamLabel(lf->away),
                                     lf->played ? TextFormat("  (%d-%02d - %d-%02d)", lf->home_goals, lf->home_points, lf->away_goals, lf->away_points) : ""),
                          cx + 24, y0 + 76, 20, GOLD);
             }
@@ -5715,7 +5721,7 @@ static void drawSeasonHub(int sw, int sh)
         DrawText("COUNTY          P   W   D   L    SD   PTS", cx + 24, y0, 20, GOLD);
         for (int i = 0; i < GAA_TEAM_COUNT; i++) {
             DrawText(TextFormat("%-13s  %2d  %2d  %2d  %2d  %+4d   %2d",
-                                game_team_name(st[i].county), st[i].played, st[i].won, st[i].drawn, st[i].lost,
+                                teamLabel(st[i].county), st[i].played, st[i].won, st[i].drawn, st[i].lost,
                                 st[i].score_diff, st[i].league_points),
                      cx + 24, y0 + 30 + i * 34, 20, st[i].county == seasonState.user_county ? GOLD : RAYWHITE);
         }
@@ -5728,7 +5734,7 @@ static void drawSeasonHub(int sw, int sh)
             int pi = top[i].jersey - 1;
             if (pi < 0 || pi >= GAME_TEAM_SIZE) pi = 0;
             DrawText(TextFormat("%d. %-12s #%-2d %-12s   %d-%02d (%d pts)",
-                                i + 1, game_team_name(top[i].county), top[i].jersey,
+                                i + 1, teamLabel(top[i].county), top[i].jersey,
                                 COUNTY_SURNAMES[top[i].county][pi],
                                 top[i].goals, top[i].points, tot),
                      cx + 24, y0 + 30 + i * 30, 19, RAYWHITE);
@@ -5738,7 +5744,7 @@ static void drawSeasonHub(int sw, int sh)
 
     if (hasNext) {
         DrawText(TextFormat("[Enter/Space] Play: %s v %s    [S] Sim AI Round    [N] Reset    [Esc] Menu",
-                            game_team_name(nextH), game_team_name(nextA)),
+                            teamLabel(nextH), teamLabel(nextA)),
                  cx + 24, cy + ch - 42, 17, LIME);
     } else {
         DrawText("[S] Sim AI Round    [N] New Season    [Esc] Menu", cx + 24, cy + ch - 42, 18, LIME);
@@ -5746,10 +5752,19 @@ static void drawSeasonHub(int sw, int sh)
 }
 
 static int menuSel = 0;
-#define MENU_N 13
+#define MENU_N 14
 static void drawMenu(int sw, int sh)
 {
     static const char *PASS_NAMES[3] = { "ASSISTED", "SEMI", "MANUAL" };
+    /* own buffers: TextFormat keeps only four strings at a time, so with five
+     * values on the menu the home county was drawn as the weather */
+    char home[48], away[48], pass[48], gfx[64], wx[48], club[48];
+    snprintf(home, sizeof home, "HOME: %s", teamLabel(homeCounty));
+    snprintf(away, sizeof away, "AWAY: %s", teamLabel(awayCounty));
+    snprintf(pass, sizeof pass, "PASS ASSIST: %s", PASS_NAMES[passAssistMode]);
+    snprintf(gfx, sizeof gfx, "GRAPHICS: %s", renderCfg.name);
+    snprintf(wx, sizeof wx, "WEATHER: %s", weatherCfg.name);
+    snprintf(club, sizeof club, myClubSlot < 0 ? "MY CLUB" : "MY CLUB: %s", myClub.name);
     const char *items[MENU_N] = {
         "PLAY MATCH (1P VS AI)",
         "2P LOCAL MATCH",
@@ -5757,22 +5772,23 @@ static void drawMenu(int sw, int sh)
         "ALL-IRELAND CHAMPIONSHIP",
         "NATIONAL LEAGUE",
         "TRAINING",
-        TextFormat("HOME: %s", game_team_name(homeCounty)),
-        TextFormat("AWAY: %s", game_team_name(awayCounty)),
-        TextFormat("PASS ASSIST: %s", PASS_NAMES[passAssistMode]),
+        home,
+        away,
+        pass,
         "CONTROLLER TEST",
-        TextFormat("GRAPHICS: %s", renderCfg.name),
-        TextFormat("WEATHER: %s", weatherCfg.name),
-        "MATCH SETTINGS"
+        gfx,
+        wx,
+        "MATCH SETTINGS",
+        club
     };
-    DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.35f));
+    DrawRectangle(0, 0, sw, sh, Fade(BLACK, 0.55f));
     DrawText("HURLING 3D", sw / 2 - MeasureText("HURLING 3D", 60) / 2, 34, 60, GOLD);
     DrawText("HURLING", sw / 2 - MeasureText("HURLING", 28) / 2, 98, 28, RAYWHITE);
     for (int i = 0; i < MENU_N; i++) {
-        int w = MeasureText(items[i], 24), y = 140 + i * 35;
-        if (i == menuSel) DrawRectangle(sw / 2 - 260, y - 5, 520, 34, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
+        int w = MeasureText(items[i], 24), y = 134 + i * 33;
+        if (i == menuSel) DrawRectangle(sw / 2 - 260, y - 5, 520, 33, Fade((Color){ 30, 66, 150, 255 }, 0.9f));
         if (i == 6 || i == 7) {
-            CountyColors cc = COUNTY_COLORS[i == 6 ? homeCounty : awayCounty];
+            CountyColors cc = teamColours(i == 6 ? homeCounty : awayCounty);
             DrawRectangle(sw / 2 - 246, y + 2, 16, 20, cc.primary);
             DrawRectangleLines(sw / 2 - 246, y + 2, 16, 20, cc.trim);
         }
@@ -5784,8 +5800,9 @@ static void drawMenu(int sw, int sh)
                        menuSel == 10 ? "Left/Right, A or F2: Laptop (60fps iGPU) <-> Broadcast (HDR + soft shadows)." :
                        menuSel == 11 ? "Left/Right, A or F7: Day / Dusk / Floodlit Night / Rain." :
                        menuSel == 12 ? "Match length, difficulty, assists, referee, camera, hook/block. D-pad and A are enough." :
+                       menuSel == 13 ? "Name a club, pick its colours and jersey, and play with it." :
                        "Up/Down or D-pad, Enter / A to select.  F2 graphics  F3 FPS  F5 pass  F6 replay  F7 weather";
-    DrawText(hint, sw / 2 - MeasureText(hint, 17) / 2, 634, 17, GRAY);
+    DrawText(hint, sw / 2 - MeasureText(hint, 17) / 2, 634, 17, LIGHTGRAY);
 }
 
 /* ---- #825 pre-match settings screen (keyboard + pad; pad alone suffices) ---- */
@@ -5884,6 +5901,8 @@ static void loadSettings(void)
         const char *ac = strstr(t, "away="); if (ac) awayCounty = ((atoi(ac + 5) % GAME_TEAM_COUNT) + GAME_TEAM_COUNT) % GAME_TEAM_COUNT;
         if (awayCounty == homeCounty) awayCounty = (homeCounty + 1) % GAME_TEAM_COUNT;
         const char *pa = strstr(t, "pass_assist="); if (pa) passAssistMode = Clamp(atoi(pa + 12), 0, 2);
+        const char *cs = strstr(t, "club_slot="); if (cs) myClubSlot = Clamp(atoi(cs + 10), -1, GAME_TEAM_COUNT - 1);
+        myClubLoad();
         /* #825 match settings (missing keys keep today's defaults). */
         {
             const char *p;
@@ -5901,14 +5920,14 @@ static void loadSettings(void)
 }
 static void saveSettings(void)
 {
-    SaveFileText("settings.txt", (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nweather=%s\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\ndiff=%d\nassists=%d\nhalflen=%d\nwind=%d\nref=%d\ncam=%d\nhookblk=%d\n",
+    SaveFileText("settings.txt", (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nweather=%s\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\ndiff=%d\nassists=%d\nhalflen=%d\nwind=%d\nref=%d\ncam=%d\nhookblk=%d\nclub_slot=%d\n",
                                                    gaa_render_tier_id(renderTier), tierAutoMode ? 1 : 0,
                                                    gfxQuality, gaa_weather_id(weatherMode), forceCpuSkin ? "cpu" : "gpu",
                                                    homeCounty, awayCounty, passAssistMode,
                                                    (int)matchSettings.difficulty, (int)matchSettings.assists,
                                                    matchSettings.match_minutes, matchSettings.wind,
                                                    matchSettings.referee_strictness, matchSettings.camera_preset,
-                                                   matchSettings.hook_block_assist));
+                                                   matchSettings.hook_block_assist, myClubSlot));
 }
 /* F4: switch character skinning GPU <-> CPU at runtime (whichever is faster on this PC) */
 static void setSkinMode(int gpu, int save)
@@ -7051,6 +7070,7 @@ static int raylibRenderFrame(void *ctx, const GaaRenderSnapshot *snap, const Gaa
     if (fc->screen_state == ST_INTRO) drawTitle(fc->sw, fc->sh, fc->state_time, fc->shot_title);
     else if (fc->screen_state == ST_MENU) drawMenu(fc->sw, fc->sh);
     else if (fc->screen_state == ST_SETTINGS) drawSettings(fc->sw, fc->sh);
+    else if (fc->screen_state == ST_CLUB) drawClubScreen(fc->sw, fc->sh);
     else if (fc->screen_state == ST_ONLINE) drawOnlineLobby(fc->sw, fc->sh);
     else if (fc->screen_state == ST_SEASON) drawSeasonHub(fc->sw, fc->sh);
     else if (!ballShot) { drawHUD(fc->sw, fc->sh); if (training) drawTrainingHUD(fc->sw, fc->sh); }
@@ -7211,6 +7231,7 @@ int main(int argc, char **argv)
     { int mrecEarlyRc = recEarlyParse(argc, argv); if (mrecEarlyRc) return mrecEarlyRc; }
     int shots = 0, skipIntro = 0, bench = 0, simHashTicks = -1, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
     const char *recordPath = NULL, *recordMotion = NULL;
+    int clubFromFile = 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
         else if (strcmp(argv[i], "--model") == 0 && i + 1 < argc) playerGlb = argv[++i];
@@ -7218,6 +7239,10 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--record-motion") == 0 && i + 1 < argc) { recordMotion = argv[++i]; shotsMotion = 1; skinBanner = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--demo") == 0) cmdDemo = demo = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--cpu-skin") == 0) forceCpuSkin = 1;
+        else if (strcmp(argv[i], "--club-profile") == 0 && i + 1 < argc) {   /* #707 show a saved club as the home team */
+            if (!hurling_club_profile_load_file(&myClub, argv[++i])) { fprintf(stderr, "--club-profile: %s is not a club profile\n", argv[i]); return 2; }
+            clubFromFile = 1;
+        }
         else if (strcmp(argv[i], "--match-mode") == 0 && i + 1 < argc) {
             const char *m = argv[++i];
             if (!strcmp(m, "database")) matchMode = AM_MATCH_DATABASE;
@@ -7277,6 +7302,7 @@ int main(int argc, char **argv)
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     if (!recordMatchPath) ChangeDirectory(GetApplicationDirectory());
     if (!recordMatchPath) loadSettings();
+    if (clubFromFile) myClubSlot = homeCounty;
     /* #828 frame-time governor: active in interactive play by default; bench
      * and screenshot runs keep fixed quality unless --gov-on forces it (the
      * capture paths must stay deterministic). */
@@ -7625,8 +7651,38 @@ int main(int argc, char **argv)
                 else if (menuSel == 10) toggleRenderTier(1);
                 else if (menuSel == 11) cycleWeather(1, 1);
                 else if (menuSel == 12) { state = ST_SETTINGS; stateT = 0; settingsSel = 0; }
+                else if (menuSel == 13) { state = ST_CLUB; stateT = 0; clubSel = 0; clubTyping = 0; }
                 confirm = 0;
             }
+        }
+        if (state == ST_CLUB && clubTyping) {
+            if (clubTypeName(confirm, IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) {
+                clubTyping = 0;
+                hurling_club_profile_save_file(&myClub, MY_CLUB_FILE);
+            }
+            confirm = 0;
+        } else if (state == ST_CLUB) {
+            static float clubStickHeld = 0;
+            float sy = padAxis(GAMEPAD_AXIS_LEFT_Y), sx = padAxis(GAMEPAD_AXIS_LEFT_X);
+            int stick = 0;
+            if (fabsf(sy) > 0.6f || fabsf(sx) > 0.6f) { if (clubStickHeld <= 0) { stick = 1; clubStickHeld = 0.28f; } else clubStickHeld -= dt; }
+            else clubStickHeld = 0;
+            if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_UP) || (stick && sy < -0.6f)) clubSel = (clubSel + MY_CLUB_ROWS - 1) % MY_CLUB_ROWS;
+            if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN) || (stick && sy > 0.6f)) clubSel = (clubSel + 1) % MY_CLUB_ROWS;
+            int step = (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || (stick && sx > 0.6f)) -
+                       (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT) || (stick && sx < -0.6f));
+            if (step) {
+                clubStep(clubSel, step);
+                hurling_club_profile_save_file(&myClub, MY_CLUB_FILE);
+                saveSettings();
+                rebuildTeamKits();
+            }
+            if (confirm && clubSel == 1) {
+                clubTyping = 1;
+                snprintf(clubTyped, sizeof clubTyped, "%.*s", MY_CLUB_NAME_MAX, myClub.name);
+                while (GetCharPressed() > 0) { }
+            } else if (IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) { state = ST_MENU; stateT = 0; }
+            confirm = 0;
         }
         if (state == ST_SETTINGS) {
             /* #825 pre-match settings: every action works from the pad alone
