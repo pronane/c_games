@@ -8,11 +8,14 @@
 
 #define GAME_PITCH_LENGTH GAA_PITCH_LENGTH
 #define GAME_PITCH_WIDTH GAA_PITCH_WIDTH
-#define GAME_GOAL_WIDTH 6.4f
-#define GAME_CROSSBAR_HEIGHT 2.44f
+#define GAME_GOAL_WIDTH 6.5f         /* Official Guide Part 2, hurling specification 1 */
+#define GAME_CROSSBAR_HEIGHT 2.5f
 #define GAME_KICKOUT_LINE GAA_RESTART_LINE
 #define GAME_PUCKOUT_SPOT 4.0f      /* m from the end line, inside the 4.5 m small rectangle */
 #define GAME_KICKOUT_ARC_RADIUS GAA_CLEARANCE_RADIUS
+#define GAME_FREE_RADIUS 20.0f        /* m everyone stays from a free or a 65 (rule 2.4) */
+#define GAME_PUCKOUT_TRAVEL 13.0f     /* m a puck-out goes before a team-mate may play it (rule 2.6) */
+#define GAME_DISSENT_ADVANCE 13.0f    /* m (rule 6.4) */
 #define GAME_65M_LINE 65.0f
 #define GAME_LARGE_RECT_DEPTH GAA_LARGE_RECT_DEPTH
 #define GAME_LARGE_RECT_HALF GAA_LARGE_RECT_HALF
@@ -54,15 +57,15 @@ typedef enum GameEvent {
     GAME_EVENT_PENALTY,
     GAME_EVENT_PENALTY_SAVED,
     GAME_EVENT_THROW_IN,
-    GAME_EVENT_SOLO_AND_GO,
+    GAME_EVENT_SOLO_AND_GO,       /* unused: football's rule. Kept so the later numbers do not move */
     /* --- v3: discipline and marks --- */
     GAME_EVENT_YELLOW_CARD,
     GAME_EVENT_BLACK_CARD,
     GAME_EVENT_RED_CARD,
     GAME_EVENT_SECOND_YELLOW,
     GAME_EVENT_BLACK_PENALTY,     /* cynical foul denied a goal chance: black + penalty */
-    GAME_EVENT_KICKOUT_MARK,
-    GAME_EVENT_DISSENT,           /* free brought forward 50m */
+    GAME_EVENT_KICKOUT_MARK,      /* unused: hurling has no mark. Kept so the later numbers do not move */
+    GAME_EVENT_DISSENT,           /* free brought forward 13m */
     GAME_EVENT_SIN_BIN_OVER,
     GAME_EVENT_BREAKING_BALL, /* high catch spilled: a scramble */
     GAME_EVENT_TACKLE_BEHIND,   /* free: tackle came from behind */
@@ -82,6 +85,7 @@ typedef enum GameEvent {
     GAME_EVENT_BLOCK_DOWN,      /* #595 legal hurley block-down on strike/shot */
     GAME_EVENT_AIR_BAT,         /* #595 mid-air bat / double on airborne sliotar */
     GAME_EVENT_GROUND_PULL,     /* #595 first-time pull along the turf */
+    GAME_EVENT_HAND_SCORE,      /* rule 4.13: in possession and scored with the hand: free out */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -298,13 +302,11 @@ typedef struct GameState {
     float dissent_chance;   /* per foul free; 0 in unit tests */
     int last_foul_type;     /* GameFoul */
     int from_kickout;       /* ball in flight straight from a kick-out */
-    int mark_play_on;       /* free came from a mark: may play on (solo & go) */
     int cards_given[2][4];  /* per team, per GameCard */
     /* --- v3.2 gameplay assists (set by the 3D frontend; off in unit tests) --- */
     int ai_support;         /* AI support runs for the carrier + goal-side marking */
     int assist_target;      /* this frame's pass-assist receiver, -1 none */
     /* --- v3.4: mark clock, kick-out plan, high-ball grade, stamina is per player --- */
-    float mark_clock;       /* seconds left to play on from a mark (15) */
     int kickout_plan;       /* 1 short, 2 long, 3 wing */
     int press_height;       /* 0 drop, 1 zonal, 2 press */
     int contest_grade;      /* 0 none, 1 early, 2 perfect, 3 late, 4 break */
@@ -431,6 +433,7 @@ void game_build_render_snapshot(const GameState *sim, float alpha,
                                 GaaRenderSnapshot *out);
 /* Side taking the pending restart, also while its taker is still on his way to the ball; -1 if none. */
 int game_restart_team(const GameState *game);
+float game_restart_ring(const GameState *game);      /* m everyone stays from the ball at this restart */
 /* Running speed that still lets a player stop on a spot `distance` metres away. */
 float game_arrive_speed(const GameState *game, float speed, float distance);
 uint32_t game_state_hash(const GameState *game);

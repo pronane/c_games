@@ -89,7 +89,7 @@ static void set_event(GameState *game, GameEvent event)
     case GAME_EVENT_KICKOUT_SHORT: case GAME_EVENT_KICKOUT_TOUCHED:
     case GAME_EVENT_PENALTY: case GAME_EVENT_TACKLE_BEHIND:
     case GAME_EVENT_TACKLE_SHOULDER: case GAME_EVENT_SQUARE_BALL:
-    case GAME_EVENT_ADVANTAGE_CALLBACK: case GAME_EVENT_THROW_IN_FOUL:
+    case GAME_EVENT_ADVANTAGE_CALLBACK: case GAME_EVENT_THROW_IN_FOUL: case GAME_EVENT_HAND_SCORE:
         ref->signal = GAME_SIGNAL_FREE; break;
     case GAME_EVENT_POINT: ref->signal = GAME_SIGNAL_POINT; break;
     case GAME_EVENT_GOAL: ref->signal = GAME_SIGNAL_GOAL; break;
@@ -105,8 +105,6 @@ static void set_event(GameState *game, GameEvent event)
         ref->signal_time = game->card_time > 0.0f ? game->card_time : 2.5f;
         ref->signal_dir = game->event_team == 0 ? 1.0f : -1.0f;
         return;
-    case GAME_EVENT_KICKOUT_MARK:
-        ref->signal = GAME_SIGNAL_MARK; break;
     default: return;
     }
     ref->signal_time = event == GAME_EVENT_THROW_IN ? 0.8f : 1.6f;
@@ -283,7 +281,6 @@ void game_init(GameState *game)
     game->assist_target = -1;
     game->kickout_plan = 2;         /* long middle until the taker picks */
     game->press_height = 1;         /* zonal */
-    game->mark_clock = 0.0f;
     game->contest_grade = 0;
     game->use_shared_contracts = 1;
     game->use_role_profiles = 0;
@@ -919,6 +916,13 @@ static float lift_for(float distance, float speed, float from_h, float cross_hei
 static float player_speed_now(const GamePlayer *player);
 static int nearest_player_of(const GameState *game, int team, float x, float z, int skip_keeper);
 
+/* Rule 2.4 / 4.17: 20 m from a free or a 65, 13 m from a sideline cut. */
+float game_restart_ring(const GameState *game)
+{
+    return game->restart_type == GAME_RESTART_FREE || game->restart_type == GAME_RESTART_65M
+               ? GAME_FREE_RADIUS : GAME_KICKOUT_ARC_RADIUS;
+}
+
 static void clear_radius(GameState *game, int kicker_team, int kicker,
                          float cx, float cz, float radius)
 {
@@ -1036,7 +1040,7 @@ static float keep_out_of_ring(GameState *game, int team, GamePlayer *m, float x,
 static float make_room(GameState *game, int team, int kicker, float x, float z, float most)
 {
     int holder_team = game->ball_team, holder = game->ball_player, t, p;
-    float left = 0.0f, ring = game->restart_type == GAME_RESTART_KICKOUT ? GAME_KICKOUT_LINE - GAME_PUCKOUT_SPOT + 1.0f : GAME_KICKOUT_ARC_RADIUS;
+    float left = 0.0f, ring = game->restart_type == GAME_RESTART_KICKOUT ? GAME_KICKOUT_LINE - GAME_PUCKOUT_SPOT + 1.0f : game_restart_ring(game);
     game->ball_team = team;
     game->ball_player = kicker;
     if (game->restart_type == GAME_RESTART_PENALTY) {
@@ -1120,11 +1124,11 @@ static void prepare_restart(GameState *game, float delta_time)
     {   /* a puck-out swing takes over a second, so it may begin as the last of them leave */
         int puckout = game->restart_type == GAME_RESTART_KICKOUT;
         game->restart_clear = make_room(game, team, kicker, game->ball.x, game->ball.z,
-                                        (puckout ? RESTART_RUN_SPEED : AI_JOG_SPEED) * delta_time) < (puckout ? 5.0f : 0.2f);
+                                        (puckout || game_restart_ring(game) > GAME_KICKOUT_ARC_RADIUS ? RESTART_RUN_SPEED : AI_JOG_SPEED) * delta_time) < (puckout ? 5.0f : 0.2f);
     }
     if (late && !game->restart_clear) {
         if (game->restart_type == GAME_RESTART_PENALTY) enforce_penalty_positions(game);
-        clear_radius(game, team, kicker, game->ball.x, game->ball.z, GAME_KICKOUT_ARC_RADIUS);
+        clear_radius(game, team, kicker, game->ball.x, game->ball.z, game_restart_ring(game));
         game->restart_clear = 1;
     }
 }
@@ -1174,7 +1178,6 @@ static void place_restart(GameState *game, int team, int kicker, float x,
     game->square_ball_set_play = 0;
     game->restart_pending = 1;
     game->restart_type = restart_type;
-    game->mark_play_on = 0;
     game->from_kickout = 0;
     game->restart_time = 0.0f;
     game->advantage_team = -1;
@@ -1188,7 +1191,7 @@ static void place_restart(GameState *game, int team, int kicker, float x,
     game->prev_ball_player = kicker;
     if (!walk) {
         if (restart_type == GAME_RESTART_PENALTY) enforce_penalty_positions(game);
-        clear_radius(game, team, kicker, x, z, GAME_KICKOUT_ARC_RADIUS);
+        clear_radius(game, team, kicker, x, z, game_restart_ring(game));
     }
     if (team == 0 && game->human_team[0]) game_select_player(game, kicker);
     else if (team == 1 && game->human_team[1]) game->team_selected[1] = kicker;
@@ -1207,6 +1210,13 @@ static int nearest_player_of(const GameState *game, int team, float x, float z,
         if (d < best_distance) { best_distance = d; best = player; }
     }
     return best >= 0 ? best : 0;
+}
+
+/* How far a puck-out has gone from where it was struck. */
+static float puckout_travel(const GameState *game)
+{
+    float x = game->kickout_team == 0 ? GAME_PUCKOUT_SPOT : GAME_PITCH_LENGTH - GAME_PUCKOUT_SPOT;
+    return sqrtf(distance_squared(game->ball.x, game->ball.z, x, GAME_PITCH_WIDTH * 0.5f));
 }
 
 static void start_kickout(GameState *game, int team)
@@ -1233,10 +1243,14 @@ static void award_penalty(GameState *game, int team)
     set_event(game, GAME_EVENT_PENALTY);
 }
 
-/* Free kick to `team` where the foul happened. */
+/* Free puck to `team` where the foul happened. Rule 2.2 (a) and (b): a defender's foul inside his own
+ * 20 m line is brought out to that line, in front of goal if it was in the large rectangle. */
 static void award_free(GameState *game, int team, float x, float z, GameEvent event)
 {
     int kicker;
+    if (gaa_in_large_rectangle(1 - team, x, z)) z = GAME_PITCH_WIDTH * 0.5f;
+    if (fabsf(goal_x_of(team) - x) < GAME_KICKOUT_LINE)
+        x = goal_x_of(team) - (team == 0 ? GAME_KICKOUT_LINE : -GAME_KICKOUT_LINE);
     x = clampf(x, 1.0f, GAME_PITCH_LENGTH - 1.0f);
     z = clampf(z, 1.0f, GAME_PITCH_WIDTH - 1.0f);
     kicker = nearest_player_of(game, team, x, z, 1);
@@ -1298,14 +1312,15 @@ static void issue_card(GameState *game, int team, int idx, int card, int with_pe
     }
 }
 
-/* Dissent at a free (rule 6.4): the free is taken 50m more advantageous, up to the 13m line. */
+/* Dissent at a free (rule 6.4): taken 13 m more advantageous, up to the opponents' 20 m line. The 50 m is football's. */
 static void apply_dissent(GameState *game, int team)
 {
     GamePlayer *k;
     if (!game->restart_pending || game->ball_team != team || game->ball_player < 0) return;
     k = &game->players[team][game->ball_player];
-    k->x = game->ball.x = gaa_dissent_advance_x(team, game->ball.x);
-    clear_radius(game, team, game->ball_player, game->ball.x, game->ball.z, GAME_KICKOUT_ARC_RADIUS);
+    k->x = game->ball.x = team == 0 ? fmaxf(game->ball.x, fminf(game->ball.x + GAME_DISSENT_ADVANCE, GAME_PITCH_LENGTH - GAME_KICKOUT_LINE))
+                                    : fminf(game->ball.x, fmaxf(game->ball.x - GAME_DISSENT_ADVANCE, GAME_KICKOUT_LINE));
+    clear_radius(game, team, game->ball_player, game->ball.x, game->ball.z, game_restart_ring(game));
     game->event_team = team;
     set_event(game, GAME_EVENT_DISSENT);
     sync_selected_player(game);
@@ -1325,6 +1340,9 @@ static void commit_foul(GameState *game, int off_team, int off_idx, int victim,
     gaa_decide_foul(profile, off_team, off_idx, foul, o->fouls_committed,
                     fouled, x, z, game->advantage_enabled, game->ball_team,
                     game->advantage_team, game->restart_pending, &decision);
+    /* Rule 5.45: hurling's black card is only for denying a goal-scoring chance. A pull-down or a trip
+     * anywhere else is a caution (Category I). The sin-bin for any cynical foul is football's. */
+    if (decision.card == GAA_CARD_BLACK && !gaa_goal_chance_zone(fouled, x, z)) decision.card = GAA_CARD_YELLOW;
     game->last_foul_type = decision.foul;
     if (decision.play_advantage) {
         game->advantage_team = fouled;
@@ -1413,16 +1431,6 @@ void game_force_foul(GameState *game, int off_team, int off_idx, int foul)
                 GAME_EVENT_FOUL_TACKLE);
 }
 
-static void award_mark(GameState *game, int team, int player, GameEvent ev)
-{
-    GamePlayer *m = &game->players[team][player];
-    game->event_team = team;
-    place_restart(game, team, player, m->x, m->z, GAME_RESTART_FREE);
-    game->mark_play_on = 1;
-    game->mark_clock = 15.0f;       /* 15 seconds to kick or play on; opponents stay 13 m out */
-    set_event(game, ev);
-}
-
 /* Sin-bin clocks, players walking off, returning from the sin bin. */
 static void update_discipline(GameState *game, float delta_time)
 {
@@ -1473,7 +1481,6 @@ static void update_discipline(GameState *game, float delta_time)
 void game_start_half(GameState *game, int half)
 {
     int team, player;
-    float side = half == 1 ? 1.0f : -1.0f;
     reset_positions(game);
     reset_ball(game, -1, -1);
     game->half = half;
@@ -1484,11 +1491,12 @@ void game_start_half(GameState *game, int half)
             if (member->x > 45.0f && member->x < 70.0f) member->x = 44.0f;
             if (member->x >= 70.0f && member->x < 95.0f) member->x = 96.0f;
         }
-        /* 1v1 throw-in: one midfielder each; the other midfielders on opposite sidelines */
+        /* Rule 2.1: two men from each side, one behind the other in their own half; everyone else behind
+         * the 45 m lines. (One each, with the other two on the sidelines, is football's throw-in.) */
         game->players[team][7].x = GAME_PITCH_LENGTH * 0.5f + (team == 0 ? -1.2f : 1.2f);
         game->players[team][7].z = GAME_PITCH_WIDTH * 0.5f;
-        game->players[team][8].x = GAME_PITCH_LENGTH * 0.5f + (team == 0 ? -2.0f : 2.0f);
-        game->players[team][8].z = (team == 0) == (side > 0) ? 1.0f : GAME_PITCH_WIDTH - 1.0f;
+        game->players[team][8].x = GAME_PITCH_LENGTH * 0.5f + (team == 0 ? -3.4f : 3.4f);
+        game->players[team][8].z = GAME_PITCH_WIDTH * 0.5f;
     }
     game->ball_team = -1;
     game->ball_player = -1;
@@ -3894,8 +3902,14 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                 game_shootout_advance(game, scored && scoring_team == game->shootout_turn);
                 return;
             }
-            if (crossing_height <= GAME_CROSSBAR_HEIGHT &&
-                game->last_release_action != GAME_ACT_HANDPASS) {
+            if (game->last_release_action == GAME_ACT_HANDPASS && game->last_release_team == scoring_team &&
+                game->last_release_player >= 0) {
+                /* Rules 3.1 and 4.13: a man in possession may not score with the hand, a point or a goal. */
+                const GamePlayer *hand = &game->players[scoring_team][game->last_release_player];
+                award_free(game, 1 - scoring_team, hand->x, hand->z, GAME_EVENT_HAND_SCORE);
+                return;
+            }
+            if (crossing_height <= GAME_CROSSBAR_HEIGHT) {
                 if (game->penalty_active &&
                     (offset < 0.0f ? -1 : 1) == game->keeper_guess &&
                     fabsf(offset) < 2.6f && crossing_height < 2.0f &&
@@ -3920,7 +3934,7 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                 }
                 game->team_goals[scoring_team]++;
                 set_event(game, GAME_EVENT_GOAL);
-            } else if (crossing_height > GAME_CROSSBAR_HEIGHT) {
+            } else {
                 {
                     int scorer = (game->last_release_team == scoring_team &&
                                   game->last_release_player >= 0 &&
@@ -3932,8 +3946,6 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                 }
                 game->team_points[scoring_team]++;
                 set_event(game, GAME_EVENT_POINT);
-            } else {
-                set_event(game, GAME_EVENT_WIDE);
             }
             game->goals = game->team_goals[0];
             game->points = game->team_points[0];
@@ -4079,8 +4091,8 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
         if (catch_tie) catcher_team = -1;
         if (catcher_team >= 0 && game->kickout_in_progress &&
             catcher_team == game->kickout_team &&
-            fabsf(game->ball.x - goal_x_of(1 - catcher_team)) < GAME_KICKOUT_LINE) {
-            /* A teammate cannot play a puck-out before it has passed the 20m line. */
+            puckout_travel(game) < GAME_PUCKOUT_TRAVEL) {
+            /* Rules 2.6 and 4.28: a team-mate cannot play a puck-out before it has gone 13 m. */
             award_free(game, 1 - catcher_team, game->ball.x, game->ball.z,
                        GAME_EVENT_KICKOUT_TOUCHED);
             return;
@@ -4091,9 +4103,9 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                                     game->players[catcher_team][catcher_player].x,
                                     game->players[catcher_team][catcher_player].z)) {
             int def = 1 - catcher_team;
-            float fx = goal_x_of(catcher_team) + (def == 0 ? 13.0f : -13.0f);
-            game->square_ball_team = -1;
-            award_free(game, def, fx, GAME_PITCH_WIDTH * 0.5f, GAME_EVENT_SQUARE_BALL);
+            game->square_ball_team = -1;        /* rule 4.10: a free from where he was */
+            award_free(game, def, game->players[catcher_team][catcher_player].x, game->players[catcher_team][catcher_player].z,
+                       GAME_EVENT_SQUARE_BALL);
             return;
         }
         if (catcher_team >= 0 && best_grade != 2 && fabsf(game->ball.velocity_y) > 4.0f) {
@@ -4116,19 +4128,8 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
         }
         if (catcher_team >= 0) {
             GamePlayer *c = &game->players[catcher_team][catcher_player];
-            GameEvent mark = GAME_EVENT_NONE;
             game->contest_grade = best_grade;
             game->contest_time = 1.5f;
-            if (game->from_kickout && catcher_team == game->last_release_team &&
-                fabsf(c->x - goal_x_of(1 - game->last_release_team)) >= 45.0f)
-                mark = GAME_EVENT_KICKOUT_MARK;        /* rule 2.12 (i) */
-            if (mark != GAME_EVENT_NONE) {
-                game->kickout_in_progress = 0;
-                game->kickout_team = -1;
-                award_mark(game, catcher_team, catcher_player, mark);
-                begin_action(c, GAME_ACT_CATCH);
-                return;
-            }
             game->from_kickout = 0;
             begin_action(&game->players[catcher_team][catcher_player], GAME_ACT_CATCH);
             if (stride_catch) c->action_time = STRIDE_CATCH_START;
@@ -4161,9 +4162,7 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
     }
 
     if (game->kickout_in_progress) {
-        /* A puck-out remains protected until it has travelled 20m from its own goal. */
-        if (game_distance_to_goal(1 - game->kickout_team, game->ball.x, game->ball.z) >=
-            GAME_KICKOUT_LINE) {
+        if (puckout_travel(game) >= GAME_PUCKOUT_TRAVEL) {
             game->kickout_in_progress = 0;
             game->kickout_team = -1;
         } else if (!game->ball.in_flight && game->ball.height <= GAME_BALL_REST + 0.01f) {
@@ -4262,9 +4261,9 @@ static void update_ball(GameState *game, float delta_time, int pickup_input)
                                     game->players[nearest_team][nearest_player].x,
                                     game->players[nearest_team][nearest_player].z)) {
             int def = 1 - nearest_team;
-            float fx = goal_x_of(nearest_team) + (def == 0 ? 13.0f : -13.0f);
-            game->square_ball_team = -1;
-            award_free(game, def, fx, GAME_PITCH_WIDTH * 0.5f, GAME_EVENT_SQUARE_BALL);
+            game->square_ball_team = -1;        /* rule 4.10: a free from where he was */
+            award_free(game, def, game->players[nearest_team][nearest_player].x, game->players[nearest_team][nearest_player].z,
+                       GAME_EVENT_SQUARE_BALL);
             return;
         }
         if (nearest_team >= 0) {
@@ -4429,7 +4428,6 @@ static int step_human_actions(GameState *game, int team, int player_idx,
     GamePlayer *controlled;
     int busy;
     int team_has_ball;
-    float opp_goal_x = goal_x_of(team);
 
     if (player_idx < 0 || player_idx >= GAME_TEAM_SIZE) return 0;
     controlled = &game->players[team][player_idx];
@@ -4438,18 +4436,8 @@ static int step_human_actions(GameState *game, int team, int player_idx,
     team_has_ball = (game->ball_team == team && game->ball_player == player_idx);
 
     if (game->restart_pending) {
-        int solo_go = game->restart_type == GAME_RESTART_FREE && input.solo &&
-                      team_has_ball &&
-                      (game->mark_play_on ||
-                       (team == 0 ? controlled->x < opp_goal_x - GAME_KICKOUT_LINE
-                                  : controlled->x > opp_goal_x + GAME_KICKOUT_LINE));
-        if (solo_go) {
-            game->restart_pending = 0;            /* Solo & Go: toe-tap and play on */
-            game->restart_type = GAME_RESTART_NONE;
-            game->protect_time = 1.0f;
-            start_solo(game, controlled);
-            set_event(game, GAME_EVENT_SOLO_AND_GO);
-        }
+        /* Rule 4.21: a free is struck. It is not hopped on the hurley or taken in the hand, so there is no
+         * tapping it and running on; that is football's. */
         input.handpass = 0;
         input.solo = 0;
         if (game->restart_type == GAME_RESTART_PENALTY) {
@@ -4602,10 +4590,6 @@ void game_update_two(GameState *game, const GameInput *home_in,
         if (away.tactical_shape >= 1 && away.tactical_shape <= 3)
             game_set_tactical_shape(game, 1, away.tactical_shape - 1);
     }
-    if (game->mark_play_on && game->restart_pending && game->card_time <= 0.0f) {
-        game->mark_clock -= delta_time;
-        if (game->mark_clock <= 0.0f) { game->mark_clock = 0.0f; game->mark_play_on = 0; }
-    }
     if (game->contest_time > 0.0f) {
         game->contest_time -= delta_time;
         if (game->contest_time <= 0.0f) game->contest_grade = 0;
@@ -4628,7 +4612,8 @@ void game_update_two(GameState *game, const GameInput *home_in,
     game->assist_target = home.pass_target - 1;
     if (game->protect_time > 0.0f) game->protect_time -= delta_time;
     update_discipline(game, delta_time);
-    if (game->auto_subs_enabled && game->half >= 2 && !game->shootout_active) {
+    /* specification 2.3: substitutions are made in a break in play */
+    if (game->auto_subs_enabled && game->half >= 2 && !game->shootout_active && game->restart_pending) {
         game_auto_substitute_tired(game, 1, 0.45f);
         if (game->tactical_ai && !home_in) game_auto_substitute_tired(game, 0, 0.45f);     /* both benches when nobody is playing */
     }
@@ -4685,7 +4670,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
         if (!staged_restart(game)) {
             if (game->restart_type == GAME_RESTART_PENALTY) enforce_penalty_positions(game);
             clear_radius(game, game->ball_team, game->ball_player, game->ball.x,
-                         game->ball.z, GAME_KICKOUT_ARC_RADIUS);
+                         game->ball.z, game_restart_ring(game));
         }
     }
 
@@ -4697,18 +4682,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
         (!staged_restart(game) || game->restart_wait > 0.7f) &&        /* never on the whistle */
         puckout_ready(game) &&
         !player_busy(&game->players[game->ball_team][game->ball_player])) {
-        int rteam = game->ball_team;
-        GamePlayer *k = &game->players[rteam][game->ball_player];
-        if (!game->shootout_active && game->restart_type == GAME_RESTART_FREE &&
-            frand01(game) < 0.4f && game_distance_to_goal(rteam, k->x, k->z) > 45.0f) {
-            game->restart_pending = 0;            /* CPU takes a quick solo & go */
-            game->restart_type = GAME_RESTART_NONE;
-            game->protect_time = 1.0f;
-            start_solo(game, k);
-            set_event(game, GAME_EVENT_SOLO_AND_GO);
-        } else {
-            cpu_kick_in(game, rteam);
-        }
+        cpu_kick_in(game, game->ball_team);
     }
 
     if (home_in && step_human_actions(game, 0, game->selected_player, home)) {
@@ -4806,19 +4780,17 @@ const char *game_event_text(GameEvent event)
         case GAME_EVENT_SIDELINE: return "Sideline cut";
         case GAME_EVENT_65M_FREE: return "65m free";
         case GAME_EVENT_KICKOUT: return "Puck-out";
-        case GAME_EVENT_KICKOUT_SHORT: return "Puck-out short of the 20m line - free";
-        case GAME_EVENT_KICKOUT_TOUCHED: return "Puck-out touched before the 20m line - free";
+        case GAME_EVENT_KICKOUT_SHORT: return "Puck-out did not go 13m - free";
+        case GAME_EVENT_KICKOUT_TOUCHED: return "Puck-out touched before it had gone 13m - free";
         case GAME_EVENT_PENALTY: return "PENALTY! (20m, struck from the ground)";
         case GAME_EVENT_PENALTY_SAVED: return "Penalty saved!";
         case GAME_EVENT_THROW_IN: return "Throw-in";
-        case GAME_EVENT_SOLO_AND_GO: return "Quick free - play on";
         case GAME_EVENT_YELLOW_CARD: return "YELLOW CARD - caution";
         case GAME_EVENT_BLACK_CARD: return "BLACK CARD - 10 minutes in the sin bin";
         case GAME_EVENT_RED_CARD: return "RED CARD - sent off!";
         case GAME_EVENT_SECOND_YELLOW: return "Second card - RED, sent off!";
         case GAME_EVENT_BLACK_PENALTY: return "BLACK CARD + PENALTY (goal chance denied)";
-        case GAME_EVENT_KICKOUT_MARK: return "Puck-out mark (play on or free)";
-        case GAME_EVENT_DISSENT: return "Dissent! Free brought forward 50m";
+        case GAME_EVENT_DISSENT: return "Dissent! Free brought forward 13m";
         case GAME_EVENT_SIN_BIN_OVER: return "Sin bin over - back to 15";
         case GAME_EVENT_BREAKING_BALL: return "Broke! The high ball spills";
         case GAME_EVENT_TACKLE_BEHIND: return "Free - tackle from behind";
@@ -4833,6 +4805,7 @@ const char *game_event_text(GameEvent event)
         case GAME_EVENT_EXTRA_TIME: return "Level after 70 - Extra Time!";
         case GAME_EVENT_SHOOTOUT: return "Still level - 65m shootout!";
         case GAME_EVENT_SHOOTOUT_WIN: return "Shootout winner decided!";
+        case GAME_EVENT_HAND_SCORE: return "Free out - scored with the hand";
         case GAME_EVENT_THROW_IN_FOUL: return "Free - early entry at throw-in";
         case GAME_EVENT_HOOK: return "Hooked! Great hurley work";
         case GAME_EVENT_BLOCK_DOWN: return "Blocked down on the hurley!";

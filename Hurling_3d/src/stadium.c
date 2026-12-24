@@ -900,10 +900,10 @@ static Texture2D makePitchTexture(void)
     /* boundary */
     paintSeg(px, 0, 0, L, 0, LW); paintSeg(px, 0, Wd, L, Wd, LW);
     paintSeg(px, 0, 0, 0, Wd, LW); paintSeg(px, L, 0, L, Wd, LW);
-    /* Hurling 13m and 20m lines, plus the 65m line. */
-    float lines[] = { 13, 20, 65 };
+    /* 13, 20, 45 and 65 m lines (Official Guide Part 2, hurling specification 1). */
+    float lines[] = { 13, 20, 45, 65 };
     for (int e = 0; e < 2; e++)
-        for (int i = 0; i < 3; i++) { float x = e ? L - lines[i] : lines[i]; paintSeg(px, x, 0, x, Wd, LW); }
+        for (int i = 0; i < 4; i++) { float x = e ? L - lines[i] : lines[i]; paintSeg(px, x, 0, x, Wd, LW); }
     /* halfway: 10 m centre line plus 5 m dashes at 5 m intervals */
     paintSeg(px, L * 0.5f, cz - 5, L * 0.5f, cz + 5, LW);
     for (float z = 0; z < cz - 5; z += 10) { paintSeg(px, L * 0.5f, z, L * 0.5f, z + 5, LW); paintSeg(px, L * 0.5f, Wd - z - 5, L * 0.5f, Wd - z, LW); }
