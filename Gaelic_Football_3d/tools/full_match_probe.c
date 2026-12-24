@@ -23,7 +23,7 @@ typedef struct Match {
     int halves, shootout, winner, finished, bad_state, outside, too_many;
     long ticks, held, live;
     float stuck;                        /* longest the ball stayed dead and unmoved with nobody to take it */
-    double near10, near10_max, support, marked, samples, pairs;
+    double near10, near10_max, support, marked, samples, pairs, goal_side, marking;
     unsigned hash;
 } Match;
 
@@ -70,6 +70,13 @@ static void shape(const GameState *g, Match *m)
             m->pairs++;
         }
         m->support += options > 0;
+        for (k = 1; k < GAME_TEAM_SIZE; k++) {      /* is each marker between his man and the goal? */
+            const GamePlayer *p = &g->players[1 - g->ball_team][k];
+            const TacticalPlayerObservation *o = &p->tactical_observation;
+            if (p->off || p->ai_intent != GAME_AI_MARK_GOALSIDE || o->target_player < 0 || o->target_team != g->ball_team) continue;
+            m->marking++;
+            m->goal_side += (g->players[o->target_team][o->target_player].x - p->x) * (g->ball_team == 1 ? 1.0f : -1.0f) >= -2.0f;
+        }
         m->held++;
     }
 }
@@ -144,7 +151,7 @@ static void play(unsigned seed, Match *m)
 int main(int argc, char **argv)
 {
     int seeds = 12, check = 0, home = 0, calls = 0, i, bad = 0, scores = 0, wides = 0, level = 0, crowd = 0;
-    double near10 = 0, support = 0, marked = 0, live = 0;
+    double near10 = 0, support = 0, marked = 0, live = 0, goal_side = 0;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seeds") && i + 1 < argc) seeds = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--check")) check = 1;
@@ -173,14 +180,17 @@ int main(int argc, char **argv)
         if (m.near10_max > crowd) crowd = (int)m.near10_max;
         support += m.support / (double)(m.held ? m.held : 1);
         marked += m.marked / (m.pairs > 0 ? m.pairs : 1);
+        goal_side += m.goal_side / (m.marking > 0 ? m.marking : 1);
         live += (double)m.live / (double)m.ticks;
     }
     printf("%d matches: %.1f scores and %.1f wides each, %d went to extra time, ball live %.0f%% of the time; home won %d; %.1f fouls called or played on\n",
            seeds, (double)scores / seeds, (double)wides / seeds, level, 100.0 * live / seeds, home, (double)calls / seeds);
     printf("shape: %.1f players within 10 m of the ball on average (most %d of 30); the carrier has a man to pass to %.0f%% of the time; "
-           "%.0f%% of team-mates have a marker within 8 m\n", near10 / seeds, crowd, 100.0 * support / seeds, 100.0 * marked / seeds);
+           "%.0f%% of team-mates have a marker within 8 m; markers are goal-side %.0f%% of the time\n", near10 / seeds, crowd,
+           100.0 * support / seeds, 100.0 * marked / seeds, 100.0 * goal_side / seeds);
     if (check && near10 / seeds > 9.0) { printf("FAIL: players swarm to the ball\n"); bad++; }
     if (check && support / seeds < 0.85) { printf("FAIL: the carrier is left alone\n"); bad++; }
+    if (check && goal_side / seeds < 0.75) { printf("FAIL: markers trail their men\n"); bad++; }
     if (check && seeds >= 12 && (home * 6 < seeds || (seeds - home) * 6 < seeds)) { printf("FAIL: one side always wins\n"); bad++; }
     if (check && calls < seeds) { printf("FAIL: the referee hardly ever calls a foul\n"); bad++; }
     if (check && scores < 6 * seeds) { printf("FAIL: hardly any scores\n"); bad++; }
