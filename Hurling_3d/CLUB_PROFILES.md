@@ -1,31 +1,40 @@
-# Fictional club profile v2
+# My club
 
-This is an initial file-backed creation primitive for #707, not a full creation suite. A profile supplies one fictional club name, primary/trim kit colors, and a simple kit pattern. Home and away profiles are independent files; either side can be customized, and the unconfigured side keeps its built-in fictional team. Profiles change team labels, HUD swatches, and the textured player kit in an offline exhibition. They do not create logos, new player rosters, competition entries, or season/career state.
+The player can invent one club and play with it (#707, first piece of the creation suite). This is not a full creation suite: there is no player creation, no new competitions and no career.
 
-## Create and use
+## In the game
 
-From `Hurling_3d/`:
+Main menu, **MY CLUB**. Everything works from the pad (D-pad, A, B) or the keyboard:
 
-```sh
-./hurling_3d --create-club-profile harbour.profile "Harbour Hurling Club" "#174E80" "#E6C75A" hoops
-./hurling_3d --create-club-profile valley.profile "Fictional Valley" "#9B2F40" "#F1D8A8" sash
-./hurling_3d --club-profile harbour.profile --away-club-profile valley.profile
-```
+| Row | What it does |
+|---|---|
+| Plays in place of | The county the club stands in for, or nobody (club is off) |
+| Name | Steps through invented place names; Enter or A lets you type your own, up to 13 letters |
+| Main colour, second colour | Twelve colours; the two can never be the same |
+| Jersey | Plain, hoops, stripes or sash |
 
-The pattern argument is optional and defaults to `plain`. Supported options: `plain`, `hoops`, `vertical`, and `sash`. `--club-profile` sets the home side and `--away-club-profile` sets the away side. Loading either starts directly in an offline exhibition so the custom identities are active for the match. Pressing Escape to return to the main menu disables loaded profiles for subsequent modes; the profile files remain persisted. Profile mode is intentionally incompatible with online matches, training, scripted shot fixtures, custom player models, benchmarking, and recording modes. Profiles are not synchronized over netplay or substituted into season standings, which continue to use the existing competition teams.
+The club then appears wherever the game names or colours that county: jerseys, flags, scoreboard, championship and league tables, replays and break screens. If the other side wears much the same colour, the club turns out in its change strip (the two colours swapped). The back of the jersey keeps a plain panel so the number can be read, and the club carries a plain quartered badge, not a county's.
 
-## Versioned format
+It changes what is drawn and nothing else: the match runs with the county's team index, so results, replays and match traces are the same with or without it. Online matches show the usual counties, because the other player's game knows nothing of the club.
 
-New saves use v2:
+Only invent. Do not use real club or player names, crests or likenesses.
+
+## Files
+
+The club is saved as `my_club.profile` beside the game; `settings.txt` remembers whose place it takes (`club_slot`, -1 for off). A damaged file turns the club off and the game starts as usual.
 
 ```text
 hurling_club_profile_v2=1
-name=Harbour Hurling Club
-primary=#174E80
-trim=#E6C75A
+name=Heron Bay
+primary=#0E4A2A
+trim=#F4F4F8
 pattern=hoops
 ```
 
-The loader remains compatible with v1 files; v1 profiles load with the `plain` pattern. Loading then saving upgrades them to v2. Names are 1–31 characters, restricted to ASCII letters, digits, spaces, apostrophes, hyphens and underscores; colors are exactly six hexadecimal digits after `#`. The loader rejects unknown/duplicate fields, malformed versions, and incomplete data without changing the destination profile. `make test` covers v1 compatibility, v2 pattern parsing, and independent home/away file round-trips.
+Patterns are `plain`, `hoops`, `vertical` (stripes) and `sash`. Version 1 files, which have no pattern, load as `plain` and are upgraded when saved. Names in the file may be up to 31 characters (letters, digits, spaces, apostrophes, hyphens, underscores); the game shows the first 13. The loader refuses unknown or repeated fields, other versions and incomplete files without touching the club already loaded.
 
-Patterns are deterministic color-band masks over the existing kit texture atlas. They have not received graphics-backed visual review; some UV islands may show the bands differently from a real kit design. Profiles have no logo/image field. Only create fictional identities; do not use real club/player names, marks, or likenesses without authorization. This slice does not yet provide a graphical editor, kit customization beyond simple patterns, player creation, club competitions, career progression, or human play-through acceptance.
+`--club-profile FILE` shows a saved club as the home team for one run, including in the match recorder.
+
+## Tests
+
+`make club-profile-tests` covers the file format; `make my-club-tests` covers the menu logic, the change strip, typing, saving and loading, a damaged file, and that nothing is shown online. Both run in `make test`.

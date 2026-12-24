@@ -62,7 +62,7 @@ static const char *LIT_FS =
 "uniform int uMaterialRole; uniform int uPbrTier; uniform int uShirtNum; uniform float uGrassStain;\n"
 "uniform vec3 uKitPrimary; uniform vec3 uKitTrim; uniform float uTime; uniform float uExcite;\n"
 "uniform sampler2D uNormalMap; uniform sampler2D uRoughAoMap;\n"
-"uniform int uHasNormalMap; uniform int uHasRoughAoMap; uniform int uCountyId;\n"
+"uniform int uHasNormalMap; uniform int uHasRoughAoMap; uniform int uCountyId; uniform int uKitPattern;\n"
 "out vec4 finalColor;\n"
 "int digitBits(int d){\n"
 "  if (d == 0) return 31599;\n"
@@ -143,11 +143,15 @@ static const char *LIT_FS =
 "    n = normalize(n + tOff);\n"
 "  }\n"
 "  int effRole = uMaterialRole;\n"
+         /* #707 a jersey texel is the main colour lighter or darker: a pale
+          * colour's shaded cloth is too far from it for the plain distance */
+"  float clubShade = dot(tex.rgb, uKitPrimary) / max(dot(uKitPrimary, uKitPrimary), 0.001);\n"
+"  bool clubCloth = uKitPattern > 0 && fragLocalPos.y > 0.96 && clubShade > 0.25 && length(tex.rgb - clubShade * uKitPrimary) < 0.13;\n"
 "  if (effRole == 5) {\n"
 "    if (fragLocalPos.y > 0.66 && fragLocalPos.y < 1.48) {\n"
 "      float dPrim = length(tex.rgb - uKitPrimary);\n"
 "      float dTrim = length(tex.rgb - uKitTrim);\n"
-"      if (dPrim < 0.34 || dTrim < 0.28 || (fragLocalNormal.z < -0.25 && fragLocalPos.y > 1.05)) effRole = 1;\n"
+"      if (clubCloth || dPrim < 0.34 || dTrim < 0.28 || (fragLocalNormal.z < -0.25 && fragLocalPos.y > 1.05)) effRole = 1;\n"
 "      else if (tex.r > 0.55 && tex.g > 0.36 && tex.r - tex.b > 0.14) effRole = 2;\n"
 "    } else if (fragLocalPos.y <= 0.66 && tex.r > 0.55 && tex.g > 0.36 && tex.r - tex.b > 0.14) {\n"
 "      effRole = 2;\n"
@@ -173,6 +177,15 @@ static const char *LIT_FS =
 "      vec3 ra = texture(uRoughAoMap, fragTexCoord).rgb;\n"
 "      kitRough = ra.r;\n"
 "      matAo *= mix(0.62, 1.0, ra.g);\n"
+"    }\n"
+"    if (clubCloth) {\n"
+         /* #707 the player's own club: hoops, stripes or a sash on the shirt,
+          * leaving a plain panel on the back so the number can be read */
+"      float band = uKitPattern == 1 ? step(0.5, fract((fragLocalPos.y - 0.96) / 0.15))\n"
+"                 : uKitPattern == 2 ? step(0.5, fract(fragLocalPos.x / 0.09 + 0.25))\n"
+"                 : 1.0 - step(0.055, abs(fragLocalPos.x * 0.8 + (fragLocalPos.y - 1.20) * 0.62));\n"
+"      if (fragLocalPos.z < 0.0 && abs(fragLocalPos.x) < 0.125 && fragLocalPos.y > 1.07 && fragLocalPos.y < 1.37) band = 0.0;\n"
+"      tex.rgb = mix(tex.rgb, uKitTrim, band * 0.95);\n"
 "    }\n"
 "    if (uShirtNum > 0 && fragLocalPos.z < -0.015 && fragLocalNormal.z < -0.32 && abs(fragLocalPos.x) < 0.135 && fragLocalPos.y > 1.06 && fragLocalPos.y < 1.38) {\n"
 "      vec2 buv = vec2(-fragLocalPos.x / 0.11, (fragLocalPos.y - 1.22) / 0.14);\n"
@@ -538,7 +551,7 @@ typedef struct {
     int lightDir, sunColor, skyColor, groundColor, hazeColor;
     int playerLightVP, playerShadowMap, usePlayerShadow, playerShadowTexel;
     int materialRole, pbrTier, shirtNum, grassStain, kitPrimary, kitTrim, clothFlutter;
-    int normalMap, roughAoMap, hasNormalMap, hasRoughAoMap, countyId;
+    int normalMap, roughAoMap, hasNormalMap, hasRoughAoMap, countyId, kitPattern;
 } LitLocs;
 static LitLocs litLocs[2];
 typedef struct { int texel, fxaa, agx, bloom, sharpen, replayDof, depthTex, ssao; } PostLocs;
@@ -1510,7 +1523,10 @@ static void setCharacterShaderUniforms(int role, int pbrTier, int shirtNum, floa
     if (L->clothFlutter >= 0) SetShaderValue(sh, L->clothFlutter, &clothFlutter, SHADER_UNIFORM_FLOAT);
     if (L->hasNormalMap >= 0) SetShaderValue(sh, L->hasNormalMap, &hasNorm, SHADER_UNIFORM_INT);
     if (L->hasRoughAoMap >= 0) SetShaderValue(sh, L->hasRoughAoMap, &hasRough, SHADER_UNIFORM_INT);
+    int kitPattern = countyId >= 0 ? teamPattern(countyId) : 0;
+    if (countyId >= 0 && myClubIs(countyId)) countyId = GAME_TEAM_COUNT;   /* its own plain quartered badge, not the county's */
     if (L->countyId >= 0) SetShaderValue(sh, L->countyId, &countyId, SHADER_UNIFORM_INT);
+    if (L->kitPattern >= 0) SetShaderValue(sh, L->kitPattern, &kitPattern, SHADER_UNIFORM_INT);
     if (hasNorm) {
         int nslot = PBR_NORMAL_SLOT;
         rlEnableShader(sh.id);
@@ -1623,6 +1639,7 @@ static void stadiumInit(void)
             L->hasNormalMap = GetShaderLocation(*sh, "uHasNormalMap");
             L->hasRoughAoMap = GetShaderLocation(*sh, "uHasRoughAoMap");
             L->countyId = GetShaderLocation(*sh, "uCountyId");
+            L->kitPattern = GetShaderLocation(*sh, "uKitPattern");
             float texel = 1.0f / SHADOW_RES;
             float ptexel = 1.0f / (renderCfg.player_shadow_res > 0 ? (float)renderCfg.player_shadow_res : 2048.0f);
             SetShaderValue(*sh, GetShaderLocation(*sh, "shadowTexel"), &texel, SHADER_UNIFORM_FLOAT);
@@ -1784,8 +1801,8 @@ static void drawStadium(void)
     if (crowdModel.meshCount > 0) DrawModel(crowdModel, (Vector3){ 0, 0, 0 }, 1.0f, (Color){ 205, 205, 205, 255 });   /* held back: the players are the picture */
     /* fluttering county corner flags & Hill-16 / stand terrace flags */
     {
-        CountyColors hc = COUNTY_COLORS[game.home_team];
-        CountyColors ac = COUNTY_COLORS[game.away_team];
+        CountyColors hc = teamColours(game.home_team);
+        CountyColors ac = teamColours(game.away_team);
         drawFlutterFlag((Vector3){ -HL, 0.0f, -HW - 1.2f }, 1.85f, 0.90f, 0.36f, hc.primary, hc.trim, 0.2f);
         drawFlutterFlag((Vector3){ -HL, 0.0f,  HW + 1.2f }, 1.85f, 0.90f, 0.36f, hc.primary, hc.trim, 1.3f);
         drawFlutterFlag((Vector3){  HL, 0.0f, -HW - 1.2f }, 1.85f, 0.90f, 0.36f, ac.primary, ac.trim, 2.4f);
