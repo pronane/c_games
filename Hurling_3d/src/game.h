@@ -192,6 +192,9 @@ typedef enum GameTacticalShape {
     GAME_TACTIC_PRESS = 2
 } GameTacticalShape;
 
+/* A man goes up for a high ball with his free hand to catch it, or with the hurley to break it before the other man can. */
+typedef enum GameLeap { GAME_LEAP_HAND = 0, GAME_LEAP_HURLEY, GAME_LEAP_SPENT } GameLeap;
+
 typedef struct GamePlayer {
     float x;
     float z;
@@ -217,6 +220,7 @@ typedef struct GamePlayer {
     float vel_x, vel_z;
     float run_vx, run_vz;      /* velocity the inertia pass set, before positions round it */
     float stumble_time;     /* rides a tackle: off his stride for this long */
+    int leap_hurley;        /* GameLeap: how he went up for a high ball */
     /* #1007 observation only: excluded from hashes; reads only guard observation writes. */
     TacticalPlayerObservation tactical_observation;
 } GamePlayer;

@@ -2192,6 +2192,70 @@ static void test_a_lift_can_be_contested(void)
     assert(lifted > 20 && lost > 3);
 }
 
+/* A ball dropping between two men: both go up, and it is caught or broken only where they can really reach it. */
+static void test_a_high_ball_is_contested_in_the_air(void)
+{
+    unsigned seed;
+    int won[2] = { 0, 0 }, broken = 0;
+    for (seed = 1; seed <= 1000; seed++) {
+        GameState game;
+        int i, up = 0;
+        game_init(&game);
+        game.tactical_ai = 1;
+        for (i = 0; i < GAME_TEAM_SIZE; i++) { game.players[0][i].x = 6.0f; game.players[1][i].x = 134.0f; }
+        game.players[0][8].x = 69.5f; game.players[0][8].z = 40.0f;
+        game.players[1][8].x = 70.5f; game.players[1][8].z = 40.0f;
+        for (i = 0; i < 2; i++) { game.players[i][8].last_x = game.players[i][8].x; game.players[i][8].last_z = 40.0f; }
+        game.ball_team = game.ball_player = -1;
+        game.ball.x = 70.0f; game.ball.z = 40.0f; game.ball.height = 9.0f; game.ball.in_flight = 1;
+        game.ball.velocity_x = game.ball.velocity_z = game.ball.velocity_y = 0.0f;
+        game.last_release_team = game.last_touch_team = (int)(seed & 1u);
+        game.last_release_player = 3;
+        game.rng = seed * 7919u;
+        for (i = 0; i < 120; i++) {
+            float height = game.ball.height;
+            game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+            up |= (game.players[0][8].jump_time > 0.0f ? 1 : 0) | (game.players[1][8].jump_time > 0.0f ? 2 : 0);
+            if (game.event == GAME_EVENT_BREAKING_BALL) {
+                broken++;
+                assert(height < 3.5f && game.ball_team < 0);
+                break;
+            }
+            if (game.ball_team >= 0) {
+                assert(height < 3.05f);     /* nobody plucks it out of the sky */
+                won[game.ball_team]++;
+                break;
+            }
+        }
+        assert(up == 3);        /* neither stands and watches */
+    }
+    printf("high ball: won %d-%d broken %d\n", won[0], won[1], broken); fflush(stdout);
+    assert(broken > 400 && broken < 850);
+    assert(won[0] > 90 && won[1] > 90 && 2 * won[0] < 3 * won[1] && 2 * won[1] < 3 * won[0]);
+}
+
+/* With nobody near him he waits for a dropping ball on his feet. */
+static void test_an_unmarked_man_keeps_his_feet(void)
+{
+    GameState game;
+    int i;
+    game_init(&game);
+    game.tactical_ai = 1;
+    for (i = 0; i < GAME_TEAM_SIZE; i++) { game.players[0][i].x = 6.0f; game.players[1][i].x = 134.0f; }
+    game.players[0][8].x = 70.0f; game.players[0][8].z = 40.0f;
+    game.players[0][8].last_x = 70.0f; game.players[0][8].last_z = 40.0f;
+    game.ball_team = game.ball_player = -1;
+    game.ball.x = 70.0f; game.ball.z = 40.0f; game.ball.height = 8.0f; game.ball.in_flight = 1;
+    game.ball.velocity_x = game.ball.velocity_z = game.ball.velocity_y = 0.0f;
+    game.last_release_team = game.last_touch_team = 0;
+    game.last_release_player = 3;
+    for (i = 0; i < 120 && game.ball_team < 0; i++) {
+        game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+        assert(game.players[0][8].jump_time <= 0.0f);
+    }
+    assert(game.ball_team == 0 && game.ball_player == 8);
+}
+
 static void test_hurling_air_bat_doubling(void)
 {
     GameState game;
@@ -2401,6 +2465,8 @@ int main(void)
     test_hurling_legal_hook_and_block_down();
     test_contests_settle_when_the_hurley_arrives();
     test_a_lift_can_be_contested();
+    test_a_high_ball_is_contested_in_the_air();
+    test_an_unmarked_man_keeps_his_feet();
     test_hurling_air_bat_doubling();
     test_hurling_jab_vs_roll_lift_and_ground_pull();
     {

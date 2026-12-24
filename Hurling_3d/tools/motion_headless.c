@@ -834,6 +834,94 @@ static int validate_saves(void)
     return 1;
 }
 
+/* Two men under a dropping ball. The one who catches it has his hand on it and his feet off the ground; the one who
+ * breaks it has his hurley there; and the ball does not jump when it changes from flight to hand. */
+static int validate_high_balls(void)
+{
+    const float dt = 1.0f / 60.0f;
+    unsigned seed;
+    int caught = 0, broken = 0;
+    float limit, worstHand = 0.0f, worstBas = 0.0f, worstJump = 0.0f, leastRise = 9.0f, worstSlide = 0.0f;
+    for (seed = 1; seed <= 60; seed++) {
+        int k, m, tick;
+        float rise[2] = { 0, 0 };
+        int holder = -1;
+        game_init(&game);
+        memset(as, 0, sizeof as);
+        game.tactical_ai = 1;
+        game.rng = seed * 7919u;
+        for (k = 0; k < GAME_TEAM_SIZE; k++) { game.players[0][k].x = 6.0f; game.players[1][k].x = 134.0f; }
+        for (m = 0; m < 2; m++) {
+            GamePlayer *p = &game.players[m][8];
+            p->x = p->last_x = m ? 70.45f : 69.55f; p->z = p->last_z = 40.0f + (float)(seed % 5) * 0.1f;
+            p->facing_x = m ? -1.0f : 1.0f; p->facing_z = 0.0f;
+        }
+        game.ball_team = game.ball_player = -1;
+        game.ball.x = 70.0f; game.ball.z = 40.3f; game.ball.height = 7.0f + (float)(seed % 4); game.ball.in_flight = 1;
+        game.ball.velocity_x = game.ball.velocity_z = 0.0f; game.ball.velocity_y = -4.0f;
+        game.last_release_team = game.last_touch_team = (int)(seed & 1u); game.last_release_player = 3;
+        ballDrawPos = W(game.ball.x, game.ball.height, game.ball.z);
+        for (tick = 0; tick < 150; tick++) {
+            Vector3 was = ballDrawPos, bas[2], hand[2];
+            int spent[2], loose = game.ball_team < 0;
+            for (m = 0; m < 2; m++) {
+                const GamePlayer *p = &game.players[m][8];
+                AnimState *s = &as[m * GAME_TEAM_SIZE + 8];
+                spent[m] = p->leap_hurley == GAME_LEAP_SPENT;
+                bas[m] = s->poseValid ? hurleyBasWorld(s, p, poseYaw(s, p)) : (Vector3){ 0 };
+                hand[m] = s->poseValid ? boneWorld(s, boneHandL, p->x, p->z, poseYaw(s, p)) : (Vector3){ 0 };
+            }
+            game_update_two(&game, NULL, NULL, dt);
+            worldDrawSerial++;
+            headlessClock += dt;
+            if (loose && game.event == GAME_EVENT_BREAKING_BALL && game.ball_team < 0) {
+                for (m = 0; m < 2; m++)
+                    if (!spent[m] && game.players[m][8].leap_hurley == GAME_LEAP_SPENT && game.last_touch_team == m) {
+                        worstBas = fmaxf(worstBas, Vector3Distance(bas[m], W(game.ball.x, game.ball.height, game.ball.z)));
+                        broken++;
+                    }
+                break;
+            }
+            for (m = 0; m < 2; m++) {
+                GamePlayer *p = &game.players[m][8];
+                AnimState *s = &as[m * GAME_TEAM_SIZE + 8];
+                Vector3 foot0 = s->pose[boneFootL].translation;
+                int clip, had = s->poseValid, wasDown = s->leapOn && s->leapT < s->leap.dip * 0.5f;
+                float t, low, wasX = s->lastX, moved;
+                s->yawInit = 1; s->bodyYaw = s->faceYaw = yawOf(m ? -1.0f : 1.0f, 0.0f);
+                moved = had ? fabsf(p->x - wasX) / dt : 0.0f;
+                s->speed = Lerp(s->speed, moved, 0.35f);
+                s->lastX = p->x; s->lastZ = p->z;
+                advanceGait(s, p->vel_x, p->vel_z, dt);
+                advanceLeap(s, p, dt);
+                desiredClip(m, 8, p, s, dt, &clip, &t);
+                poseCharacter(s, clip, t, dt);
+                low = fminf(s->pose[boneFootL].translation.y, s->pose[boneFootR].translation.y);
+                rise[m] = fmaxf(rise[m], low);
+                if (wasDown && s->leapT > 0.09f && moved < 0.05f) worstSlide = fmaxf(worstSlide, fabsf(s->pose[boneFootL].translation.x - foot0.x));
+            }
+            if (game.ball_team < 0) ballDrawPos = W(game.ball.x, game.ball.height, game.ball.z);
+            else if (game.ball_player == 8) {
+                m = game.ball_team;
+                ballDrawPos = carriedBall(m, 8);
+                if (loose && game.event == GAME_EVENT_HIGH_FIELD) {
+                    caught++;
+                    holder = m;
+                    worstHand = fmaxf(worstHand, Vector3Distance(hand[m], was));
+                    leastRise = fminf(leastRise, rise[m]);
+                }
+                if (holder == m && game.players[m][8].action == GAME_ACT_CATCH) worstJump = fmaxf(worstJump, Vector3Distance(ballDrawPos, was));
+                if (game.players[m][8].action_time > 0.5f) break;
+            }
+        }
+    }
+    printf("high balls: %d caught, hand %.3f m from the ball at worst, feet %.2f m up at least; %d broken, hurley %.3f m at worst; "
+           "ball moves %.3f m a frame at most; planted foot %.3f m\n", caught, worstHand, leastRise, broken, worstBas, worstJump, worstSlide);
+    limit = MODEL_BONECOUNT(model) >= 60 ? 0.35f : 0.45f;       /* the old fallback model has shorter arms than the squad that plays */
+    printf("high balls: limit %.2f m on this model (%d joints)\n", limit, MODEL_BONECOUNT(model));
+    return caught >= 5 && broken >= 15 && worstHand < limit && worstBas < limit && worstJump < limit + 0.05f && leastRise > 0.15f && worstSlide < 0.03f;
+}
+
 typedef struct {
     GameState g;
     AnimState s;
@@ -1159,6 +1247,7 @@ int main(int argc, char **argv)
         !validate_paired_contact() ||
         !validate_duels() ||
         !validate_saves() ||
+        !validate_high_balls() ||
         !validate_sliotar_in_hand()) {
         fprintf(stderr, "Hurling motion model check failed\n");
         return 1;
