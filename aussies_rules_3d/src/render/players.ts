@@ -675,6 +675,8 @@ export function benchSpot(id: number, team: TeamId): { x: number; z: number; fac
   return { x, z: -(lineAt(x) + 1.2), facing: Math.PI / 2 };
 }
 
+const SQUAD_ON_FIELD = 18;
+
 /** The five on the bench, watching, and on their toes when their side kicks a goal. */
 function drawOnTheBench(
   view: PlayerView, p: { id: number; team: TeamId }, dt: number, scored: TeamId | null,
@@ -682,7 +684,8 @@ function drawOnTheBench(
 ): void {
   for (const o of [view.ring, view.targetRing, view.flashRing, view.chevron]) o.visible = false;
   // The lowest graphics setting leaves them out, as it does the crowd.
-  view.root.visible = !!view.motion && !!camera && lod !== LOD_DISTANCES.performance;
+  // Nor is a man of the eighteen here: in practice he is simply not needed.
+  view.root.visible = !!view.motion && !!camera && lod !== LOD_DISTANCES.performance && p.id % 100 >= SQUAD_ON_FIELD;
   if (!view.root.visible || !view.motion || !camera) return;
   const at = benchSpot(p.id, p.team);
   const cheering = scored === p.team;

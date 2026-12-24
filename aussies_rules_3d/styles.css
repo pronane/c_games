@@ -309,11 +309,27 @@ body {
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
-  font-size: 12px;
-  letter-spacing: 1px;
-  opacity: 0.55;
+  max-width: min(62vw, 760px);
+  padding: 3px 12px;
+  border-radius: 12px;
+  background: rgba(8, 14, 24, 0.6);
+  font-size: 13px;
+  letter-spacing: 0.4px;
   text-align: center;
-  white-space: nowrap;
+}
+#hint:empty {
+  display: none;
+}
+/* What to do in practice: the thing to read, so large and clear of the map */
+#hint.lesson {
+  display: block;
+  top: 64px;
+  bottom: auto;
+  max-width: min(86vw, 820px);
+  padding: 10px 18px;
+  background: rgba(8, 14, 24, 0.82);
+  font-size: 17px;
+  line-height: 1.45;
 }
 
 /* ---------------------------------------------------------------- TOUCH */
