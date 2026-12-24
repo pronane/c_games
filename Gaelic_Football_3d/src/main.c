@@ -1066,7 +1066,7 @@ static float fightingForIt(const GamePlayer *p)
 static int kickTakeFor(int team, int idx, const GamePlayer *p, int *left)
 {
     static int review = -1;
-    int foot = idx % 4 == 3, take = KICK_RUN;
+    int foot = game_left_footed(idx), take = KICK_RUN;
     float dir = team == 0 ? 1.0f : -1.0f, ahead = team == 0 ? GAME_PITCH_LENGTH - p->x : p->x, side, wide;
     if (review < 0) review = getenv("GF_KICK_REVIEW") != NULL || getenv("GF_KICK_ONE") != NULL;
     *left = 0;

@@ -263,6 +263,50 @@ static void three_stay_up_and_kickouts_are_clear(void)
     check(inside == 0, "everybody is outside the 20 m line and arc when the keeper kicks out");
 }
 
+/* Owner, 24 Dec: a side that takes the ball off the other goes straight at them, and works it around the arc only
+ * once they are set and back; a man who calls a mark near goal points it; and a free from the right of the posts
+ * is taken by a left-footed man, from the left by a right-footed one. */
+static int marks_pointed, marks_near, frees_wide, frees_right_foot;
+static void watch_free(const GameState *g, int team, int player, int action, void *user)
+{
+    float off = (g->ball.z - GAME_PITCH_WIDTH * 0.5f) * (team == 0 ? 1.0f : -1.0f), d = game_distance_to_goal(team, g->ball.x, g->ball.z);
+    float vx = g->ball.velocity_x, across;
+    int *mark = (int *)user;
+    if (action != GAME_ACT_FREE_KICK || d > 46.0f) return;
+    across = fabsf(vx) > 1.0f ? g->ball.z + g->ball.velocity_z / fabsf(vx) * (team == 0 ? GAME_PITCH_LENGTH - g->ball.x : g->ball.x) : 999.0f;
+    if (*mark && d < 36.0f) { marks_near++; marks_pointed += fabsf(across - GAME_PITCH_WIDTH * 0.5f) < 8.0f; }
+    else if (!*mark && fabsf(off) > 7.0f) { frees_wide++; frees_right_foot += game_left_footed(player) == (off > 0.0f); }
+}
+
+static void counters_marks_and_frees(void)
+{
+    int seed, t, wins = 0, arc_before_set = 0, mark = 0;
+    marks_pointed = marks_near = frees_wide = frees_right_foot = 0;
+    for (seed = 0; seed < 40; seed++) {
+        static GameState g;
+        game_set_teams(&g, 0, 1, 9);
+        g.rng = 1000u + (unsigned)seed;
+        g.tactical_ai = g.ai_support = g.enforce_three_v_three = g.keeper_sweeper = 1;
+        game_set_tactical_shape(&g, 1, GAME_TACTIC_HIGH_PRESS);
+        game_start_half(&g, 1);
+        g.on_release = watch_free;
+        g.user = &mark;
+        for (t = 0; t < 14400; t++) {
+            int was = g.counter_on;
+            mark = g.restart_pending && g.mark_play_on;
+            game_update_two(&g, NULL, NULL, DT);
+            wins += g.counter_on && !was;
+            arc_before_set += g.counter_on && g.arc_time > 0.0f;
+        }
+        g.on_release = NULL;
+    }
+    printf("counters: %d, %d ticks around the arc before the defence was set; marks near goal pointed %d of %d; "
+           "wide frees off the right foot for that side %d of %d\n", wins, arc_before_set, marks_pointed, marks_near, frees_right_foot, frees_wide);
+    check(wins > 100 && arc_before_set == 0, "a side that wins the ball back goes straight at them until they are set");
+    check(marks_near > 0 && marks_pointed == marks_near, "a mark near goal is kicked at the posts");
+    check(frees_wide > 10 && frees_right_foot * 4 >= frees_wide * 3, "left-footers take frees from the right, right-footers from the left");
+}
+
 /* #1052: takers run to the ball, others jog clear, and every restart is taken in bounded time with the
  * opposition the full distance away. */
 static void nobody_teleports_at_restarts(void)
@@ -433,6 +477,7 @@ int main(void)
     runners_have_inertia();
     nobody_teleports_at_restarts();
     three_stay_up_and_kickouts_are_clear();
+    counters_marks_and_frees();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }

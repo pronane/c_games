@@ -422,6 +422,10 @@ typedef struct GameState {
     float team_possession_time[2];
     float tick_seconds;     /* length of the tick being stepped */
     float carry_budget;     /* #1050: seconds the CPU carrier wants to run with this ball */
+    int counter_on;         /* won off the other side in open play, and they are not back yet: go at them */
+    int poss_team;          /* the side that last had it in open play; -1 since a restart */
+    float poss_time;        /* seconds they have had it */
+    int kickout_to;         /* computer kick-outs: the man it is meant for; 0 not chosen */
     float arc_time;         /* seconds this attack has been worked around the scoring arc; 0 not at it */
     float arc_drive;        /* seconds left of a run at the gap */
     int arc_team;
@@ -473,6 +477,8 @@ float game_action_duration(int action);
 float game_action_contact(int action);
 GaelicRoleProfile game_role_profile(int player_index);
 GaelicCountyProfile game_county_profile(int county_index);
+/* One man in four kicks with his left. */
+int game_left_footed(int player_index);
 int game_carrier_steps(const GameState *game);
 int game_step_ring(const GameState *game);
 int game_solo_rhythm_due(const GameState *game);
