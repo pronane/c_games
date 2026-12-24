@@ -384,6 +384,43 @@ With the earlier Slakh runs this closes the question for now: retraining the not
 on synthetic or on real band material, has not improved real recordings. The separator change
 (BS-RoFormer SW, above) is the gain that holds up.
 
+## Mega 53 guitar specialist vs htdemucs_6s on BabySlakh (23 Dec 2026)
+
+Riley unchanged. First 60 s of the first 11 BabySlakh songs (CC BY 4.0, 16 kHz, upsampled
+to 44.1 kHz for the separators). Note F1: exact pitch, offsets ignored, ±50 ms and ±100 ms.
+The candidate is `bs_mega_53stem_guitar_mvsep.ckpt`, the single-stem guitar model behind the
+MVSEP 8.25 dB guitar score. The open 53-stem multi-model's own guitar stem is 2.57 dB on that
+leaderboard, below htdemucs_6s at 5.22 dB, so it was not run.
+
+Track00009 has no guitar notes in its first 60 s, so it is left out of the note and SDR means.
+Track00002 is kept: Riley scores 0 even on the true stem (a known sampled-patch miss).
+
+| guitar given to Riley | mean F1 ±50 ms | mean F1 ±100 ms | mean SDR | mean SI-SDR | separator time, 60 s, CPU |
+| --- | --- | --- | --- | --- | --- |
+| true guitar stem | 0.633 | 0.671 | — | — | — |
+| Demucs htdemucs_6s | 0.243 | 0.254 | 0.72 dB | −10.26 dB | 43 s |
+| **Mega 53 guitar specialist** | **0.492** | **0.517** | **5.23 dB** | **2.02 dB** | **404 s** |
+| unseparated mix | 0.296 | 0.301 | −6.28 dB | −6.14 dB | — |
+
+Mega wins SDR on all 10 songs with notes, and note F1 on 8 of 10. Track00005 goes the other
+way on F1 (0.449 to 0.403) even though its SDR rises (2.33 to 8.18 dB). On processors the
+specialist takes about 9 times as long as Demucs. It is not a six-stem model, so the app
+keeps Demucs for the other instruments.
+
+The Demucs F1 of 0.243 matches the earlier 11-song BabySlakh figure (0.243) on the separated
+guitar. The earlier run used whole songs; this one uses the first 60 s.
+
+Licence, checked at the source: Demucs issue #327, maintainer, 23 May 2022: "The model weights
+are not covered by the MIT license, and are provided only for scientific purposes." The Mega
+training repository is MIT (Copyright 2024 Roman Solovyev). The v1.0.21 release page does not
+add a separate weights licence, and the Hugging Face mirror used for the checkpoint has no
+licence field.
+
+Not the default: the mean gain is large, but the model is a guitar specialist rather than a
+drop-in six-stem separator, one song loses note F1, and CPU time is about 9× Demucs.
+`FRETWORK_SEPARATOR=mega` turns it on. Demucs stays selectable. The #93 full-band gate and the
+#84 user-recording lock were skipped: those private files are not on this machine.
+
 ## Separators compared on real recordings (17 Nov 2026)
 
 The same released Riley model, given the guitar from different separators. Two real-recording

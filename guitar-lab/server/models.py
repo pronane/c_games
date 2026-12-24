@@ -40,29 +40,43 @@ def capabilities():
                           'detail': 'Requires Basic Pitch and ONNX Runtime; uses bundled nmp.onnx or FRETWORK_BASIC_PITCH_MODEL. '
                                     'Optional guitar backends (riley, gaps) stay off unless FRETWORK_TRANSCRIBER is set.'},
         'separators': _separators(),
+        'mega_guitar': _mega_status(),
         'device_policy': default_policy(),
         'gpu': gpu_info(),
     }
 
 
+def _mega_status():
+    from . import mega_guitar
+    ok, detail = mega_guitar.status()
+    return {'name': mega_guitar.NAME, 'installed': ok, 'detail': detail,
+            'download': 'lazy on first use, or python -m server.mega_guitar install'}
+
+
 def _separators():
     from . import roformer
+    from . import mega_guitar
     ok, detail = roformer.status()
+    mega_ok, mega_detail = mega_guitar.status()
     return {'demucs': {'name': 'Demucs htdemucs_6s', 'used': 'on CPU (and on the graphics card when BS-RoFormer is not installed)'},
             'roformer': {'name': roformer.NAME, 'installed': ok, 'detail': detail,
                          'used': 'on the graphics card (more accurate on real recordings, slow on CPU)'},
+            'mega': {'name': mega_guitar.NAME, 'installed': mega_ok, 'detail': mega_detail,
+                     'used': 'opt-in guitar specialist (FRETWORK_SEPARATOR=mega); Demucs stays selectable'},
             'choice': os.getenv('FRETWORK_SEPARATOR', 'auto')}
 
 
 def choose_separator(policy=None):
-    """'roformer' or 'demucs' for a separation request.
+    """'mega', 'roformer' or 'demucs' for a separation request.
 
-    FRETWORK_SEPARATOR=demucs|roformer forces one. The default ('auto') uses BS-RoFormer SW when
+    FRETWORK_SEPARATOR=demucs|roformer|mega forces one. The default ('auto') uses BS-RoFormer SW when
     the request asks for the graphics card, one is usable and the model is installed: it gives
     the transcriber a much better guitar on real recordings (RESULTS.md) but is slow on CPU.
+    Mega stays opt-in: it wins the BabySlakh mean, but it is a guitar specialist, slower on CPU,
+    and one song lost note F1.
     """
     choice = os.getenv('FRETWORK_SEPARATOR', 'auto')
-    if choice in ('demucs', 'roformer'):
+    if choice in ('demucs', 'roformer', 'mega'):
         return choice
     from . import roformer
     if (policy or default_policy()) != 'cpu' and gpu_info()['available'] and roformer.status()[0]:
@@ -71,8 +85,25 @@ def choose_separator(policy=None):
 
 
 def run_separator(audio, sr, policy=None):
-    """Six sources from the chosen separator: ({stem: (n, 2)}, rate, provenance)."""
-    if choose_separator(policy) == 'roformer':
+    """Sources from the chosen separator: ({stem: (n, 2)}, rate, provenance)."""
+    chosen = choose_separator(policy)
+    if chosen == 'mega':
+        # Mega is a guitar specialist, not a six-stem model. Keep Demucs for the
+        # other instruments, and put the Mega guitar in front of Riley.
+        from . import mega_guitar
+        stems, rate, provenance = run_demucs(audio, sr, policy)
+        mega_stems, mega_rate, mega_prov = mega_guitar.separate(audio, sr)
+        guitar = mega_stems['guitar']
+        if mega_rate != rate:
+            import librosa
+            guitar = librosa.resample(guitar.T, orig_sr=mega_rate, target_sr=rate).T.astype(np.float32)
+        n = min(len(stems['guitar']), len(guitar))
+        stems = {name: audio_[:n] for name, audio_ in stems.items()}
+        stems['guitar'] = guitar[:n]
+        provenance = dict(provenance, guitar_model=mega_prov['model'], guitar_sha256=mega_prov['sha256'],
+                          residual=True, model=f"{provenance['model']}+{mega_prov['model']}")
+        return stems, rate, provenance
+    if chosen == 'roformer':
         from . import roformer
         return roformer.separate(audio, sr)
     return run_demucs(audio, sr, policy)

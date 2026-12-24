@@ -29,6 +29,7 @@ MAX_BYTES = 40 * 1024 * 1024
 from .runtime import ROOT, LOCK, EXECUTOR, TTL_SECONDS
 from . import songs
 from . import tabs
+from . import companion
 JOBS = {}
 
 
@@ -72,6 +73,7 @@ async def lifespan(app):
             await asyncio.sleep(30)
             cleanup()
             songs.cleanup()
+            companion.cleanup()
     task = asyncio.create_task(sweep())
     yield
     task.cancel()
@@ -87,6 +89,7 @@ async def lifespan(app):
 app = FastAPI(title='Fretwork analysis engine', lifespan=lifespan)
 app.include_router(songs.router)
 app.include_router(tabs.router)
+app.include_router(companion.router)
 
 
 def client(x_fretwork_client: str | None):
@@ -609,7 +612,8 @@ UI_DIR = Path(os.getenv('FRETWORK_UI_DIR', Path(__file__).resolve().parents[1]/'
 # as text/plain; browsers then refuse to run the studio ("Expected a JavaScript module").
 # Set the web types explicitly so the studio loads on every machine.
 WEB_TYPES = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html',
-             '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm',
+             '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+             '.svg': 'image/svg+xml', '.wasm': 'application/wasm',
              '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
              '.sf2': 'application/octet-stream', '.png': 'image/png', '.ico': 'image/x-icon'}
 

@@ -48,7 +48,7 @@ left, right = ranges(fixture(mixed=True))
 assert left > .04 and right < 1e-6, (left, right)
 model = load_glb(root / 'assets/models/gaelic_player.glb')
 report = motion.measure(*model, frames=60)
-assert len(report['shorts']) == 9
+assert len(report['shorts']) == 11
 for item in report['shorts']:
     for side in item['sides'].values():
         assert math.isfinite(side['mean_thigh_local_y_range_m'])

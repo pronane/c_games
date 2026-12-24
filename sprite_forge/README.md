@@ -5,6 +5,8 @@ A character sprite + 3D pipeline with a visual UI. The 2D core and C/raylib load
 Tkinter UI, SPEC mode, the procedural rigged mannequin, GLB/FBX export, `character.ini`, `atlas.json` and
 game exporters.
 
+Where Sprite Forge fits next to Mixamo, Meshy, Rodin, Aseprite, TexturePacker and other tools: [`docs/COMPARISON.md`](docs/COMPARISON.md).
+
 ## New in v11.5: film a move set, pick a game type, drop the character in
 
 v11.4 stored one clip for every game. v11.5 is the rest of that idea: your own movement as the
@@ -1026,6 +1028,11 @@ skin, jersey, shorts, socks and boots along clean lines, reduces each to a trian
 limb directions and lengths to the game's bind pose, finds the fingers, adds the helper joints the shared motion engine drives
 (`am_rig_*` in `shared/arena_motion`: collarbones, twist, elbows, knees, hips, toes, fingers), bakes one compact skin texture, and
 shapes a hurling helmet to the player's own head. `Hurling_3d/tools/build_meshy_squad.py` is the first user.
+
+**`sforge/squadfit.py`** does the same for footballers on the 52-joint skeleton (real finger joints). It cuts one sleeved kit on
+every hero, lifts the cloth off the body with skin or shorts underneath, cleans bands and trim off bare skin, and carries the
+fingers onto the skeleton's own. `tools/fit_squad52.py` stores the results, eleven players, in
+`library_owned/src/meshy/fitted/squad52`. `Gaelic_Football_3d/tools/build_sforge_players.py` is the first user.
 
 **`sforge/clipfit.py`** puts a Meshy motion take on a game's own joints. It keeps the game's clip length, frame count, ball-contact
 time and stride phase, cuts loops at the best matching stride, and keeps the hurley in the hands.

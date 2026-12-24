@@ -19,6 +19,8 @@ npm ci
 npm run dev -- --port 5173
 ```
 
+Phone companion WebSockets need the `websockets` package (`server/requirements.txt`). Home LAN / HTTPS for a phone is described in [PHONE_LAN.md](../PHONE_LAN.md).
+
 The explicit ONNX installation avoids the TensorFlow dependency pulled by Basic Pitch 0.4.0's Linux/Python 3.11 package metadata. The bundled `basic_pitch/saved_models/icassp_2022/nmp.onnx` is used; override with `FRETWORK_BASIC_PITCH_MODEL=/absolute/path/nmp.onnx` if needed. Optional-runtime warnings from Basic Pitch about TensorFlow/CoreML/TFLite are expected: ONNX works without them. No inference-time model downloads.
 
 Basic Pitch stays the default note model. Riley (`guitar-fl`), GAPS and YourMT3+ are built into the engine (`server/riley`, `server/yourmt3`, adapted from their MIT and Apache-2.0 releases) and can be picked per song or take from the studio's **Note detector** drop-down. Their checkpoints (~100 MB and ~560 MB) download from Hugging Face the first time each is used.
@@ -71,6 +73,24 @@ python -m server.roformer install     # downloads the checkpoint and checks its 
 without a stated licence: fine for your own use, check before distributing it. Keep
 `audio-separator` out of environments that also install Music-Source-Separation-Training: its
 requirements downgrade `librosa`, `beartype` and `rotary-embedding-torch`.
+
+### Mega 53 guitar specialist (opt-in)
+
+`FRETWORK_SEPARATOR=mega` keeps Demucs for the other instruments and replaces the guitar stem
+with the MVSep Mega 53 guitar specialist. On the first 60 s of 10 BabySlakh songs, Riley note
+F1 at ±50 ms went from 0.243 to 0.492. CPU time was about 9× Demucs, and one song lost F1, so
+this is not the default. The checkpoint downloads on first use:
+
+```bash
+pip install -r server/requirements-mega.txt
+python -m server.mega_guitar install
+```
+
+The training repository is MIT. The release page does not state a separate weights licence.
+See `benchmarks/regression/RESULTS.md`.
+
+After separation the song also has a `backing` track: the song minus the guitar. Play-along
+code can call `backingTrackUrl`, `loadBackingTrack` and `stretchBacking` in `src/backingTrack.ts`.
 
 ## Instrument profiles
 

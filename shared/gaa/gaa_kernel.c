@@ -23,12 +23,12 @@ static const GaaSportProfile GAA_PROFILE_GAELIC = {
 
 static const GaaSportProfile GAA_PROFILE_HURLING = {
     GAA_KERNEL_SPORT_HURLING,
-    140.0f, 85.0f, 6.4f, 2.44f,
+    140.0f, 85.0f, 6.5f, 2.5f,
     20.0f, 13.0f, 65.0f, 20.0f, 0.0365f, 9.8f,
     4, 1.9f, 15, 5, 5, 600.0f,
     3, 1,
-    2.5f, 8.0f, 0.85f, 3.0f,
-    27.0f, 36.0f, 52.0f, 18.0f, 74.0f, 50.0f,
+    5.0f, 8.0f, 0.85f, 3.0f,
+    27.0f, 36.0f, 52.0f, 18.0f, 74.0f, 13.0f,
     4.0f, 8.2f,
     0.048f, 0.055f, 0.018f, 0.04f, 0.05f,
     300.0f, 35.0f, 10.0f, 600.0f,

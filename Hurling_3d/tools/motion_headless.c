@@ -608,20 +608,20 @@ static int validate_hip_inertial(void)
 
 static int validate_hurley_contact(void)
 {
-    static const int acts[5] = {
-        GAME_ACT_SOLO, GAME_ACT_PICKUP, GAME_ACT_GROUND_KICK, GAME_ACT_KICK, GAME_ACT_KICKOUT
+    static const int acts[6] = {
+        GAME_ACT_SOLO, GAME_ACT_PICKUP, GAME_ACT_GROUND_KICK, GAME_ACT_KICK, GAME_ACT_KICKOUT, GAME_ACT_FREE_KICK
     };
-    static const char *names[5] = {
-        "solo", "pickup", "ground_kick", "kick", "kickout"
+    static const char *names[6] = {
+        "solo", "pickup", "ground_kick", "kick", "kickout", "free (lift and strike)"
     };
     game_init(&game);
-    for (int ai = 0; ai < 5; ai++) {
+    for (int ai = 0; ai < 6; ai++) {
         int act = acts[ai];
         AnimState *s = &as[9];
         GamePlayer *p = &game.players[0][9];
         float dur = game_action_duration(act);
         float contact = game_action_contact(act);
-        float minBasToBall = 99.0f, maxWristArmErr = 0.0f;
+        float minBasToBall = 99.0f, maxWristArmErr = 0.0f, atContact = 0.0f, backswing = 0.0f;
         memset(as, 0, sizeof as);
         game.ball_team = 0; game.ball_player = 9;
         game.ball_on_hurley = (act == GAME_ACT_SOLO);
@@ -635,6 +635,7 @@ static int validate_hurley_contact(void)
             Vector3 bas, ball, sh, el, wr, rawArmL1, rawArmL2;
             float l1, l2, d1, d2;
             p->action = act;
+            p->release_speed = 30.0f;
             p->action_time = (contact > 0.01f && step == 10) ? contact : u * dur;
             desiredClip(0, 9, p, s, 1.0f / 30.0f, &clip, &t);
             worldDrawSerial++;
@@ -642,9 +643,13 @@ static int validate_hurley_contact(void)
             poseCharacter(s, clip, t, 1.0f / 30.0f);
             bas = hurleyBasWorld(s, p, poseYaw(s, p));
             ball = carriedBall(0, 9);
+            /* the taker of a dead ball is drawn beside it: standToBall() moves him, so measure from his own mark */
+            if (act == GAME_ACT_GROUND_KICK) ball = Vector3Add(ball, GROUND_MARK);
             {
                 float d = Vector3Distance(bas, ball);
                 if (d < minBasToBall) minBasToBall = d;
+                if (step == 10) atContact = d;
+                if (step == (act == GAME_ACT_FREE_KICK ? 8 : 4)) backswing = d;
             }
             sh = s->pose[boneArmUR].translation;
             el = s->pose[boneArmLR].translation;
@@ -662,10 +667,10 @@ static int validate_hurley_contact(void)
                 float simulated[3], visual[3];
                 lastCarriedBall = ball;
                 lastCarriedTeam = 0; lastCarriedPlayer = 9;
-                lastCarriedTime = headlessClock;
-                game.ball.x = HL + bas.x + 0.08f;
-                game.ball.z = HW + bas.z + 0.14f;
-                game.ball.height = fmaxf(bas.y - 0.05f, BALL_R);
+                lastCarriedTime = ballClock;
+                game.ball.x = HL + ball.x + 0.08f;
+                game.ball.z = HW + ball.z + 0.14f;
+                game.ball.height = fmaxf(ball.y - 0.05f, BALL_R);
                 game.ball.in_flight = 1; game.ball_team = -1; game.ball_player = -1;
                 onRelease(&game, 0, 9, GAME_ACT_KICK, NULL);
                 simulated[0] = game.ball.x - HL; simulated[1] = game.ball.height; simulated[2] = game.ball.z - HW;
@@ -677,9 +682,15 @@ static int validate_hurley_contact(void)
                 game.ball_team = 0; game.ball_player = 9;
             }
         }
-        printf("hurley_contact act=%s min_bas_ball_m=%.4f max_attach_err_m=%.4f\n",
-               names[ai], minBasToBall, maxWristArmErr);
+        printf("hurley_contact act=%s min_bas_ball_m=%.4f max_attach_err_m=%.4f backswing_m=%.3f contact_m=%.3f\n",
+               names[ai], minBasToBall, maxWristArmErr, backswing, atContact);
         if (minBasToBall > 0.12f || maxWristArmErr > 0.03f) return 0;
+        /* A strike: the ball is clear of the hurley while he draws it back, and meets it on the contact frame. It was
+         * once glued to the bas throughout, which made the distance nought and the ball look flung. */
+        if (contact > 0.01f && (atContact > 0.12f || backswing < 0.30f)) {
+            fprintf(stderr, "%s: the hurley does not swing through the ball\n", names[ai]);
+            return 0;
+        }
     }
     return 1;
 }
@@ -712,6 +723,115 @@ static int validate_paired_contact(void)
     }
     printf("paired_contact max_contact=%.3f max_bank=%.4f\n", maxContact, maxBank);
     return maxContact > 0.5f && maxBank > 0.03f;
+}
+
+/* #1047: a hook, a block-down and a tackle, played by the game itself. Nothing may move the ball before the defender's
+ * hurley has got there, and it has to have got there when the game says it did. */
+static int validate_duels(void)
+{
+    static const struct { const char *name; float dx, dz; int strike; int event; } CASE[3] = {
+        { "hook", 1.35f, 0.30f, 1, GAME_EVENT_HOOK }, { "block", -1.50f, 0.25f, 1, GAME_EVENT_BLOCK_DOWN },
+        { "tackle", -1.45f, 0.35f, 0, GAME_EVENT_TACKLE } };
+    const float dt = 1.0f / 60.0f;
+    int c;
+    for (c = 0; c < 3; c++) {
+        unsigned seed;
+        float gap = -1.0f;
+        int ticks = 0;
+        for (seed = 1; seed < 60 && gap < 0.0f; seed++) {
+            GamePlayer *def = &game.players[0][6], *att = &game.players[1][9];
+            AnimState *sd = &as[6], *sa = &as[GAME_TEAM_SIZE + 9];
+            int k;
+            game_init(&game);
+            memset(as, 0, sizeof as);
+            game.tactical_ai = 1;
+            game.rng = seed * 7919u;
+            game.selected_player = 6; game.team_selected[1] = 9;
+            for (k = 0; k < GAME_TEAM_SIZE; k++) { game.players[0][k].x = 6.0f; game.players[1][k].x = 134.0f; }
+            att->x = 70.0f; att->z = 44.0f; att->facing_x = -1.0f; att->facing_z = 0.0f;
+            def->x = 70.0f + CASE[c].dx; def->z = 44.0f + CASE[c].dz;
+            def->facing_x = CASE[c].dx > 0 ? -1.0f : 1.0f; def->facing_z = 0.0f;
+            game.ball_team = game.prev_ball_team = 1; game.ball_player = game.prev_ball_player = 9;
+            game.ball.x = att->x; game.ball.z = att->z; game.ball.height = 1.05f;
+            for (ticks = 0; ticks < 60; ticks++) {
+                GameInput home = { 0 }, away = { 0 };
+                GamePlayer *who[2];
+                AnimState *st[2];
+                Vector3 meet;
+                int had = game.ball_team == 1, m, started = game.duel_kind != GAME_DUEL_NONE;
+                who[0] = att; who[1] = def; st[0] = sa; st[1] = sd;
+                away.kick = CASE[c].strike && ticks == 2;
+                home.tackle = ticks == (CASE[c].strike ? 5 : 2);
+                /* where his hurley is as this tick begins, and what it is for */
+                meet = started ? sd->duelAt : (Vector3){ 0 };
+                game_update_two(&game, &home, &away, dt);
+                if (game.restart_pending) break;
+                if (game.event == (GameEvent)CASE[c].event && had && game.ball_team != 1) {
+                    if (!started) { fprintf(stderr, "%s settled before the swing\n", CASE[c].name); return 0; }
+                    gap = Vector3Distance(hurleyBasWorld(sd, def, poseYaw(sd, def)), meet);
+                    break;
+                }
+                worldDrawSerial++;
+                headlessClock += dt;
+                for (m = 0; m < 2; m++) {
+                    int clip; float t, yaw = yawOf(who[m]->facing_x, who[m]->facing_z);
+                    st[m]->yawInit = 1; st[m]->bodyYaw = st[m]->faceYaw = yaw; st[m]->speed = 1.0f;
+                    desiredClip(1 - m, m ? 6 : 9, who[m], st[m], dt, &clip, &t);
+                    poseCharacter(st[m], clip, t, dt);
+                    if (!m && game.ball_team == 1) ballDrawPos = carriedBall(1, 9);
+                }
+            }
+        }
+        printf("duel %s settles %.2f s after the swing starts, hurley %.3f m from its mark\n", CASE[c].name,
+               (ticks - (CASE[c].strike ? 5 : 2)) * dt, gap);
+        if (gap < 0.0f || gap > 0.25f || ticks < 8) return 0;
+    }
+    return 1;
+}
+
+/* Shots across a goalkeeper: his hurley has to be where the ball is as it reaches him, and a wide one makes him dive. */
+static int validate_saves(void)
+{
+    static const struct { float z, y; int dives; } SHOT[4] = { { 0.2f, 1.0f, 0 }, { 1.0f, 1.3f, 0 }, { -2.3f, 0.6f, 1 }, { 2.6f, 1.6f, 1 } };
+    const float dt = 1.0f / 60.0f;
+    int team, k;
+    for (team = 0; team < 2; team++) for (k = 0; k < 4; k++) {
+        AnimState *s = &as[team * GAME_TEAM_SIZE];
+        GamePlayer *p = &game.players[team][0];
+        float in = team == 0 ? 1.0f : -1.0f, upright, lowest = 9.0f, gap;
+        Vector3 bas, at;
+        int step;
+        game_init(&game);
+        memset(as, 0, sizeof as);
+        p->x = team == 0 ? 1.5f : GAME_PITCH_LENGTH - 1.5f; p->z = HW; p->facing_x = in; p->facing_z = 0.0f;
+        game.ball_team = game.ball_player = -1;
+        game.ball.in_flight = 1;
+        game.ball.velocity_x = -in * 28.0f;
+        for (step = 0; step < 60; step++) {
+            float left = 0.5f - step * dt, px = p->x, pz = p->z;
+            int clip; float t;
+            if (left < 0.0f) break;
+            game.ball.x = p->x + in * 28.0f * left;
+            game.ball.z = p->z + SHOT[k].z;
+            game.ball.height = SHOT[k].y;
+            game.ball.velocity_y = 0.5f * GAME_BALL_GRAVITY * left;      /* arrives at the height it is at now */
+            s->yawInit = 1; s->bodyYaw = s->faceYaw = yawOf(in, 0.0f); s->speed = 0.0f;
+            watchShot(team, s, dt);
+            pz += saveStep(s, p); (void)px;
+            desiredClip(team, 0, p, s, dt, &clip, &t);
+            worldDrawSerial++; headlessClock += dt;
+            poseCharacter(s, clip, t, dt);
+            lowest = fminf(lowest, s->pose[boneHead].translation.y);
+            if (step == 0) upright = lowest;
+        }
+        bas = hurleyBasWorld(s, p, poseYaw(s, p));
+        bas.z += saveStep(s, p);
+        at = W(p->x + in * 0.55f, SHOT[k].y, p->z + SHOT[k].z);
+        gap = Vector3Distance(bas, at);
+        printf("save team=%d across=%.1f high=%.1f: hurley %.3f m from the ball, head down %.2f m\n", team, SHOT[k].z, SHOT[k].y, gap, upright - lowest);
+        if (gap > 0.35f || (SHOT[k].dives && upright - lowest < 0.20f) || (!SHOT[k].dives && upright - lowest > 0.35f)) return 0;
+    }
+    return 1;
 }
 
 typedef struct {
@@ -783,7 +903,9 @@ static int hur_adapter_init(void *ctx, const AMCaptureConfig *cfg)
             "{\"event_type\": \"release\", \"action\": \"strike\", \"min_count\": 1, \"max_count\": 1}"
             "], "
             "\"contact_windows\": ["
-            "{\"event_type\": \"action_start\", \"action\": \"strike\", \"joint\": \"hurley_bas\", "
+            /* the ball is in the hand as the swing starts; where the hurley meets
+             * it is measured at contact by validate_hurley_contact */
+            "{\"event_type\": \"action_start\", \"action\": \"strike\", \"joint\": \"left_wrist\", "
             "\"min_offset_s\": 0.0, \"max_offset_s\": 0.04, \"max_dist_m\": 0.20, \"require_sample_in_window\": true}"
             "]}";
     } else {
@@ -897,17 +1019,18 @@ static int hur_adapter_pose(void *ctx, int frame, int sim_tick, double sim_time)
 {
     HurCaptureAdapter *ad = (HurCaptureAdapter *)ctx;
     const GamePlayer *p = &ad->g.players[0][9];
-    AnimState *s = &ad->s;
+    AnimState *s = &as[9];      /* the squad's own slot, as in the game: the free hand and the cradle look him up there */
     GameState savedGame = game;
     int clip = C_IDLE;
     float t = 0.0f;
     float dt = 1.0f / 30.0f;
     float yaw;
-    Vector3 bas, rw, ball;
+    Vector3 bas, rw, lw, ball;
     char jbuf[320];
     float ap[3], pp[3];
 
     game = ad->g;
+    *s = ad->s;
     {
         float face = yawOf(p->facing_x, p->facing_z);
         if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
@@ -926,13 +1049,14 @@ static int hur_adapter_pose(void *ctx, int frame, int sim_tick, double sim_time)
     yaw = poseYaw(s, p);
     bas = hurleyBasWorld(s, p, yaw);
     rw = boneWorld(s, boneHandR, p->x, p->z, yaw);
+    lw = boneWorld(s, boneHandL, p->x, p->z, yaw);
     if (game.ball_team == 0 && game.ball_player == 9) {
-        as[9] = *s;
         ball = carriedBall(0, 9);
     } else {
         ball = W(game.ball.x, game.ball.height, game.ball.z);
     }
     game = savedGame;
+    ad->s = *s;
 
     if (!ad->is_strike && p->action == GAME_ACT_SOLO) ad->pose_samples++;
     /* Keep actor, prop and joints in the same centered render-world frame.
@@ -940,8 +1064,8 @@ static int hur_adapter_pose(void *ctx, int frame, int sim_tick, double sim_time)
     ap[0] = p->x - HL; ap[1] = 0.0f; ap[2] = p->z - HW;
     pp[0] = ball.x; pp[1] = ball.y; pp[2] = ball.z;
     snprintf(jbuf, sizeof jbuf,
-             "{\"hurley_bas\": [%.4f, %.4f, %.4f], \"right_wrist\": [%.4f, %.4f, %.4f]}",
-             bas.x, bas.y, bas.z, rw.x, rw.y, rw.z);
+             "{\"hurley_bas\": [%.4f, %.4f, %.4f], \"right_wrist\": [%.4f, %.4f, %.4f], \"left_wrist\": [%.4f, %.4f, %.4f]}",
+             bas.x, bas.y, bas.z, rw.x, rw.y, rw.z, lw.x, lw.y, lw.z);
     if (ad->trace.active) {
         am_sync_trace_add_sample(&ad->trace, sim_tick, sim_time, 1, s->clip, s->t, ap, pp, jbuf);
     }
@@ -1033,6 +1157,8 @@ int main(int argc, char **argv)
         !validate_hip_inertial() ||
         !validate_hurley_contact() ||
         !validate_paired_contact() ||
+        !validate_duels() ||
+        !validate_saves() ||
         !validate_sliotar_in_hand()) {
         fprintf(stderr, "Hurling motion model check failed\n");
         return 1;
