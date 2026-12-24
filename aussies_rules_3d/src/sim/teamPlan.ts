@@ -74,9 +74,14 @@ const LEAD_OPTIONS = [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [7, 7], [7, -7],
 /** More room than this is no extra use to him. */
 const OPEN_ENOUGH_METRES = 12;
 
-/** Where a man is marked from: a step or two goal-side of where he is about to be. */
-export function markingSpot(target: PlayerState, difficulty: Difficulty): { x: number; z: number } {
-  const cushion = difficulty === 'afl' ? 2.3 : difficulty === 'club' ? 2.5 : 3.0;
+/** With the ball this far off a defender starts to drop away from his man, to see both. */
+const LOOSE_FROM_METRES = 45;
+const LOOSE_AT_MOST = 3;
+
+/** Where a man is marked from: a step or two goal-side of where he is about to be, more while the ball is far away. */
+export function markingSpot(target: PlayerState, difficulty: Difficulty, ball?: { x: number; z: number }): { x: number; z: number } {
+  const off = ball ? Math.hypot(ball.x - target.x, ball.z - target.z) - LOOSE_FROM_METRES : 0;
+  const cushion = (difficulty === 'afl' ? 2.3 : difficulty === 'club' ? 2.5 : 3.0) + Math.min(LOOSE_AT_MOST, Math.max(0, off * 0.15));
   const ahead = difficulty === 'afl' ? 0.4 : difficulty === 'club' ? 0.25 : 0;
   const x = target.x + target.vx * ahead;
   const z = target.z + target.vz * ahead;
@@ -254,9 +259,9 @@ export class TeamPlan {
                 ? 0.25
                 : p.role === 'midfielder' || p.role === 'ruck'
                   ? 0.25
-                  : p.role === 'fullback' && ballDistFromOwnGoal > 48
+                  : p.role === 'fullback' && ballDistFromOwnGoal > 59
                     ? -0.85
-                    : p.role === 'keyDefender' && ballDistFromOwnGoal > 60
+                    : p.role === 'keyDefender' && ballDistFromOwnGoal > 74
                       ? -0.45
                       : 0.08;
             const fatigue = p.stamina * 0.12;
@@ -339,20 +344,15 @@ export class TeamPlan {
               !assigned.has(p.id) &&
               (p.role === 'keyForward' || p.role === 'fullForward' || p.role === 'halfForward')
           );
-          const pocketSpots = [
-            clampInside(Math.min(attackGoal - dir * 16, Math.max(anchor.x + dir * 24, dir * 42)) * (dir === 1 ? 1 : 1), side * 18, 9),
-            clampInside(Math.min(attackGoal - dir * 18, Math.max(anchor.x + dir * 28, dir * 52)) * (dir === 1 ? 1 : 1), -side * 22, 9),
-          ];
           // Correct clamping toward attacking goal regardless of team direction:
           const clampForwardX = (rawX: number, minGoalDist: number) =>
             dir === 1
               ? Math.min(attackGoal - minGoalDist, rawX)
               : Math.max(attackGoal + minGoalDist, rawX);
           const leadTargets = [
-            clampInside(clampForwardX(Math.max(anchor.x * dir, 16) * dir + dir * 24, 16), side * 18, 9),
-            clampInside(clampForwardX(Math.max(anchor.x * dir, 22) * dir + dir * 30, 14), -side * 22, 9),
+            clampInside(clampForwardX(Math.max(anchor.x * dir, 26) * dir + dir * 26, 16), side * 18, 9),
+            clampInside(clampForwardX(Math.max(anchor.x * dir, 30) * dir + dir * 32, 14), -side * 22, 9),
           ];
-          void pocketSpots;
           leadTargets.slice(0, leadQuota).forEach((wanted, idx) => {
             const spot = opening(wanted, team);
             const avail = forwards.filter((p) => !assigned.has(p.id));
@@ -388,7 +388,7 @@ export class TeamPlan {
       // They stay with him while the ball is loose too, and only leave him to go and win it.
       const defending = carrier ? !attack : this.lastPossessingTeam !== null && this.lastPossessingTeam !== team;
       if (defending) {
-        const markRange = difficulty === 'afl' ? 68 : difficulty === 'club' ? 58 : 45;
+        const markRange = difficulty === 'afl' ? 84 : difficulty === 'club' ? 71 : 55;
         const opponents = activePlayers.filter(
           (p) => p.team !== team && p.id !== carrier?.id && Math.abs(p.x - defendGoal) < markRange
         );
@@ -398,7 +398,7 @@ export class TeamPlan {
         // Best pairs first, over the whole back line: the man he has, then the nearest, then the most dangerous.
         const pairs = defenders
           .flatMap((defender) => opponents.map((target) => {
-            const spot = markingSpot(target, difficulty);
+            const spot = markingSpot(target, difficulty, b);
             const kept = previous.get(defender.id)?.targetId === target.id ? KEEP_HIS_MAN_METRES : 0;
             return { defender, target, spot, cost: Math.hypot(spot.x - defender.x, spot.z - defender.z)
               + Math.abs(target.x - defendGoal) * DANGER_WEIGHT - kept };
@@ -432,8 +432,8 @@ export class TeamPlan {
           const slot = slotOf(p);
           const coverX =
             p.role === 'fullback'
-              ? defendGoal + dir * (attack ? 24 : 15)
-              : defendGoal + dir * (attack ? 38 : 26);
+              ? defendGoal + dir * (attack ? 34 : 15)
+              : defendGoal + dir * (attack ? 50 : 28);
           const coverZ = p.role === 'fullback' ? 0 : slot === 1 ? -15 : 15;
           const spot = clampInside(coverX, coverZ, 5);
           assigned.add(p.id);

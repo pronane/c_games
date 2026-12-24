@@ -47,7 +47,7 @@ Reports, order-offs, blood rules and tribunal matters (Laws 22 to 24) are out of
 
 | Was | Now |
 |---|---|
-| The last-disposal law stopped 19 m from the middle of the ground. | It runs to the 50 m arcs. On this ground they meet the boundary level with the goals, so it covers the whole side of the field. |
+| The last-disposal law stopped 19 m from the middle of the ground. | It runs to the 50 m arcs. The arcs meet the boundary well up the ground. |
 | A defender's kick through his own goals scored a **goal**. | A behind (16.1.2(e)). |
 | Running the ball over the goal line did nothing. | A behind (16.1.2(d)). |
 | The siren cut off a set shot, or a kick in the air. | It is settled first (16.5). |
@@ -57,6 +57,6 @@ Reports, order-offs, blood rules and tribunal matters (Laws 22 to 24) are out of
 
 ## The ground
 
-The goal line is 69 m from the middle, but the oval runs to 85.5 m, so there are 16 m of field behind
-each goal. On a real ground the goal line is on the boundary, and a ball past it outside the behind posts is
-out. Here play goes on. Moving the goals changes every distance in the game, so it is the owner's decision.
+The goal line is 85 m from the middle, 170 m from goal to goal, and the behind posts stand on the boundary line.
+Until 24 December 2026 it was 69 m, with 16 m of field behind each goal. The posts are placed from the same number
+the rules use (`placeGoals`).

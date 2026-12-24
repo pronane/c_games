@@ -243,7 +243,7 @@ export function stepSpectatorCamera(
   const ahead = Math.hypot(aheadX, aheadZ);
   const most = play.strict ? TARGET_LEAN : MAX_LOOK_AHEAD;
   if (ahead > most) { aheadX *= most / ahead; aheadZ *= most / ahead; }
-  const tgt2 = clampInside(clamp(b.x + aheadX, -80, 80), clamp(b.z + aheadZ, -68, 68), 2);
+  const tgt2 = clampInside(clamp(b.x + aheadX, -84, 84), clamp(b.z + aheadZ, -68, 68), 2);
   // Near the camera-side wing, aim a little infield: more ground, less dugout roof.
   const nearWing = clamp((tgt2.z - 45) / 25, 0, 1);
   const base = MODE_PARAMS[s.context];
