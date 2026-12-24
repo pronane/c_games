@@ -15,7 +15,9 @@
 #define GAME_KICKOUT_ARC_RADIUS GAA_CLEARANCE_RADIUS
 #define GAME_FREE_RADIUS 20.0f        /* m everyone stays from a free or a 65 (rule 2.4) */
 #define GAME_PUCKOUT_TRAVEL 13.0f     /* m a puck-out goes before a team-mate may play it (rule 2.6) */
-#define GAME_DISSENT_ADVANCE 13.0f    /* m (rule 6.4) */
+#define GAME_DISSENT_ADVANCE 30.0f    /* m (rule 6.4, from 28 March 2026; it was 13) */
+#define GAME_HOLD_SECONDS 3.0f        /* rule 1.7 (a), 4.1: held in the hand no longer than four steps take. The guide gives no seconds */
+#define GAME_EXTRA_TIME_SUBS 3        /* specification 2.3 (ii) */
 #define GAME_65M_LINE 65.0f
 #define GAME_LARGE_RECT_DEPTH GAA_LARGE_RECT_DEPTH
 #define GAME_LARGE_RECT_HALF GAA_LARGE_RECT_HALF
@@ -214,6 +216,7 @@ typedef struct GamePlayer {
     int off;                /* 0 on the pitch, 1 sin bin, 2 sent off */
     float sin_bin;          /* real seconds left in the sin bin */
     int fouls_committed;
+    int charges;            /* rule 5.11: into the back or over the shoulder; the second is a caution */
     float stamina;          /* v3.4: 0..1, drained by sprinting */
     /* #1050: how fast the player really moved last tick (m/s), so that a catch, pickup, kick
      * or hand-pass carries on from it instead of stopping him dead. */
@@ -370,6 +373,9 @@ typedef struct GameState {
     int auto_subs_enabled;
     int throw_in_enforce;
     int throw_in_active;
+    int throw_in_man[2];    /* who contests it, one from each side */
+    float hold_time;        /* s the ball has been in the carrier's hand (rule 1.7 (a)) */
+    int line_free;          /* a free from the middle of the 20 m line for a technical foul in the large rectangle (2.4 (c)) */
     int extra_time_enabled;
     int shootout_active;
     int shootout_round;
