@@ -88,7 +88,9 @@ enum { C_RUN, C_DROP_KICK, C_CATCH, C_IDLE, C_KICK_RUN, C_HAND_PASS, C_KICK_OUT,
        /* v11.42: optional slots for the Meshy clips in meshy_clips.h (names filled by initClipNames) */
        C_MZ_0, C_MZ_SHOOT_POINT = C_MZ_0 + 9, C_MZ_LOW_KICK = C_MZ_0 + 10, C_MZ_LEAP_CATCH = C_MZ_0 + 11,
        C_MZ_LAST = C_MZ_0 + 15,
-       C_MZ_SPRINT, C_MZ_CARRY, C_MZ_SIDESTEP, C_MZ_STOP, C_MZ_CHANGE_DIR,
+       C_MZ_SPRINT, C_MZ_CARRY, C_MZ_SIDESTEP, C_MZ_STOP, C_MZ_CHANGE_DIR, C_MZ_HOOK_KICK, C_MZ_OUTSIDE_KICK,
+       /* the same kicks off the left foot, mirrored from the clips above when the player loads */
+       C_LEFT_KICK_0, C_LEFT_KICK_LAST = C_LEFT_KICK_0 + 4,
        C_COUNT };
 #define C_REQUIRED C_MZ_0     /* clips the player must have; the Meshy slots are optional */
 static const char *CLIP_NAMES[C_COUNT] = {
@@ -97,6 +99,20 @@ static const char *CLIP_NAMES[C_COUNT] = {
     "kick_place", "hook", "head_hit", "hit_react", "knocked_down", "trip", "stumble",
     "pushed", "tackle_reach", "celebrate_jump", "jog", "sidestep", "toe_lift", "solo_left",
     "keeper_high_catch", "keeper_scoop", "keeper_idle"
+};
+
+/* Kicks from the hand in open play (drawing only: the simulation decides when, where and how hard). */
+#define KICK_SHORT 22.0f     /* m/s off the boot: about one pass in five is shorter, one in three longer */
+#define KICK_FAR 26.0f
+enum { KICK_RUN, KICK_JAB, KICK_LONG, KICK_SHOT, KICK_HOOK, KICK_OUTSIDE, KICK_TAKES };
+typedef struct { int clip, left; float start, contact, end; } KickTake;
+static const KickTake KICK_CLIPS[KICK_TAKES] = {
+    [KICK_RUN]     = { C_KICK_RUN,        C_LEFT_KICK_0,     0.10f, 0.43f, 1.15f },   /* the everyday drop punt */
+    [KICK_JAB]     = { C_KICK_RUN,        C_LEFT_KICK_0,     0.16f, 0.43f, 0.50f },   /* short pass: stabbed, the leg recoils */
+    [KICK_LONG]    = { C_MZ_0 + 1,        C_LEFT_KICK_0 + 1, 1.05f, 1.42f, 2.00f },   /* big punt, leg right up */
+    [KICK_SHOT]    = { C_MZ_SHOOT_POINT,  C_LEFT_KICK_0 + 2, 0.44f, 0.80f, 1.35f },   /* measured, over the bar */
+    [KICK_HOOK]    = { C_MZ_HOOK_KICK,    C_LEFT_KICK_0 + 3, 0.90f, 1.25f, 1.78f },   /* swung across the body */
+    [KICK_OUTSIDE] = { C_MZ_OUTSIDE_KICK, C_LEFT_KICK_0 + 4, 0.80f, 1.14f, 1.68f },   /* off the outside of the boot */
 };
 
 /* How each game action is played: clip, segment [start,end] (clip seconds),
@@ -154,6 +170,7 @@ static Model model;
 static ModelAnimation *anims;
 static int animCount;
 static int clipIdx[C_COUNT];
+static ModelAnimation leftKick[C_LEFT_KICK_LAST - C_LEFT_KICK_0 + 1];
 static int useMeshy = 1;      /* --no-meshy: keep the original clips for every action */
 static int lowKickReview, kickShiftReview;
 static void initClipNames(void)
@@ -169,6 +186,8 @@ static void initClipNames(void)
         else if (k == C_MZ_SIDESTEP) CLIP_NAMES[k] = "mz_sidestep";
         else if (k == C_MZ_STOP) CLIP_NAMES[k] = "mz_stop";
         else if (k == C_MZ_CHANGE_DIR) CLIP_NAMES[k] = "mz_change_direction";
+        else if (k == C_MZ_HOOK_KICK) CLIP_NAMES[k] = "mz_hook_kick";
+        else if (k == C_MZ_OUTSIDE_KICK) CLIP_NAMES[k] = "mz_outside_boot_kick";
         if (k == C_MZ_LAST && i >= MESHY_ACTION_COUNT && lowKickReview)
             CLIP_NAMES[k] = "mz_low_kick_pass";
     }
@@ -435,6 +454,7 @@ static int poseOverride = -1;   /* anims[] index, or -1 to use the clip enum */
 static ModelAnimation *animFor(int clip)
 {
     if (poseOverride >= 0) return &anims[poseOverride];
+    if (clip >= C_LEFT_KICK_0 && clip <= C_LEFT_KICK_LAST) return &leftKick[clip - C_LEFT_KICK_0];
     return &anims[clipIdx[clip]];
 }
 static Transform *clipPose(int clip, float t)
@@ -875,6 +895,7 @@ static void matchAction(AnimState *s, const GamePlayer *p, int carrying, int *cl
     if (fresh) memset(&s->matchedAction, 0, sizeof s->matchedAction);
     if (fresh && actionReady && carrying && is_matched &&
         actionMeta[act].clip == ACTION_CLIPS[act].clip &&
+        (act != GAME_ACT_KICK || (*clip == ACTION_CLIPS[act].clip && p->release_speed >= KICK_SHORT)) &&
         (act != GAME_ACT_HANDPASS || !p->action_released)) {
         float feet[8], fallback[8];
         if (motionFeatures(s->clip, (int)(s->t * ANIM_FPS), feet) &&
@@ -972,6 +993,27 @@ static int worryingHeldMan(const GamePlayer *p, int team)
 }
 
 /* ---- choose clip for a player from the game state ---------------------- */
+/* Which kick this is: how far it goes, and for a shot which side of the posts he is on. One man in four is
+ * left-footed. *left is set when the mirrored clip plays. */
+static int kickTakeFor(int team, int idx, const GamePlayer *p, int *left)
+{
+    static int review = -1;
+    int foot = idx % 4 == 3, take = KICK_RUN;
+    float dir = team == 0 ? 1.0f : -1.0f, ahead = team == 0 ? GAME_PITCH_LENGTH - p->x : p->x, side, wide;
+    if (review < 0) review = getenv("GF_KICK_REVIEW") != NULL || getenv("GF_KICK_ONE") != NULL;
+    *left = 0;
+    if (!useMeshy || review || lowKickReview || kickShiftReview || kickMeshyTake() || p->release_speed < 1.0f) return KICK_RUN;
+    side = (p->z - HW) * dir * (foot ? -1.0f : 1.0f);          /* metres to his kicking-foot side of the posts */
+    wide = p->release_dx * dir > 0.2f ? fabsf(p->z + p->release_dz / fabsf(p->release_dx) * ahead - HW) : 99.0f;
+    if (ahead < 48.0f && wide < 7.0f && p->release_speed > 14.0f)
+        take = side > 7.0f ? KICK_HOOK : side < -9.0f ? KICK_OUTSIDE : KICK_SHOT;
+    else if (p->release_speed < KICK_SHORT) take = KICK_JAB;
+    else if (p->release_speed > KICK_FAR) take = KICK_LONG;
+    if (clipIdx[KICK_CLIPS[take].clip] < 0) take = KICK_RUN;
+    *left = foot && clipIdx[KICK_CLIPS[take].left] >= 0;
+    return take;
+}
+
 static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, float dt, int *clip, float *t)
 {
     int carrying = game.ball_team == team && game.ball_player == idx;
@@ -1018,6 +1060,18 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
             } else if (p->release_speed > 1.0f && p->release_lift < 5.2f && clipIdx[C_MZ_LOW_KICK] >= 0) {
                 *clip = C_MZ_LOW_KICK;
                 segStart = 1.150f; segEnd = 2.250f; clipContact = 1.700f;
+            }
+        }
+        if (p->action == GAME_ACT_KICK) {
+            int left, take = kickTakeFor(team, idx, p, &left);
+            if (take != KICK_RUN || left) {
+                const KickTake *k = &KICK_CLIPS[take];
+                float u = (p->action_time - simContact) / fmaxf(0.05f, simDur - simContact);
+                *clip = left ? k->left : k->clip;
+                if (u <= 0.0f) *t = k->start + (p->action_time / simContact) * (k->contact - k->start);
+                else if (take == KICK_JAB) *t = k->contact + (k->end - k->contact) * sinf(fminf(u * 1.5f, 1.0f) * PI);
+                else *t = k->contact + fminf(u, 1.0f) * (k->end - k->contact);
+                return;
             }
         }
         if (ac->contactBy != 0 && simContact > 0.01f && clipContact > segStart && clipContact < segEnd) {
@@ -1091,6 +1145,51 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     }
     *clip = keeper ? C_KEEPER_IDLE : C_IDLE;
     *t = fmodf(s->runPhase, clipLen(*clip));
+}
+
+static Transform bindOf(int i);
+/* The kicks again off the other foot: swap the sides and reflect each bone's turn away from its bind pose. */
+static void buildLeftKicks(void)
+{
+    int nb = MODEL_BONECOUNT(model), swap[MAX_BONES];
+    for (int b = 0; b < nb; b++) {
+        char name[sizeof(MODEL_BONES(model)[0].name) + 1];
+        size_t n = strlen(MODEL_BONES(model)[b].name);
+        swap[b] = b;
+        if (n < 3 || n >= sizeof name || MODEL_BONES(model)[b].name[n - 2] != '_') continue;
+        memcpy(name, MODEL_BONES(model)[b].name, n + 1);
+        if (name[n - 1] == 'l') name[n - 1] = 'r'; else if (name[n - 1] == 'r') name[n - 1] = 'l'; else continue;
+        for (int c = 0; c < nb; c++) if (!strcmp(MODEL_BONES(model)[c].name, name)) swap[b] = c;
+    }
+    for (int k = 0; k < KICK_TAKES; k++) {
+        int slot = KICK_CLIPS[k].left - C_LEFT_KICK_0, src = clipIdx[KICK_CLIPS[k].clip];
+        ModelAnimation *to = &leftKick[slot];
+        if (src < 0 || clipIdx[KICK_CLIPS[k].left] >= 0) continue;
+        *to = anims[src];
+        ANIM_POSES(*to) = MemAlloc((unsigned int)(ANIM_FRAMES(*to) * (int)sizeof(Transform *)));
+        for (int f = 0; f < ANIM_FRAMES(*to); f++) {
+            const Transform *from = ANIM_POSES(anims[src])[f];
+            Transform *out = MemAlloc((unsigned int)(nb * (int)sizeof(Transform)));
+            for (int b = 0; b < nb; b++) {
+                Transform a = from[swap[b]];
+                Quaternion q = QuaternionMultiply(a.rotation, QuaternionInvert(bindOf(swap[b]).rotation));
+                q.y = -q.y; q.z = -q.z;
+                out[b] = a;
+                out[b].translation.x = -a.translation.x;
+                out[b].rotation = QuaternionNormalize(QuaternionMultiply(q, bindOf(b).rotation));
+            }
+            ANIM_POSES(*to)[f] = out;
+        }
+        clipIdx[KICK_CLIPS[k].left] = src;       /* marks it as there; animFor() returns the mirrored one */
+    }
+}
+static void freeLeftKicks(void)
+{
+    for (int k = 0; k <= C_LEFT_KICK_LAST - C_LEFT_KICK_0; k++) {
+        if (clipIdx[C_LEFT_KICK_0 + k] < 0 || !ANIM_POSES(leftKick[k])) continue;
+        for (int f = 0; f < ANIM_FRAMES(leftKick[k]); f++) MemFree(ANIM_POSES(leftKick[k])[f]);
+        MemFree(ANIM_POSES(leftKick[k]));
+    }
 }
 
 /* ---- squad looks (v3.3): gaelic_player.parts lists, per mesh, which look (variant) it belongs to and its role
@@ -2131,7 +2230,8 @@ static int kickStandingSide(int clip)
     static signed char known[C_COUNT];      /* 0 not looked at, else side + 1 */
     if (clip < 0 || clip >= C_COUNT || clipIdx[clip] < 0) return -1;
     if (!known[clip]) {
-        float at = clip == C_MZ_SHOOT_POINT ? 0.799f : clip == C_MZ_LOW_KICK ? 1.700f : actionContactClip[GAME_ACT_KICK];
+        float at = clip == C_MZ_LOW_KICK ? 1.700f : actionContactClip[GAME_ACT_KICK];
+        for (int k = 1; k < KICK_TAKES; k++) if (clip == KICK_CLIPS[k].clip || clip == KICK_CLIPS[k].left) at = KICK_CLIPS[k].contact;
         Transform *a = clipPose(clip, at - 0.10f), *b = clipPose(clip, at + 0.02f);
         float left = Vector3Distance(a[boneFootL].translation, b[boneFootL].translation);
         float right = Vector3Distance(a[boneFootR].translation, b[boneFootR].translation);
@@ -2600,6 +2700,18 @@ static void runGait(AnimState *s, int clip)
     Vector3 shift, chest, pelvis;
     float w = gaitShare(s, clip), leg, ankle, trunk, lean, soloU = 0.0f;
     s->gaitWeight = w;
+    if (idx >= 2 * GAME_TEAM_SIZE && (clip == C_CATCH || (s->prevClip == C_CATCH && s->blend < 1.0f)) && boneSpine1 >= 0 && clipIdx[C_IDLE] >= 0) {
+        /* Officials borrow their raised arms from a leaping catch: keep the feet on the grass. */
+        const Transform *stand = clipPose(C_IDLE, 0.0f);
+        float in = clip != C_CATCH ? 1.0f - am_smoothstep(s->blend) : s->prevClip == C_CATCH ? 1.0f : am_smoothstep(s->blend);
+        Vector3 up = Vector3Scale(Vector3Subtract(stand[boneSpine1].translation, s->pose[boneSpine1].translation), in);
+        for (b = 0; b < nb; b++) {
+            if (boneUnder(b, boneSpine1)) { s->pose[b].translation = Vector3Add(s->pose[b].translation, up); continue; }
+            s->pose[b].translation = Vector3Lerp(s->pose[b].translation, stand[b].translation, in);
+            s->pose[b].rotation = QuaternionSlerp(s->pose[b].rotation, stand[b].rotation, in);
+        }
+        if (clip == C_CATCH) { s->gaitWeight = 0.0f; return; }
+    }
     if (w <= 0.001f || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 ||
         boneFootL < 0 || boneFootR < 0 || boneSpine < 0 || clipIdx[C_IDLE] < 0) { s->gaitWeight = 0.0f; return; }
     flat = clipPose(C_IDLE, 0.0f);
@@ -2683,6 +2795,15 @@ static void shapeKick(AnimState *s)
     env = am_smoothstep((t - 0.10f) / 0.10f) * (1.0f - s->gaitWeight);
     if (low > 0.115f && env > 0.0f)
         for (b = 0; b < nb; b++) s->pose[b].translation.y -= (low - 0.115f) * 0.8f * env;
+    if (boneHead >= 0 && clipIdx[C_IDLE] >= 0) {     /* he watches the ball onto his boot, then looks up after it */
+        Quaternion level = clipPose(C_IDLE, 0.0f)[boneHead].rotation;
+        Vector3 look = Vector3RotateByQuaternion((Vector3){ 0, 0, 1 }, QuaternionMultiply(s->pose[boneHead].rotation, QuaternionInvert(level)));
+        float up = asinf(Clamp(look.y, -1.0f, 1.0f)), most = Lerp(-0.45f, 0.10f, am_smoothstep((t - contact - 0.06f) / 0.22f));
+        env = am_smoothstep(t / 0.12f) * (1.0f - am_smoothstep((t - contact - 0.40f) / 0.20f));
+        if (up > most)
+            rotateSubtreeAboutBone(s->pose, boneNeck >= 0 ? boneNeck : boneHead,
+                                   QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, fminf(up - most, 1.1f) * env));
+    }
     env = am_smoothstep((t - contact + 0.16f) / 0.16f) * (1.0f - am_smoothstep((t - contact - 0.24f) / 0.24f));
     if (env <= 0.0f) return;
     power = Clamp((p->release_speed - 17.0f) / 10.0f, 0.0f, 1.0f);      /* short pass .. long kick */
@@ -3011,6 +3132,7 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
         Vector3 visual = Vector3Subtract(wp, W(x, 0, z));
         if (fabsf(visual.x) + fabsf(visual.z) > 1e-4f) {
             int support = contactIkSupportSide(game.players[charIdx / GAME_TEAM_SIZE][charIdx % GAME_TEAM_SIZE].action);
+            if (support >= 0 && s->poseClip >= C_LEFT_KICK_0 && s->poseClip <= C_LEFT_KICK_LAST) support = 1;
             if (support == 0) holdSupportFoot(s->pose, boneThighL, boneCalfL, boneFootL, boneToeL, yaw, visual);
             else if (support == 1) holdSupportFoot(s->pose, boneThighR, boneCalfR, boneFootR, boneToeR, yaw, visual);
         }
@@ -3080,6 +3202,8 @@ static int kickingFootForState(const GamePlayer *p, const AnimState *s)
                    ? actionFoot[p->action] : (boneFootR >= 0 ? boneFootR : boneFootL);
     if (!s || !s->poseValid || boneFootL < 0 || boneFootR < 0) return fallback;
     if (p && p->action == GAME_ACT_SOLO && s->soloFoot && s->gaitWeight > 0.5f) return s->soloFoot - 1;
+    if (p && p->action == GAME_ACT_KICK && s->poseClip != C_KICK_RUN && s->poseClip >= C_MZ_0 && kickStandingSide(s->poseClip) >= 0)
+        return kickStandingSide(s->poseClip) ? boneFootL : boneFootR;
     if (s->poseClip == C_SOLO_LEFT) return boneFootL;
     if (s->poseClip == C_SOLO) return boneFootR;
     {
@@ -3430,6 +3554,7 @@ static void onRelease(const GameState *g, int team, int idx, int action, void *u
         float previous[3] = { lastCarriedBall.x, lastCarriedBall.y, lastCarriedBall.z };
         int clipMatches = (s->poseClip == ACTION_CLIPS[action].clip ||
                            s->poseClip == C_MZ_SHOOT_POINT || s->poseClip == C_MZ_LOW_KICK ||
+                           (action == GAME_ACT_KICK && kickStandingSide(s->poseClip) >= 0) ||
                            (s->matchedAction.active && s->matchedAction.action == action));
         int valid = lastCarriedTeam == team && lastCarriedPlayer == idx && s->poseValid &&
                     clipMatches && s->blend >= .999f &&                    isfinite(poseAge) && poseAge >= 0 && poseAge <= .12f;
@@ -3475,22 +3600,38 @@ static void drawOfficials(float dt)
 {
     GameOfficial *r = &game.referee;
     AnimState *rs = &as[2 * GAME_TEAM_SIZE];
-    float ryaw = yawOf(r->facing_x, r->facing_z);
+    static float rx, rz;            /* where he is drawn: the simulation starts and stops him dead */
+    float ryaw, dx, dz, sp, face, err, cy, sy, bx, bz, want;
     int clip = C_IDLE; float t = fmodf(GetTime(), clipLen(C_IDLE));
     int showingCard = r->signal == GAME_SIGNAL_CARD && game.card_time > 0.0f;
+    if (!rs->yawInit || fabsf(r->x - rx) + fabsf(r->z - rz) > 6.0f) { rx = rs->lastX = r->x; rz = rs->lastZ = r->z; }
+    rx += (r->x - rx) * (1.0f - expf(-4.0f * dt));
+    rz += (r->z - rz) * (1.0f - expf(-4.0f * dt));
+    dx = rx - rs->lastX; dz = rz - rs->lastZ;
+    sp = dt > 0 ? sqrtf(dx * dx + dz * dz) / dt : 0;
+    if (sp > 15.0f) sp = 0;
+    rs->lastX = rx; rs->lastZ = rz;
     rs->prevSpeed = rs->speed;
-    rs->speed = Lerp(rs->speed, r->movement * 7.0f, 0.2f);
+    rs->speed = Lerp(rs->speed, sp, 0.35f);
     rs->accel = dt > 0 ? (rs->speed - rs->prevSpeed) / dt : 0;
-    {
-        float face = yawOf(r->facing_x, r->facing_z), err, maxw;
-        if (!rs->yawInit) { rs->bodyYaw = rs->faceYaw = face; rs->yawInit = 1; }
-        rs->turnRate = dt > 0 ? fabsf(wrapAngle(face - rs->faceYaw)) / dt : 0;
-        rs->faceYaw = face;
-        err = wrapAngle(face - rs->bodyYaw);
-        maxw = 7.5f * dt;
-        rs->bodyYaw += Clamp(err, -maxw, maxw);
-        ryaw = rs->bodyYaw;
-    }
+    /* He runs where he is going; slower, he squares up to the ball and side-steps or backs away. */
+    bx = game.ball.x - rx; bz = game.ball.z - rz;
+    if (rs->squared ? rs->speed > 4.4f : rs->speed < 3.4f) rs->squared = !rs->squared;
+    face = showingCard || (bx * bx + bz * bz < 1.0f) ? yawOf(r->facing_x, r->facing_z) :
+           rs->squared ? yawOf(bx, bz) : sp > 0.5f ? yawOf(dx, dz) : rs->faceYaw;
+    if (!rs->yawInit) { rs->bodyYaw = rs->faceYaw = face; rs->yawInit = 1; }
+    rs->turnRate = dt > 0 ? fabsf(wrapAngle(face - rs->faceYaw)) / dt : 0;
+    rs->faceYaw = face;
+    err = wrapAngle(face - rs->bodyYaw);
+    rs->bodyYaw += Clamp(err, -5.0f * dt, 5.0f * dt);
+    ryaw = rs->bodyYaw;
+    want = wrapAngle(yawOf(bx, bz) - ryaw);
+    want = showingCard || fabsf(want) > 2.6f ? 0.0f : Clamp(want, -1.15f, 1.15f);
+    rs->headTurn += (want - rs->headTurn) * (1.0f - expf(-7.0f * dt));
+    cy = cosf(ryaw); sy = sinf(ryaw);
+    rs->localVx = sp > 0 ? (dx * cy - dz * sy) / dt : 0;
+    rs->localVz = sp > 0 ? (dx * sy + dz * cy) / dt : 0;
+    advanceGait(rs, NULL, dt);
     if (showingCard && rs->speed < 1.0f) {
         clip = C_CATCH; t = 0.75f;                                   /* card held high */
     } else if (r->signal == GAME_SIGNAL_POINT || r->signal == GAME_SIGNAL_TWO_POINT || r->signal == GAME_SIGNAL_GOAL ||
@@ -3509,10 +3650,9 @@ static void drawOfficials(float dt)
     if (r->signal == GAME_SIGNAL_FREE || r->signal == GAME_SIGNAL_WIDE) {
         rs->bodyYaw = ryaw; rs->faceYaw = ryaw;
     }
-    rs->lastX = r->x; rs->lastZ = r->z;
-    drawCharacter(rs, r->x, r->z, ryaw, KIT_REF, dt, clip, t);
+    drawCharacter(rs, rx, rz, ryaw, KIT_REF, dt, clip, t);
     if (showingCard && haveModel) {
-        Vector3 h = boneWorld(rs, boneHandR, r->x, r->z, ryaw);
+        Vector3 h = boneWorld(rs, boneHandR, rx, rz, ryaw);
         Vector3 c = Vector3Add(h, (Vector3){ 0, 0.12f, 0 });
         Vector3 f = { sinf(ryaw), 0, cosf(ryaw) };
         DrawCube(Vector3Add(c, Vector3Scale(f, 0.03f)), 0.075f + fabsf(f.z) * 0.02f, 0.11f, 0.075f + fabsf(f.x) * 0.02f, cardColor(game.card_type));
@@ -8515,6 +8655,7 @@ int main(int argc, char **argv)
 #else
         scratch.frameCount = 1; scratch.framePoses = scratchPosePtr;
 #endif
+        buildLeftKicks();
         detectContacts();
         detectJogDirection();
         detectJogArmProfile();
@@ -9371,6 +9512,7 @@ int main(int argc, char **argv)
     }
     onlineDisconnect();
     sfxShutdown();
+    freeLeftKicks();
     if (anims) UnloadModelAnimations(anims, animCount);
     if (haveModel) UnloadModel(model);
     for (int k = 0; k < KIT_COUNT; k++) UnloadTexture(kits[k]);
