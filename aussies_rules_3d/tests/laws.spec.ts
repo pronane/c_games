@@ -169,15 +169,17 @@ describe('out of bounds (2026 laws)', () => {
   });
 
   it('inside the 50 m arcs the insufficient intent test remains', () => {
-    const inArcX = FIELD.goalLineX - 30; // inside the arc of the +x goal
+    // Out in the deep pocket, 41 m from the +x goal: inside its arc.
+    const pocket = { x: 76, z: 40.7 };
+    expect(Math.hypot(pocket.x - FIELD.goalLineX, pocket.z)).toBeLessThan(FIELD.arcRadius);
     const deliberate = decideOutOfBounds(
       ball({ mode: 'loose', holderId: null, lastDisposal: 'handball', bounced: true }),
-      inArcX, 73.5, 1, false, true
+      pocket.x, pocket.z, 1, false, true
     );
     expect(deliberate.kind).toBe('deliberate');
     const accidental = decideOutOfBounds(
       ball({ mode: 'loose', holderId: null, lastDisposal: 'handball', bounced: true }),
-      inArcX, 73.5, 1, false, false
+      pocket.x, pocket.z, 1, false, false
     );
     expect(accidental.kind).toBe('throwIn');
   });

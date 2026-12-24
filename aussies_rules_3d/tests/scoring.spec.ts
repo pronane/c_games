@@ -14,7 +14,7 @@ function ball(over: Partial<BallState> = {}): BallState {
   };
 }
 
-describe('scoring laws (Law 1.5)', () => {
+describe('scoring laws (Law 16)', () => {
   it('a kicked goal through the middle posts is 6 points', () => {
     const out = scoreLineOutcome(ball(), FIELD.goalLineX, 0, 0, false);
     expect(out).toEqual({ kind: 'goal', team: 0, points: 6 });

@@ -145,6 +145,8 @@ export class RulesEngine {
   /** Seconds until a ball-up or throw-in puts the ball back in play. */
   get restartIn(): number { return this.phaseTimer; }
   private kickInTimer = 0;
+  /** The set shot that was his before the siren went. */
+  private sirenKick: FreeKick | null = null;
   private celebrationIsGoal = false;
   private celebrationDefendingTeam: TeamId = 1;
 
@@ -375,11 +377,19 @@ export class RulesEngine {
       phaseAtStart === 'ballUp' ||
       phaseAtStart === 'throwIn';
     s.clock.running = running || s.phase === 'live';
-    if (running) {
+    if (s.clock.siren) {
+      if (!this.kickStillToSettle()) this.endQuarter();
+    } else if (running) {
       s.clock.secondsRemaining -= dt;
       if (s.clock.secondsRemaining <= 0) {
         s.clock.secondsRemaining = 0;
-        this.endQuarter();
+        this.sirenKick = s.phase === 'freeKick' && s.freeKick?.isSetShot ? s.freeKick : null;
+        if (this.kickStillToSettle()) {
+          s.clock.siren = true;
+          this.emit({ type: 'siren', text: 'quarter' });
+        } else {
+          this.endQuarter();
+        }
       }
     } else if (
       phaseAtStart !== 'quarterBreak' &&
@@ -397,6 +407,19 @@ export class RulesEngine {
         if (held > PRIOR_OPPORTUNITY_S) this.possession.priorOpportunity = true;
       }
     }
+  }
+
+  /**
+   * Law 16.5: the siren does not cancel a score from a mark or free kick given
+   * before it, or from a ball already on its way. Anything else ends the quarter.
+   */
+  private kickStillToSettle(): boolean {
+    const s = this.state;
+    if (s.phase === 'scoreCelebration') return true;
+    if (s.phase === 'freeKick') return s.freeKick !== null && s.freeKick === this.sirenKick;
+    const b = s.ball;
+    return s.phase === 'live' && b.mode === 'loose' && b.lastDisposal !== 'none' && b.kickedById !== null
+      && Math.hypot(b.vx, b.vy, b.vz) > 1;
   }
 
   private elapsedHeld(): number {
@@ -437,6 +460,7 @@ export class RulesEngine {
   private completeCelebration(): void {
     const s = this.state;
     if (s.phase === 'matchEnd') return;
+    if (s.clock.siren) { this.endQuarter(); return; }
     // Goal → centre ball-up. Behind → kick-in by the defending team.
     if (!this.celebrationIsGoal) {
       this.startKickIn(this.celebrationDefendingTeam);
@@ -608,7 +632,6 @@ export class RulesEngine {
       if (p) {
         const other: TeamId = p.team === 0 ? 1 : 0;
         this.awardFreeKick(makeFreeKick(other, -1, p.x, p.z, 'runningTooFar'));
-        this.emit({ type: 'freeKick', team: other, text: 'runningTooFar', x: p.x, z: p.z });
       }
     }
   }
@@ -692,6 +715,8 @@ export class RulesEngine {
         b.mode = 'loose';
         b.holderId = null;
         b.lastDisposal = 'none';
+        b.kickedById = null; // knocked out of him: nobody disposed of it
+        b.handballedById = null;
         b.touched = true;
         b.bounced = false;
         b.kickDistance = 0;
@@ -718,7 +743,6 @@ export class RulesEngine {
     const upgraded = applyFiftyMetrePenalty(fk);
     upgraded.reason = 'protectedArea';
     this.awardFreeKick(upgraded);
-    this.emit({ type: 'fiftyMetres', team: fk.team, playerId: fk.takerId });
   }
 
   onInterferenceAfterMark(playerId: number): void {
@@ -826,7 +850,8 @@ export class RulesEngine {
     // Physics may report a post strike; the pure law function classifies the
     // crossing either way, and both agree on the scoring outcome (a post hit
     // is a behind for the attacking side). One source of truth, fully tested.
-    const classify = (z: number) => scoreLineOutcome(b, crossX, z, null, opts.deliberateRush ?? false);
+    const kicker = b.kickedById === null ? undefined : s.players.find((p) => p.id === b.kickedById);
+    const classify = (z: number) => scoreLineOutcome(b, crossX, z, kicker?.team ?? null, opts.deliberateRush ?? false);
     let outcome = classify(crossZ);
     if (outcome.kind === 'none' && opts.postHit) {
       // The physics post is a little wider (0.45 m) than the law's (0.3 m), so a
@@ -863,7 +888,7 @@ export class RulesEngine {
       }
       case 'goal': {
         applyScore(s.scores, outcome);
-        this.emit({ type: 'goal', team: outcome.team, points: 6, x: crossX, z: crossZ });
+        this.emit({ type: 'goal', team: outcome.team, playerId: kicker?.id, points: 6, x: crossX, z: crossZ });
         this.celebrate(true, otherTeam);
         return;
       }
@@ -871,11 +896,9 @@ export class RulesEngine {
         applyScore(s.scores, outcome);
         this.emit({ type: 'behind', team: outcome.team, points: 1, x: crossX, z: crossZ });
         if (opts.deliberateRush) {
-          // deliberate rushed behind: free kick to the attacking team, 15 m out
-          // from the goal line they are attacking, directly in front.
+          // Law 18.11.3: from the middle of the goal line, or where it crossed the behind line.
           const gx = attackGoalX(scoringTeam);
-          const spot = clampInside(gx - Math.sign(gx) * 15, 0);
-          this.emit({ type: 'freeKick', team: scoringTeam, text: 'deliberateRushedBehind' });
+          const spot = { x: gx - Math.sign(gx), z: Math.abs(crossZ) <= FIELD.goalPostHalf ? 0 : crossZ };
           const taker = this.nearestPlayer(scoringTeam, spot.x, spot.z, true);
           this.awardFreeKick(
             makeFreeKick(scoringTeam, taker ? taker.id : -1, spot.x, spot.z, 'deliberateRushedBehind')
@@ -904,6 +927,9 @@ export class RulesEngine {
     const s = this.state;
     s.phase = 'quarterBreak';
     s.clock.running = false;
+    s.clock.siren = false;
+    s.freeKick = null;
+    this.sirenKick = null;
     this.phaseTimer = 6.0;
     s.ball.mode = 'dead';
     s.ball.holderId = null;
@@ -956,6 +982,7 @@ export class RulesEngine {
     if (s.phase === 'freeKick' || s.phase === 'kickIn') {
       s.phase = 'live';
       s.freeKick = null;
+      this.possession.priorOpportunity = true; // he had the kick to himself (Law 1.1)
       this.emit({ type: 'playOn' });
     }
   }

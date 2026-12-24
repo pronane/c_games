@@ -224,6 +224,7 @@ class Game {
   private dropResumeDt = false;
   private lastTime = 0;
   private celebrationTimer = 0;
+  private sirenSounded = false;
   private scoreboardTimer = 0;
   private touchButtons = new Map<string, HTMLElement>();
   private playerGltf: Awaited<ReturnType<GLTFLoader['loadAsync']>> | null = null;
@@ -609,6 +610,7 @@ class Game {
     this.captureTick = 0;
     this.motionProbe = new MotionProbe();
     this.celebrationTimer = 0;
+    this.sirenSounded = false;
     this.userCameraOverride = false;
     this.replayBuffer.clear();
     this.replayDirector.stop();
@@ -1777,7 +1779,9 @@ class Game {
           const q = sim.state.clock.quarter;
           const label = q === 1 ? 'QUARTER TIME' : q === 2 ? 'HALF TIME' : q === 3 ? 'THREE-QUARTER TIME' : 'FULL TIME';
           this.hud.callout(label, '', '#ffd23f');
-          this.audio.siren(false);
+          // Already sounded, if a kick was still in the air when time ran out.
+          if (!this.sirenSounded) this.audio.siren(false);
+          this.sirenSounded = false;
           break;
         }
         case 'matchEnd': {
@@ -1801,6 +1805,10 @@ class Game {
           break;
         }
         case 'siren':
+          if (e.text === 'quarter') {
+            this.audio.siren(false);
+            this.sirenSounded = true;
+          }
           break;
         default:
           break;
@@ -1820,6 +1828,9 @@ class Game {
     const phase = sim.state.phase;
     const hasBall = b.mode === 'held' && b.holderId === sim.controlledId;
 
+    if (phase === 'freeKick' && sim.state.clock.siren) {
+      return 'AFTER THE SIREN — the last kick of the quarter: hold SPACE, Z / X to bend it, release to kick';
+    }
     if (phase === 'freeKick' && sim.state.freeKick?.isSetShot) {
       return 'SET SHOT — hold SPACE to charge, Z / X (or right stick) to bend it, release to kick';
     }

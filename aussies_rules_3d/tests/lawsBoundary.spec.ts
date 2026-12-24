@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { RulesEngine } from '../src/rules/engine';
-import { betweenArcs, inGoalSquare } from '../src/rules/field';
+import { betweenArcs, boundaryCurvePoint, inGoalSquare } from '../src/rules/field';
 import {
   applyFiftyMetrePenalty,
   checkSixSixSix,
@@ -144,24 +144,35 @@ describe('AFL 2026 rules boundary conditions (#699)', () => {
     expect(e2.state.phase).toBe('ballUp');
   });
 
-  it('enforces 2026 between-arcs last-disposal corridor boundary and smother exemption', () => {
-    const corridorEdge = FIELD.goalLineX - FIELD.arcRadius; // 19.0 m
+  it('enforces the 2026 last-disposal law up to the 50 m arcs, and the smother exemption', () => {
+    const corridorEdge = FIELD.goalLineX - FIELD.arcRadius; // 19.0 m, through the middle
     expect(betweenArcs(corridorEdge - 0.01)).toBe(true);
     expect(betweenArcs(corridorEdge + 0.01)).toBe(false);
+    // The arc is a circle: it meets the boundary line where that is 50 m from goal.
+    let line = 0;
+    for (let t = 0; t < Math.PI / 2; t += 1e-4) {
+      const p = boundaryCurvePoint(t);
+      if (Math.hypot(FIELD.goalLineX - p.x, p.z) > FIELD.arcRadius) { line = t; break; }
+    }
+    const inPocket = boundaryCurvePoint(line - 0.002);
+    const between = boundaryCurvePoint(line + 0.002);
+    expect(between.x).toBeGreaterThan(50);
+    expect(betweenArcs(inPocket.x, inPocket.z)).toBe(false);
+    expect(betweenArcs(between.x, between.z)).toBe(true);
 
     const bounced = makeBall({ mode: 'loose', holderId: null, bounced: true, lastDisposal: 'handball' });
-    expect(decideOutOfBounds(bounced, corridorEdge - 0.01, 73.2, 0, false, false).kind).toBe(
+    expect(decideOutOfBounds(bounced, between.x, between.z, 0, false, false).kind).toBe(
       'lastDisposal'
     );
-    expect(decideOutOfBounds(bounced, corridorEdge + 0.01, 73.2, 0, false, false).kind).toBe(
+    expect(decideOutOfBounds(bounced, inPocket.x, inPocket.z, 0, false, false).kind).toBe(
       'throwIn'
     );
-    expect(decideOutOfBounds(bounced, corridorEdge - 0.01, 73.2, 0, true, false).kind).toBe(
+    expect(decideOutOfBounds(bounced, between.x, between.z, 0, true, false).kind).toBe(
       'throwIn'
     );
   });
 
-  it('enforces goal-line post tolerances and deliberate rushed behind 15 m spot', () => {
+  it('enforces goal-line post tolerances and where a deliberate rushed behind is kicked from', () => {
     const gx = FIELD.goalLineX;
     // scoreLineOutcome uses a 0.3 m post-strike tolerance around goalPostHalf (3.2 m)
     expect(scoreLineOutcome(makeBall({ mode: 'loose', holderId: null }), gx, 2.89, 0, false)).toEqual({
@@ -201,8 +212,11 @@ describe('AFL 2026 rules boundary conditions (#699)', () => {
     expect(e.state.phase).toBe('freeKick');
     expect(e.state.freeKick?.reason).toBe('deliberateRushedBehind');
     expect(e.state.freeKick?.team).toBe(0);
-    expect(e.state.freeKick?.x).toBeCloseTo(gx - 15, 5);
+    // Law 18.11.3: the middle of the goal line, or where it crossed the behind line.
+    expect(e.state.freeKick?.x).toBeCloseTo(gx - 1, 5);
     expect(e.state.freeKick?.z).toBeCloseTo(0, 5);
+    e.onGoalLineCrossed(gx, 6.5, { deliberateRush: true });
+    expect(e.state.freeKick?.z).toBeCloseTo(6.5, 5);
   });
 
   it('enforces centre-circle ruck line (10.0 m) and 6-6-6 placement check', () => {

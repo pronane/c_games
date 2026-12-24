@@ -1,5 +1,8 @@
 # Laws-of-the-game audit — `src/rules/`
 
+> **History.** This is the audit of 6 November 2026. [RULES_AUDIT.md](../RULES_AUDIT.md) is the current one,
+> checked against the published 2026 Laws; it answers item 3 below and corrects several calls.
+
 **Date:** 2026-11-06 · **Scope:** `laws.ts` (pure law functions), `field.ts` (geometry),
 `engine.ts` (match state machine) vs `types.ts` (`FIELD` constants, 2026 settings).
 **Method:** every exported law function classified WIRED / PARTIAL / NOT WIRED,
