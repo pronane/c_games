@@ -1137,7 +1137,7 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         *t = fminf(segStart + p->action_time * ac->rate, segEnd);
         return;
     }
-    if (game.mark_play_on && game.restart_pending && game.ball_team == team && game.ball_player == idx) {
+    if (game.mark_play_on && game.restart_pending && game.ball_team == team && game.ball_player == idx && game.mark_clock > 13.4f) {
         *clip = keeper ? C_KEEPER_HIGH_CATCH : C_CATCH;   /* arm up: the mark has been claimed */
         *t = keeper ? 0.95f : 1.05f;
         return;
@@ -2959,7 +2959,9 @@ static void leapBody(AnimState *s)
     if (!s->leapOn) {
         /* A catch taken in stride borrows its arms from a leaping one: keep him on the grass. */
         float low = fminf(s->pose[foot[0]].translation.y, s->pose[foot[1]].translation.y);
-        if (game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].action == GAME_ACT_CATCH && low > 0.10f)
+        int high = s->clip == C_CATCH || s->clip == C_KEEPER_HIGH_CATCH ||
+                   (s->blend < 1.0f && (s->prevClip == C_CATCH || s->prevClip == C_KEEPER_HIGH_CATCH));
+        if (high && s->gaitWeight < 0.5f && low > 0.10f)
             for (b = 0; b < nb; b++) s->pose[b].translation.y -= low - 0.10f;
         return;
     }
