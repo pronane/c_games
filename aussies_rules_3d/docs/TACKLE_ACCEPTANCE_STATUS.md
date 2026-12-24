@@ -1,5 +1,10 @@
 # #486 acceptance checkpoint
 
+**Update, 24 December 2026.** The fixtures listed as missing below now exist: `tests/tackleStages.spec.ts` reaches
+every stage and every rejection reason through the public match update, including no carrier and the reset after a
+completed tackle. `tests/tackleLaws.spec.ts` covers what each tackle leads to. Watching it on film is still a
+person's job (#481).
+
 ## Demonstrated mechanically
 
 - Seed11/42/123 audits distinguish attempt/miss,eligibility without attempt,and
