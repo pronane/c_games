@@ -3087,8 +3087,8 @@ static int overhead_spot(const GameState *game, float *x, float *z)
 #define TACKLE_REACH 1.35f          /* metres at contact; further off he gets nothing */
 #define TACKLE_BODY_GAP 0.78f       /* where he runs to, just off his man */
 #define TACKLE_RUN_ACCEL 30.0f
-#define TACKLE_FOUL_SHARE 0.26f
-#define TACKLE_FOUL_HUMAN 0.10f
+#define TACKLE_FOUL_SHARE 0.10f
+#define TACKLE_FOUL_LATE 0.16f      /* and a computer player gets there late this often */
 #define TACKLE_WON_SHARE 0.6f       /* of the good ones; the rest are ridden */
 #define TACKLE_WON_HUMAN 0.8f       /* a person picked his moment, and nobody else swings for him */
 #define TACKLE_KNOCK_BACK 0.7f
@@ -3187,9 +3187,9 @@ static void land_tackle(GameState *game, int def, int tackler)
     roll = frand01(game);
     miss_at = heavy ? 0.62f : 0.74f;    /* a solo or bounce leaves less of it to ride */
     if (carrier->shielding) miss_at *= 0.45f;
-    foul_at = (human_controls(game, def, tackler) ? TACKLE_FOUL_HUMAN : TACKLE_FOUL_SHARE) / skill;                    /* better sides time it: fewer frees, more ball */
+    foul_at = TACKLE_FOUL_SHARE / skill;                    /* better sides time it: fewer frees, more ball */
     won_at = heavy ? 1.0f : human_controls(game, def, tackler) ? TACKLE_WON_HUMAN : fminf(TACKLE_WON_SHARE * skill, 0.85f);
-    if (roll < foul_at) {
+    if (roll < foul_at || (!human_controls(game, def, tackler) && roll > 1.0f - TACKLE_FOUL_LATE / skill)) {
         int foul = pick_cynical_foul(game);
         if (foul != GAME_FOUL_TECHNICAL) begin_action(who, GAME_ACT_TRIP);
         separate_contact_pair(carrier, who, 0.90f, 0.50f);
