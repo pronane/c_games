@@ -215,6 +215,8 @@ export interface MatchClock {
   running: boolean;
   /** Accumulated stoppage time (displayed as "time on"). */
   timeOn: number;
+  /** The siren has gone, but a kick taken or awarded before it is still to be settled (Law 16.5). */
+  siren?: boolean;
 }
 
 export interface MatchState {

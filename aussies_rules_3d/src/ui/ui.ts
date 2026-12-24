@@ -86,7 +86,8 @@ export class Hud {
     $('awayScore').textContent = scoreString(scores[1]);
     $('quarter').textContent = `Q${state.clock.quarter}`;
     $('clock').textContent = formatClock(state.clock.secondsRemaining);
-    $('timeon').textContent = state.clock.timeOn > 1 ? `+${Math.floor(state.clock.timeOn)}s time on` : '';
+    $('timeon').textContent = state.clock.siren ? 'after the siren'
+      : state.clock.timeOn > 1 ? `+${Math.floor(state.clock.timeOn)}s time on` : '';
     $('interchange').textContent = formatInterchange(state.rotations);
 
     if (this.calloutTimer > 0) {

@@ -72,9 +72,13 @@ export function insideDefendArc(x: number, z: number, team: 0 | 1): boolean {
   return insideAttackArc(x, z, team === 0 ? 1 : 0);
 }
 
-/** Between the two 50 m arcs (the corridor where the 2026 lasso law applies). */
-export function betweenArcs(x: number): boolean {
-  return Math.abs(x) < FIELD.goalLineX - FIELD.arcRadius;
+/**
+ * Between the two 50 m arcs, where the 2026 last-disposal law applies. The arcs
+ * are circles, so they meet the boundary line far closer to goal than they cross
+ * the middle of the ground.
+ */
+export function betweenArcs(x: number, z = 0): boolean {
+  return Math.hypot(FIELD.goalLineX - Math.abs(x), z) > FIELD.arcRadius;
 }
 
 /** Goal line crossing detector. Returns 'goal' | 'behind' | 'post' | null. */

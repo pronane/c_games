@@ -218,10 +218,12 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     const inFront = (goalX - p.x) * dir > 1;
     // Shoot on the chance of a goal, not merely on being inside 50. A poor angle
     // or a long shot under pressure is worked to a better spot instead.
-    if (inFront && insideAttackArc(p.x, p.z, p.team) && distGoal < MAX_SHOT_METRES && (!standing || settled)) {
+    // After the siren there is nothing else to do with it.
+    const lastKick = standing && !!s.clock.siren;
+    if (inFront && (lastKick || (insideAttackArc(p.x, p.z, p.team) && distGoal < MAX_SHOT_METRES)) && (!standing || settled)) {
       const window = goalWindow(p.x, p.z, p.team);
       const chance = goalChance(window.half, kickSpread(p, ctx.difficulty, { setShot: standing, pressured }));
-      if (chance >= (standing || pressured ? SHOT_CHANCE_TAKE : SHOT_CHANCE_OPEN)) {
+      if (lastKick || chance >= (standing || pressured ? SHOT_CHANCE_TAKE : SHOT_CHANCE_OPEN)) {
         intent.wantKick = true;
         intent.power = Math.min(1, 0.55 + distGoal / 70);
         intent.shot = true;

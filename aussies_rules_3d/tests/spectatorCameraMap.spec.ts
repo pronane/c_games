@@ -292,7 +292,7 @@ describe('deduped spectator context line (#1032)', () => {
     const s = freshState();
     const ls = createSpectatorLineState('North Harbour', 'Ironbark City');
     s.phase = 'centreBallUp';
-    expect(stepSpectatorLine(ls, s, [{ type: 'goal', team: 1 }], 1 / 60)).toBe('Centre bounce');
+    expect(stepSpectatorLine(ls, s, [{ type: 'goal', team: 1 }], 1 / 60)).toBe('Centre ball-up');
     s.phase = 'throwIn';
     expect(spectatorPhaseLabel(s)).toBe('Boundary throw-in');
     s.phase = 'kickIn';

@@ -25,7 +25,7 @@ import {
 } from './field';
 
 // --------------------------------------------------------------------------- #
-//  Scoring  (Law 1.5)
+//  Scoring  (Law 16)
 // --------------------------------------------------------------------------- #
 
 export type ScoringOutcome =
@@ -39,9 +39,9 @@ export type ScoringOutcome =
 /**
  * What happens when the ball reaches the goal line.
  *
- * - Kicked (or forced) through the two tall posts untouched → goal (6).
- *   The kicking team is the team that scored, regardless of who kicked it
- *   (a rushed/forced goal by the defender counts for the attackers).
+ * - Kicked through the two tall posts by the attacking team, untouched → goal
+ *   (6), whether or not it bounced on the way (Law 16.1.1).
+ * - Kicked, handballed or carried over by a defender → behind (16.1.2(e)).
  * - Between goal and behind posts, over the behind line, touching a goal
  *   post, or touched in flight → behind (1).
  * - Carried or handballed over the goal line by the attacking team → behind.
@@ -57,7 +57,6 @@ export function scoreLineOutcome(
   kickedByTeam: TeamId | null,
   deliberateRush: boolean
   ): ScoringOutcome {
-  void kickedByTeam;
   void deliberateRush; // the free kick for a deliberate rush is added by the engine
   const endTeam: TeamId = crossingX > 0 ? 0 : 1;
   const az = Math.abs(crossingZ);
@@ -74,9 +73,10 @@ export function scoreLineOutcome(
   if (!at) return { kind: 'none' };
 
   if (at.kind === 'goal') {
-    // Touched in flight, or not kicked (carried/handballed over) → behind.
-    // A deliberate rushed goal by the defence still counts for the attackers.
-    if (ball.touched || ball.lastDisposal !== 'kick') {
+    // Touched in flight, not kicked (carried/handballed over), or kicked by a
+    // defender → behind.
+    const ownGoal = kickedByTeam !== null && kickedByTeam !== endTeam;
+    if (ball.touched || ball.lastDisposal !== 'kick' || ownGoal) {
       return { kind: 'behind', team: endTeam, points: 1 };
     }
     return { kind: 'goal', team: endTeam, points: 6 };
@@ -96,8 +96,19 @@ export function margin(scores: [MatchScore, MatchScore]): number {
   return totalPoints(scores[0]) - totalPoints(scores[1]);
 }
 
+/** A defender this far from the line, or with time to spare, had other options. */
+const RUSH_FREE_METRES = 9;
+
+/**
+ * Law 18.11: rushing a behind is only punished when the defender had a choice -
+ * more than nine metres from the line, or under no immediate pressure.
+ */
+export function isDeliberateRush(metresFromLine: number, pressured: boolean): boolean {
+  return metresFromLine > RUSH_FREE_METRES || !pressured;
+}
+
 // --------------------------------------------------------------------------- #
-//  Marks  (Law 1.7 / 5.9)
+//  Marks  (Law 15)
 // --------------------------------------------------------------------------- #
 
 export type MarkDecision =
@@ -122,7 +133,7 @@ export function decideMark(
 }
 
 // --------------------------------------------------------------------------- #
-//  Tackling & holding the ball  (Law 1.8)
+//  Tackling & holding the ball  (Laws 1.1 and 18.6)
 // --------------------------------------------------------------------------- #
 
 export type TackleDecision =
@@ -178,7 +189,7 @@ export function decideTackle(
 }
 
 // --------------------------------------------------------------------------- #
-//  Running with the ball — the 15 m bounce law  (Law 1.7.3)
+//  Running with the ball — the 15 m bounce law  (Law 18.13)
 // --------------------------------------------------------------------------- #
 
 /** Free kick against a player who runs more than 15 m without bouncing. */
@@ -193,7 +204,7 @@ export function decideRunTooFar(
 }
 
 // --------------------------------------------------------------------------- #
-//  Out of bounds  (Law 12 — incl. the 2026 last-disposal "lasso" law)
+//  Out of bounds  (Law 18.10 — incl. the 2026 last-disposal "lasso" law)
 // --------------------------------------------------------------------------- #
 
 export type OutOfBoundsDecision =
@@ -235,7 +246,7 @@ export function decideOutOfBounds(
     kickedOrHandballed &&
     !ball.touched &&
     !smotheredOrDeflected &&
-    betweenArcs(crossX) &&
+    betweenArcs(crossX, crossZ) &&
     other !== null
   ) {
     return { kind: 'lastDisposal', toTeam: other, x: crossX, z: crossZ };
@@ -249,7 +260,7 @@ export function decideOutOfBounds(
 }
 
 // --------------------------------------------------------------------------- #
-//  Kick-in after a behind  (Law 1.6)
+//  Kick-in after a behind  (Law 17)
 // --------------------------------------------------------------------------- #
 
 export type KickInDecision =
@@ -290,7 +301,7 @@ export function decideKickIn(
 }
 
 // --------------------------------------------------------------------------- #
-//  Free kicks, marks & the 50 m penalty  (Law 1.8.4) / stand rule (2026)
+//  Free kicks, marks & the 50 m penalty  (Law 19) / stand rule (2026)
 // --------------------------------------------------------------------------- #
 
 export function makeFreeKick(
@@ -389,7 +400,7 @@ export function ruckCrossedCentre(x: number, z: number, crossedSide: 'own' | 'op
 }
 
 // --------------------------------------------------------------------------- #
-//  Clock  (Law 1.3 — 4 x 20 min + time on)
+//  Clock  (Law 10 — 4 x 20 min + time on)
 // --------------------------------------------------------------------------- #
 
 export function formatClock(secondsRemaining: number): string {

@@ -1,54 +1,62 @@
-# Aussie Rules 3D — Official AFL 2026 Laws Audit & Traceability Matrix
+# Laws audit and traceability
 
-**Applicable Competition & Ruleset:** Australian Football League (AFL) *Laws of Australian Football 2026* (including the AFL Commission October 2025 / 2026 Season Law Changes: centre bounce abolished, 5-player interchange with 75-rotation cap, last-disposal out of bounds between the 50 m arcs, shrug = prior opportunity, 5 m stand rule, 8-second kick-in / set-kick clock, and uncontested ruck restarts).
-**Effective Season:** 2026 AFL Premiership Season.
-**Authoritative Rules Modules:** `src/rules/types.ts`, `src/rules/field.ts`, `src/rules/laws.ts`, `src/rules/engine.ts`.
-**Live Sim & Goal-Line Wiring:** `src/sim/match.ts`, `src/sim/goalLine.ts` (detailed wiring map in [`docs/fwd-laws-audit.md`](docs/fwd-laws-audit.md)).
-**Test Suite:** `tests/scoring.spec.ts`, `tests/field.spec.ts`, `tests/laws.spec.ts`, `tests/engine.spec.ts`, `tests/goalLine.spec.ts`, `tests/lawsBoundary.spec.ts`.
+Checked on 24 December 2026 against the published
+[Laws of Australian Football 2026 (PDF)](https://play.afl/sites/default/files/2026-02/Laws%20of%20Australian%20Football%202026.pdf)
+and, for AFL-only changes, the AFL's
+[explainer on the seven 2026 changes](https://www.afl.com.au/news/1464391/explainer-the-seven-afl-rule-changes-coming-in-for-2026).
+Law numbers below are the ones in that PDF. Earlier versions of this page used numbers that do not match it.
 
----
+The AFL says there are [no major changes for 2027](https://www.afl.com.au/news/1641535/updates-to-laws-of-australian-football-for-2027-season).
+None of its small ones is in the game yet.
 
-## Discrepancies Identified & Resolved (#699)
+**Status:** *Yes* - played in the match and tested. *Part* - see the note. *No* - not in the game.
 
-1. **Interchange rotation cap (`AFL_SETTINGS.rotationCap = 75`)**:
-   - *Prior mismatch:* `RULES.md` listed `5-player interchange (2026), 75 rotations`, and `MatchState.rotations` was initialized to `[0, 0]`, but `RulesEngine` had no rotation method and never enforced `rotationCap`.
-   - *Resolution:* Added `RulesEngine.interchange(team, offPlayerId, onPlayerId)` in `src/rules/engine.ts`, preserving 18 on-field players per side and rejecting rotations past `rotationCap` (`75`), plus boundary tests in `tests/lawsBoundary.spec.ts`. Live AI auto-rotation in `MatchSim` remains unimplemented (`Partial`).
-2. **Set shot at the siren (`RULES.md` Law 1.3 vs `RulesEngine.endQuarter`)**:
-   - *Prior mismatch:* `RULES.md` stated *"Siren ends each quarter; a set shot at the siren is completed"*, whereas `RulesEngine.endQuarter()` transitions unconditionally to `quarterBreak` at `0:00`.
-   - *Resolution:* Updated `RULES.md` and documented this explicitly below as an accepted limitation (`Partial`) so documentation never overstates engine behaviour.
-3. **Between-arcs corridor (`betweenArcs(x)` in `src/rules/field.ts`)**:
-   - *Prior mismatch:* `betweenArcs(x)` checks `Math.abs(x) < FIELD.goalLineX - FIELD.arcRadius` (`|x| < 19.0 m`), which is exact along the centre corridor (`z = 0`) and tests cleanly against `tests/laws.spec.ts`, rather than solving the 2D intersection of the `50 m` arc circle with the superellipse boundary on the deep wings.
-   - *Resolution:* Documented as an explicit geometry simplification in the matrix below and covered at the `±18.99 m` / `±19.01 m` corridor boundary in `tests/lawsBoundary.spec.ts`.
-4. **Documentation links & stale README claims**:
-   - *Prior mismatch:* `README.md` had `cd aussie_rules_3d`, omitted a link to a rules audit/traceability matrix, and carried an older `337` test count note; `docs/fwd-laws-audit.md` covered live-match wiring without an official AFL Law-numbered table.
-   - *Resolution:* Fixed `README.md` directory path and links, added this formal traceability matrix, and cross-linked [`docs/fwd-laws-audit.md`](docs/fwd-laws-audit.md) and [`RULES.md`](RULES.md).
+## Law by law
 
----
-
-## AFL 2026 Law Traceability Matrix
-
-| Law / Topic | Official AFL Source & 2026 Rule | Status | Code Symbol(s) | Test(s) |
+| Law | What it says, in short | Status | Code | Tests |
 |---|---|---|---|---|
-| **Field dimensions & markings** | Law 1.2 / 2.1 (MCG-scale oval `171 × 146 m` boundary, `69 m` goal line, `6.4 m` goal posts, `19.2 m` outer behind posts, `9 m` goal square, `50 m` arcs, `50 × 50 m` centre square, `10 m` centre circle) | Implemented | `FIELD`, `boundaryRadiusAt`, `isOutOfBounds`, `inGoalSquare`, `inCentreSquare`, `inCentreCircle`, `insideAttackArc` | `tests/field.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **Match length, quarters & clock** | Law 1.3 / 10.1 (`4 × 20 min` playing time + time on; clock stops during score celebrations, breaks, and pre/post-match; `m:ss` display) | Implemented | `AFL_SETTINGS`, `RulesEngine.step`, `formatClock` | `tests/engine.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **Set shot at the siren** | Law 10.5.2 (player awarded a mark or free kick prior to the siren may take their kick after the siren) | Partial (`endQuarter` stops immediately at `0:00`) | `RulesEngine.endQuarter` (`src/rules/engine.ts`) | `tests/engine.spec.ts` |
-| **18-a-side & 5-player interchange (75-rotation cap)** | Law 1.3 / 7.1 & 2026 Reform (`18` on-field + `5` interchange bench, max `75` rotations per team) | Partial (`RulesEngine.interchange` enforces 18-on-field & 75 cap; `MatchSim` AI auto-rotation not wired) | `AFL_SETTINGS.interchange`, `AFL_SETTINGS.rotationCap`, `RulesEngine.buildTeams`, `RulesEngine.interchange`, `MatchState.rotations` | `tests/engine.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **Scoring: Goal (6) & Behind (1)** | Law 15.1–15.3 (untouched kick between goal posts = 6; touched/handballed/carried through goal posts or between goal & behind posts = 1) | Implemented | `scoreLineOutcome`, `applyScore`, `scoreAtCrossing`, `RulesEngine.onGoalLineCrossed`, `resolveGoalLineCrossing` | `tests/scoring.spec.ts`, `tests/goalLine.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **Post strikes (goal post vs behind post)** | Law 15.4 (hitting goal post = 1 behind; hitting behind post on the full = out on the full free kick; hitting behind post after bounce = throw-in) | Implemented | `scoreLineOutcome`, `postHitAt`, `resolveGoalLineCrossing` | `tests/scoring.spec.ts`, `tests/goalLine.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **Deliberate rushed behind** | Law 15.6 / 18.11 (1 behind + free kick to attacking team `15 m` directly in front of goal) | Implemented | `scoreLineOutcome`, `RulesEngine.onGoalLineCrossed` (`deliberateRush`) | `tests/scoring.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **Marks (`>= 15 m`, untouched, on the full)** | Law 16.1–16.3 (clean catch of a kick travelling `>= 15 m` without touching ground or another player) | Implemented | `FIELD.markMinDistance`, `decideMark`, `RulesEngine.onBallCaught` | `tests/laws.spec.ts`, `tests/engine.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **Running with the ball (15 m bounce)** | Law 18.2 (player must bounce or touch ball to ground every `15 m`; exceeding `15 m` concedes free kick) | Implemented | `FIELD.runBounceMetres`, `decideRunTooFar`, `RulesEngine.onRunMetres`, `RulesEngine.onBounce` | `tests/laws.spec.ts`, `tests/engine.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **Tackling, Holding the Ball & Shrug prior (2026)** | Law 18.6 & 2026 Reform (prior opportunity including shrug/fend + no legal disposal = HTB; no prior locked up = ball-up; no prior + genuine spill = play on; high/push in back = free to carrier; incorrect disposal = free against) | Implemented (runtime high/back contact triggers await contact classification in `MatchSim`) | `decideTackle`, `RulesEngine.onShrugOrFend`, `RulesEngine.onTackle` | `tests/laws.spec.ts`, `tests/engine.spec.ts` |
-| **Out of Bounds & 2026 Last-Disposal "Lasso"** | Law 18.10 & 2026 Reform (out on the full untouched = free kick; kick/handball crossing untouched between 50 m arcs = free kick unless smothered/deflected; inside arcs = deliberate/insufficient intent vs throw-in) | Implemented (`betweenArcs` uses 1D `|x| < 19 m` corridor) | `decideOutOfBounds`, `betweenArcs`, `boundaryCrossing`, `RulesEngine.onBoundaryCrossed` | `tests/laws.spec.ts`, `tests/field.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **Kick-in after a behind (`8 s`, goal square)** | Law 17.2 & 2026 Reform (defending team kicks in from within `9 m` goal square within `8 s`; OOB untouched = free kick; timeout/outside square = `kickInNotCleared` free kick) | Implemented | `FIELD.restartSeconds`, `decideKickIn`, `RulesEngine.startKickIn`, `RulesEngine.shotClockExpired` | `tests/laws.spec.ts`, `tests/engine.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **Centre ball-up (2026: no centre bounce), 6-6-6 & ruck circle** | Law 11 / 12 & 2026 Reform (centre bounce abolished; `6` players in each 50 m arc and `6` in middle; rucks must not cross centre circle early) | Implemented (`checkSixSixSix` + placement active; `ruckCrossedCentre` pure helper not yet polled per frame in `MatchSim`) | `RulesEngine.setupSixSixSix`, `checkSixSixSix`, `ruckCrossedCentre`, `RulesEngine.completeCelebration` | `tests/laws.spec.ts`, `tests/engine.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **50 m penalty & 5 m Stand Rule (2026)** | Law 19 & 2026 Stand Rule (opponents within `5 m` of the mark must stand; breach / interference advances kick `50 m` toward goal or to top of goal square) | Partial (pure functions + `onProtectedAreaBreach` wired; live `MatchSim` defender movement violation detector not wired) | `FIELD.protectedAreaMetres`, `mustStand`, `applyFiftyMetrePenalty`, `RulesEngine.onProtectedAreaBreach` | `tests/laws.spec.ts`, `tests/engine.spec.ts`, `tests/lawsBoundary.spec.ts` |
-| **Advantage & Play On** | Law 18.1 / 19.3 (kicker playing on or teammate taking advantage clears mark/free phase) | Implemented | `RulesEngine.callPlayOn`, `RulesEngine.onKick`, `restartForTeam` | `tests/engine.spec.ts`, `tests/lawsBoundary.spec.ts` |
+| 5.5.2 | 18 a side on the field | Yes | `RulesEngine.buildTeams` | `engine`, `restartPaths` |
+| 7.2, AFL 2026 | Five on the bench, 75 rotations | Part: the rule is enforced, but nobody is rotated during a match | `RulesEngine.interchange` | `lawsBoundary` |
+| 10.3 | Four quarters of 20 minutes, clock stopped for scores | Yes | `AFL_SETTINGS`, `RulesEngine.step` | `engine` |
+| 10.5, 16.5 | A kick on its way, or a mark or free kick given before the siren, still counts | Yes | `RulesEngine.kickStillToSettle` | `restartPaths` |
+| 12.1(d) | Teams change ends each quarter | **No** | teams always attack the same end | - |
+| 12.2.2 | Start and restart after a goal with a ball thrown up in the middle | Yes | `completeCelebration`, `RuckContest` | `restartPaths`, `ruckContest` |
+| 13.1 | 6-6-6 starting positions | Yes | `setupSixSixSix`, `checkSixSixSix` | `engine`, `lawsBoundary` |
+| 13.2, AFL 2026 | Only the ruckmen contest it, and may not cross early | Part: only the two go up, but an early crossing is not penalised (#496) | `RuckContest`, `ruckCrossedCentre` | `ruckContest`, `lawsBoundary` |
+| 15.1 | A mark: a kick of 15 m or more, caught clean on the full | Yes | `decideMark` | `laws`, `engine` |
+| 16.1.1 | Goal: kicked over the line by an attacker, untouched; it may bounce | Yes | `scoreLineOutcome` | `scoring`, `restartPaths` |
+| 16.1.2 | Behind: between the outer posts, touched, off a goal post, carried or handballed over, or put over by a defender | Yes | `scoreLineOutcome`, `MatchSim.carriedOver` | `scoring`, `restartPaths` |
+| 16.1.4 | Hitting a behind post is out of bounds, on the full if it has not bounced | Yes | `scoreLineOutcome` | `scoring`, `restartPaths` |
+| 17.1, AFL 2026 | Kick-in from the goal square within 8 seconds | Yes: he always kicks, and does not run out of the square | `startKickIn`, `shotClockExpired` | `restartPaths`, `lawsBoundary` |
+| 1.1, 18.6, AFL 2026 | Holding the ball: tackled after a fair chance to dispose, which includes playing on from a mark and shrugging a tackle | Yes: nobody shrugs or fends in the match yet | `decideTackle`, `callPlayOn` | `tackleLaws`, `laws` |
+| 18.3.2 | High contact and a push in the back | Part: the rule is there, but the match only makes fair tackles | `decideTackle` | `laws` |
+| 18.10.2(a) | Out on the full: free kick | Yes | `decideOutOfBounds` | `restartPaths`, `laws` |
+| 18.10.2(b) | Not enough intent to keep it in, inside the arcs | Part: the rule is there, but nothing in the match judges intent | `decideOutOfBounds` | `laws` |
+| AFL 2026 | Last disposal over the line between the arcs: free kick, unless touched | Yes | `betweenArcs`, `decideOutOfBounds` | `lawsBoundary`, `restartPaths` |
+| 18.11 | Deliberately rushed behind: a behind and a free kick from the goal line, if he was over 9 m out or not under pressure | Yes | `isDeliberateRush` | `restartPaths`, `lawsBoundary` |
+| 18.13(c) | Bounce or touch it down every 15 m | Yes | `decideRunTooFar` | `laws`, `engine` |
+| 19 | 50 metre penalty | Part: the penalty works, but nothing in the match earns one | `applyFiftyMetrePenalty` | `restartPaths`, `laws` |
+| 20.1, AFL 2026 | Protected area: within 5 m, stand | Part: not policed (#496) | `mustStand` | `laws` |
+| 21.1 | Play on | Yes | `callPlayOn` | `tackleLaws` |
+| 21.2 | Advantage | **No** (#496) | - | - |
+| 8.2.2 | Boundary throw-in, over the umpire's head | Yes | `startBallUp` | `restartPaths`, `officials` |
 
----
+Reports, order-offs, blood rules and tribunal matters (Laws 22 to 24) are out of scope.
 
-## Accepted Limitations & Non-Wired Runtime Hooks
+## Corrected on 24 December 2026
 
-- **Pure-rule vs live-sim hooks (`docs/fwd-laws-audit.md`)**: `mustStand()` movement breaches, `ruckCrossedCentre()` early-cross checks, and high/back tackle contact flags exist as tested pure laws in `src/rules/laws.ts`, while `MatchSim` currently delegates tackles without high/push-in-back geometry triggers and does not auto-rotate bench players during play.
-- **Set shot at the siren**: `RulesEngine.endQuarter()` ends the quarter immediately when `clock.secondsRemaining <= 0` without extending play for an in-progress set shot.
-- **1D `betweenArcs` corridor**: `betweenArcs(x)` tests `|x| < FIELD.goalLineX - FIELD.arcRadius` (`19.0 m`) rather than the curved 2D arc-to-boundary intersection on the deep wing pockets.
+| Was | Now |
+|---|---|
+| The last-disposal law stopped 19 m from the middle of the ground. | It runs to the 50 m arcs. On this ground they meet the boundary level with the goals, so it covers the whole side of the field. |
+| A defender's kick through his own goals scored a **goal**. | A behind (16.1.2(e)). |
+| Running the ball over the goal line did nothing. | A behind (16.1.2(d)). |
+| The siren cut off a set shot, or a kick in the air. | It is settled first (16.5). |
+| Any handball by a defender over his own line was "deliberate", kicked from 15 m out. | Only with time to spare or from over 9 m, and kicked from the goal line (18.11). |
+| A ball knocked loose in a tackle could be called deliberately out of bounds against a man who had it earlier. | Nobody disposed of it, so it is a throw-in. |
+| Running too far and a 50 m penalty were each announced twice. | Once. |
+
+## The ground
+
+The goal line is 69 m from the middle, but the oval runs to 85.5 m, so there are 16 m of field behind
+each goal. On a real ground the goal line is on the boundary, and a ball past it outside the behind posts is
+out. Here play goes on. Moving the goals changes every distance in the game, so it is the owner's decision.

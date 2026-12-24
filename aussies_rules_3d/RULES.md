@@ -13,7 +13,7 @@ For exact implementation status (`Implemented` vs `Partial` / accepted
 simplifications) and Law-number traceability, see [RULES_AUDIT.md](RULES_AUDIT.md)
 and [docs/fwd-laws-audit.md](docs/fwd-laws-audit.md).
 
-## Match structure (Law 1.3)
+## Match structure (Laws 5, 7 and 10)
 
 | Law | Implementation | Test |
 |---|---|---|
@@ -21,9 +21,9 @@ and [docs/fwd-laws-audit.md](docs/fwd-laws-audit.md).
 | 20 minutes playing time per quarter + time on | `quarterSeconds = 1200`, clock runs only while the ball is live, stoppage time is added as "time on" | `engine.spec` |
 | 18 players per team on the ground | 18 named players per team + 5 interchange | `engine.spec` |
 | 5-player interchange (2026), 75 rotations | `interchange = 5`, `rotationCap = 75`, enforced via `RulesEngine.interchange` (manual/API; AI auto-rotation not wired in `MatchSim`) | `engine.spec`, `lawsBoundary.spec` |
-| Siren ends each quarter | `endQuarter` / `matchEnd` (quarter ends immediately at `0:00`; after-siren set-shot extension is not yet implemented) | `engine.spec` |
+| Siren ends each quarter, but a kick in the air, or a mark or free kick already given in range, is settled first | `kickStillToSettle` / `endQuarter` | `restartPaths.spec` |
 
-## Scoring (Law 1.5)
+## Scoring (Law 16)
 
 | Law | Points | Implementation |
 |---|---|---|
@@ -34,10 +34,10 @@ and [docs/fwd-laws-audit.md](docs/fwd-laws-audit.md).
 | Hits a goal post | 1 (behind), play stops | `postHit: 'goalPost'` |
 | Hits a behind post on the full | no score, free kick to the opposition beside the post | `behindPostOnFull` |
 | Hits a behind post after bouncing | no score, boundary throw-in | `behindPostBounced` |
-| Defender deliberately forces the ball over their own goal line | 1 (behind) **and** a free kick to the attackers 15 m out, directly in front | `deliberateRushedBehind` |
-| A defender's own kick through the middle | goal to the attackers (a rushed goal still counts) | `scoreLineOutcome` |
+| Defender rushes it over their own line with time to spare, or from more than 9 m out | 1 (behind) **and** a free kick to the attackers from the goal line, or where it crossed the behind line | `isDeliberateRush` |
+| A defender's own kick through the middle | 1 (behind) | `scoreLineOutcome` |
 
-## Marks (Law 1.7 / 5.9)
+## Marks (Law 15)
 
 - A clean catch from a kick that travelled **at least 15 metres** untouched in
   the air is a **mark**: a free kick from the spot, and the player may play on.
@@ -45,7 +45,7 @@ and [docs/fwd-laws-audit.md](docs/fwd-laws-audit.md).
 - A ball that bounced, or was touched in flight, cannot be marked.
 - Only a kick can be marked (never a handball).
 
-## Tackling & holding the ball (Law 1.8)
+## Tackling & holding the ball (Laws 1.1 and 18.6)
 
 - Tackles must be between the shoulders and the knees.
 - **Prior opportunity** (including a **shrug** or fend — 2026 law) + tackled
@@ -55,12 +55,12 @@ and [docs/fwd-laws-audit.md](docs/fwd-laws-audit.md).
 - High contact / push in the back by the tackler → free kick to the carrier.
 - Throwing the ball or dropping it in the tackle → free kick against.
 
-## Running with the ball (Law 1.7.3)
+## Running with the ball (Law 18.13)
 
 - A player carrying the ball must **bounce it or touch it to the ground every
   15 metres**. Further without a bounce → free kick (running too far).
 
-## Out of bounds (Law 12, 2026 reforms)
+## Out of bounds (Law 18.10 and the 2026 AFL change)
 
 | Situation | Result |
 |---|---|
@@ -70,7 +70,7 @@ and [docs/fwd-laws-audit.md](docs/fwd-laws-audit.md).
 | Inside the 50 m arcs, deliberate / insufficient intent | Free kick to the opposition |
 | Otherwise (accidental) | Boundary **throw-in** |
 
-## Restarts (Law 1.6)
+## Restarts (Laws 12, 13 and 17)
 
 - **2026: there is no centre bounce.** Quarters and goals restart with a
   **centre ball-up** — the umpire throws the ball up at the centre.
@@ -86,7 +86,7 @@ and [docs/fwd-laws-audit.md](docs/fwd-laws-audit.md).
   centre circle line before contesting; play can restart without a nominated
   ruck, and if no rucks contest the ball must hit the ground before play on.
 
-## Free kicks, marks & penalties (Law 1.8.4)
+## Free kicks, marks & penalties (Laws 19 and 20)
 
 - After a mark or free kick, opponents must **stand the mark**. Any opponent
   within the **5 m protected area must stand** (2026 "stand" rule) and may not

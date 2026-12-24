@@ -56,11 +56,12 @@ export function createSpectatorLineState(homeName: string, awayName: string): Sp
  * reported from the drained 'mark' event, never by mislabelling this phase.
  */
 export function spectatorPhaseLabel(state: MatchState): string {
+  if (state.clock.siren && (state.phase === 'freeKick' || state.phase === 'live')) return 'After the siren';
   switch (state.phase) {
     case 'quarterBreak': return 'Quarter break';
     case 'quarterEnd': return 'Quarter time';
     case 'matchEnd': return 'Full-time';
-    case 'centreBallUp': return 'Centre bounce';
+    case 'centreBallUp': return 'Centre ball-up';
     case 'ballUp': return 'Ball-up';
     case 'throwIn': return 'Boundary throw-in';
     case 'kickIn': return 'Kick-in';

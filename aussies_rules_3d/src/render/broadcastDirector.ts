@@ -216,7 +216,7 @@ export class BroadcastDirector {
           this.lowerThird = {
             badge: 'SIREN',
             title: finalSiren ? 'THE FINAL SIREN' : 'SIREN',
-            subtitle: finalSiren ? 'Full time' : 'The score counts',
+            subtitle: finalSiren ? 'Full time' : e.text === 'quarter' ? 'This kick still counts' : 'The score counts',
             accent: '#ff6b6b',
             remaining: finalSiren ? 3.0 : 2.6,
           };

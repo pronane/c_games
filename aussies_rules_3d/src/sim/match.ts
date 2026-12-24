@@ -20,6 +20,7 @@ import { CARRIER_DOWN_S, TACKLER_DOWN_S, TackleFalls } from './tackleFall';
 import { RuckContest, type RuckInput } from './ruckContest';
 import { TackleProbe } from './tackleProbe';
 import { RulesEngine } from '../rules/engine';
+import { isDeliberateRush } from '../rules/laws';
 import { launchHandball, launchKick, stepBall, predictDrop } from './ball';
 import { AiContext, AiIntent, Difficulty, aiIntentFor, emptyIntent } from './ai';
 import { mulberry32 } from '../rules/engine';
@@ -119,6 +120,7 @@ export class MatchSim {
   /** Player who last disposed of the ball; can't regather it briefly (smother/protection). */
   private kickGraceId = -1;
   private kickGraceT = 0;
+  private disposedUnderPressure = false;
   /** Optional #1007 observation hooks. Decision logic never reads these. */
   decisionObserver?: TacticalDecisionObserver;
   physicsObserver?: TacticalPhysicsObserver;
@@ -488,6 +490,7 @@ export class MatchSim {
     // ------------------------------------------------------------- ball
     this.carryDeadBall(b);
     if (b.mode === 'held' && carrier) {
+      const fromX = b.x;
       const fwd = carrier.facing;
       b.x = carrier.x + Math.cos(fwd) * 0.55;
       b.z = carrier.z + Math.sin(fwd) * 0.55;
@@ -504,6 +507,7 @@ export class MatchSim {
         this.engine.onBounce(carrier.id);
         b.y = 0.3;
       }
+      this.carriedOver(carrier, fromX, b);
     } else if (b.mode === 'loose') {
       const before = { x: b.x, z: b.z };
       const res = stepBall(b, dt, this.rng);
@@ -850,6 +854,24 @@ export class MatchSim {
     b.y = Math.fround(man.down && k === 0 ? Math.max(0.25, b.y - 0.03) : 0.25 + 1.85 * k * k);
   }
 
+  /** Running it over the goal or behind line scores a behind, whoever has it (Law 16.1.2). */
+  private carriedOver(carrier: PlayerState, fromX: number, b: BallState): void {
+    const line = FIELD.goalLineX;
+    if (this.engine.state.phase !== 'live' || b.holderId !== carrier.id) return;
+    if (Math.abs(fromX) >= line || Math.abs(b.x) < line || Math.abs(b.z) > FIELD.behindPostHalf - 0.3) return;
+    const side = b.x > 0 ? 1 : -1;
+    b.lastDisposal = 'none';
+    b.kickedById = null;
+    const rushed = side * line === defendGoalX(carrier.team);
+    this.engine.onGoalLineCrossed(side * line, b.z, { deliberateRush: rushed && !this.underPressure(carrier) });
+  }
+
+  /** An opponent close enough to hurry him. */
+  private underPressure(p: PlayerState): boolean {
+    return this.engine.state.players.some((q) => q.team !== p.team && !q.onBench && !q.down
+      && Math.hypot(q.x - p.x, q.z - p.z) < 3.2);
+  }
+
   private handleGoalLine(side: 1 | -1, before: { x: number; z: number }): void {
     const s = this.engine.state;
     const b = s.ball;
@@ -860,10 +882,8 @@ export class MatchSim {
 
     const at = crossX > 0 ? 0 : 1; // team attacking this end
     const defending: TeamId = at === 0 ? 1 : 0;
-    const lastTouchTeam = this.lastTouchTeam();
-    const deliberateRush =
-      lastTouchTeam === defending &&
-      (b.lastDisposal === 'handball' || b.lastDisposal === 'none');
+    const deliberateRush = this.lastTouchTeam() === defending && b.lastDisposal !== 'none' && !b.touched
+      && isDeliberateRush(Math.abs(crossX - b.kickedFromX), this.disposedUnderPressure);
 
     this.engine.onGoalLineCrossed(crossX, crossZ, { deliberateRush });
   }
@@ -899,6 +919,7 @@ export class MatchSim {
     if (human.handball || human.kickReleased) {
       this.kickGraceId = carrier.id;
       this.kickGraceT = 0.85;
+      this.disposedUnderPressure = this.underPressure(carrier);
     }
 
     if (human.handball) {
@@ -972,8 +993,7 @@ export class MatchSim {
 
   /** The player's kicks stray as everyone's do: more on the run and under pressure, less for a good kicker. */
   private spray(p: PlayerState, dirX: number, dirZ: number, setShot: boolean, pass = false): [number, number] {
-    const pressured = this.engine.state.players.some((q) => q.team !== p.team && !q.onBench && !q.down
-      && Math.hypot(q.x - p.x, q.z - p.z) < 3.2);
+    const pressured = this.underPressure(p);
     let off = normalSample(this.rng) * kickSpread(p, 'afl', { setShot, pressured }) * PLAYER_KICK_SPREAD[this.difficulty] * (pass ? FIELD_KICK_SPREAD : 1);
     if (dirZ < 0) off = -off;
     const a = Math.atan2(dirZ, dirX) + off;
@@ -1088,6 +1108,7 @@ export class MatchSim {
     if (b.mode !== 'held' || b.holderId !== p.id) return;
     this.kickGraceId = p.id;
     this.kickGraceT = 0.85;
+    this.disposedUnderPressure = this.underPressure(p);
     if (w.kind === 'handball') {
       this.engine.onKick(p.id, { handball: true });
       launchHandball(b, p.x, 1.1, p.z, w.aimX, w.aimZ, w.power, this.rng);
@@ -1097,7 +1118,7 @@ export class MatchSim {
     const setShot = s.phase === 'freeKick';
     this.engine.onKick(p.id);
     // Spray is judged where the ball leaves the boot, not where he chose to kick.
-    const pressured = s.players.some((q) => q.team !== p.team && !q.onBench && !q.down && Math.hypot(q.x - p.x, q.z - p.z) < 3.2);
+    const pressured = this.disposedUnderPressure;
     const spread = kickSpread(p, this.difficulty, { setShot, pressured }) * (w.shot ? 1 : FIELD_KICK_SPREAD);
     let { aimX, aimZ, power } = w;
     if (w.shot) {
