@@ -393,9 +393,28 @@ function assignLedRows(boards: LedBoards): void {
   });
 }
 
+/** Where each board stands: on the field side of the fence, following its curve, facing the play. */
+export function ledPanels(segments = 72, offset = 2.05): { x: number; z: number; yaw: number; width: number }[] {
+  const pt = (i: number) => {
+    const t = (i / segments) * Math.PI * 2;
+    const c = Math.cos(t);
+    const s = Math.sin(t);
+    return {
+      x: Math.sign(c) * Math.pow(Math.abs(c), 2 / FIELD.shapeN) * (FIELD.boundaryA + offset),
+      z: Math.sign(s) * Math.pow(Math.abs(s), 2 / FIELD.shapeN) * (FIELD.boundaryB + offset),
+    };
+  };
+  return Array.from({ length: segments }, (_, i) => {
+    const a = pt(i);
+    const b = pt(i + 1);
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    // A plane faces +z; square to the chord, on the side of the field.
+    return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: Math.atan2(-dz, dx), width: Math.hypot(dx, dz) * 1.01 };
+  });
+}
+
 function makeLedBoards(scene: THREE.Scene): LedBoards {
-  const SEGS = 72;
-  const OFFSET = 2.05;        // metres beyond the boundary: on the field side of the fence, where it can be seen
   const HEIGHT = 1.0;         // board height
   const Y = HEIGHT / 2 + 0.06;
 
@@ -423,24 +442,10 @@ function makeLedBoards(scene: THREE.Scene): LedBoards {
 
   const mat = new THREE.MeshBasicMaterial({ map: texture, color: 0xc8c8c8, toneMapped: false });
   const group = boards.mesh;
-  for (let i = 0; i < SEGS; i++) {
-    const t0 = (i / SEGS) * Math.PI * 2;
-    const t1 = ((i + 1) / SEGS) * Math.PI * 2;
-    const pt = (t: number) => {
-      const c = Math.cos(t);
-      const s = Math.sin(t);
-      return new THREE.Vector3(
-        Math.sign(c) * Math.pow(Math.abs(c), 2 / FIELD.shapeN) * (FIELD.boundaryA + OFFSET),
-        Y,
-        Math.sign(s) * Math.pow(Math.abs(s), 2 / FIELD.shapeN) * (FIELD.boundaryB + OFFSET)
-      );
-    };
-    const a = pt(t0);
-    const b = pt(t1);
-    const chord = a.distanceTo(b);
-    const seg = new THREE.Mesh(new THREE.PlaneGeometry(chord * 1.06, HEIGHT), mat);
-    seg.position.copy(a).add(b).multiplyScalar(0.5);
-    seg.lookAt(0, Y, 0);
+  for (const p of ledPanels()) {
+    const seg = new THREE.Mesh(new THREE.PlaneGeometry(p.width, HEIGHT), mat);
+    seg.position.set(p.x, Y, p.z);
+    seg.rotation.y = p.yaw;
     group.add(seg);
   }
   assignLedRows(boards);

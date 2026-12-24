@@ -268,7 +268,7 @@ static inline void tcs_mode_params(int m, float *yOut, float *zOut, float *fracO
 
 /* The safe lane: in front of the near roof (its edge is at z 50.5, y 13.5) and above the crowd. */
 #define TCS_LANE_X 46.0f
-#define TCS_LANE_Y0 14.5f
+#define TCS_LANE_Y0 14.2f
 #define TCS_LANE_Y1 17.0f
 #define TCS_LANE_Z0 46.0f
 #define TCS_LANE_Z1 50.0f
@@ -321,7 +321,7 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     float yMode, zMode, frac, wCtx;
     float bx = g->ball.x, bz = g->ball.z, bh = g->ball.height;
     float cxS = bx, czS = bz;
-    float leadX, leadZ, tx, tz, wA, posX, txW, tyW, tzW, wantFv, fHard, nfv;
+    float leadX, leadZ, tx, tz, wA, posX, txW, tyW, tzW, wantFv, fHard, nfv, must = 0.0f;
     TcsVec3 ctxW, ballW, desTgt, desPos, dP, prevF, newF;
     TcsVec3 ptsFit[1];
     const float PI_F = 3.14159265358979323846f;
@@ -403,6 +403,12 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         if (wantFv < fHard) wantFv = fHard;
         /* See a hard-struck ball coming to the edge of a tight picture and open up before it gets there. */
         ptsFit[0] = tcs_v3(ballW.x + g->ball.velocity_x * 0.45f, ballW.y, ballW.z + g->ball.velocity_z * 0.45f);
+        if (s->inited && !g->ball.in_flight) {      /* on the ground too: ease out before it nears the edge */
+            fHard = tcs_fit_fovy(s->pos, s->tgt, ptsFit, 1, 0.76f, 0.74f);
+            if (fHard > 46.0f) fHard = 46.0f;
+            must = fHard;
+            if (wantFv < fHard) wantFv = fHard;
+        }
         if (g->ball.in_flight && s->inited) {
             fHard = tcs_fit_fovy(s->pos, s->tgt, ptsFit, 1, 0.70f, 0.70f);
             if (fHard > 40.0f) fHard = 40.0f;
@@ -426,6 +432,7 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         float aFv = 1.0f - expf((gap > 0.0f ? -4.0f : -0.6f) * dt);
         float zoomTo = gap > TCS_ZOOM_HOLD ? wantFv - TCS_ZOOM_HOLD * s->softFovy :
                        gap < -TCS_ZOOM_HOLD ? wantFv + TCS_ZOOM_HOLD * s->softFovy : s->softFovy;
+        if (zoomTo < must) zoomTo = must;       /* the ball comes first */
         TcsVec3 newPos = tcs_vlerp(s->pos, desPos, aPos);
         TcsVec3 newTgt = tcs_vlerp(s->tgt, desTgt, aTgt);
 

@@ -147,7 +147,13 @@ def test_band_upload_writes_stems_transcribes_the_guitar_and_plays_back(monkeypa
         assert len(parts) == 1 and parts[0]['id'] == 'guitar'
         guitar_bytes = client.get(f'/api/songs/{key}/tracks/guitar', params={'format': 'flac'}).content
         mix_bytes = client.get(f'/api/songs/{key}/tracks/mix', params={'format': 'mp3'}).content
-        assert len(guitar_bytes) > 1000 and len(mix_bytes) > 100
+        backing_bytes = client.get(f'/api/songs/{key}/tracks/backing', params={'format': 'flac'}).content
+        assert len(guitar_bytes) > 1000 and len(mix_bytes) > 100 and len(backing_bytes) > 1000
+        backing_audio, backing_sr = sf.read(io.BytesIO(backing_bytes), always_2d=True)
+        # The band mix minus the guitar is the drum stem in this fixture.
+        assert abs(len(backing_audio) / backing_sr - SECONDS) < 0.05
+        assert float(np.sqrt(np.mean(np.square(backing_audio)))) == pytest.approx(
+            float(np.sqrt(np.mean(np.square(drums)))), rel=0.08)
         guitar_audio, guitar_sr = sf.read(io.BytesIO(guitar_bytes), always_2d=True)
         assert abs(len(guitar_audio) / guitar_sr - SECONDS) < 0.05
         # The guitar stem, not the drum-heavy mix, is what was transcribed.

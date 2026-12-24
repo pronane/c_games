@@ -3,13 +3,13 @@
   "scenarioId": "ai-vs-ai-live-match",
   "seed": 424242,
   "cameraPathId": "fixed-broadcast-side",
-  "simTraceSha256": "1bc205efdf1dab9808f84b2a2c1f94bdb0ec72013e601cd8f40a697196d6828e",
-  "eventTraceSha256": "3ea87e3bb4eefd472474bd4e6a93465cc6f173b254fe895ac7b81d65b76c0964",
+  "simTraceSha256": "ac512a5f9b8afc9053dc5a65fa94cc36c5c1c541338849aecdf0ec7854fe75bf",
+  "eventTraceSha256": "8ee1bfad840f46f81fa6335c569abda545b7f951ee6f029ac18c455efbc13442",
   "durationSeconds": 60,
   "provenance": {
-    "repoSha": "b36a3f663f795f5e8193b60ae7327297a854ffc7",
-    "method": "local OpenGL recorder at the pinned seed on the broadcast camera path (repoSha plus the solid-bodies change this baseline was committed with; trace hashes are fps/camera/resolution independent)",
-    "recordedUtc": "2026-12-23",
+    "repoSha": "ec769fa3d63289bec2686efa8aa4b196a9f51769",
+    "method": "local OpenGL recorder at the pinned seed on the broadcast camera path (repoSha plus the change this baseline was committed with; trace hashes are fps/camera/resolution independent)",
+    "recordedUtc": "2026-12-24",
     "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes."
   }
 }

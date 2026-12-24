@@ -2362,6 +2362,18 @@ float game_arrive_speed(const GameState *game, float speed, float distance)
     return fminf(speed, 0.6f + sqrtf(2.0f * RUN_ARRIVE_BRAKE * fmaxf(distance - 0.6f, 0.0f)));
 }
 
+/* GAA-1101: away from the play a man walks or jogs into place, and runs only when he is well out of it. */
+#define EFFORT_NEAR 16.0f       /* metres from the ball inside which everybody works flat out */
+#define EFFORT_FAR_TOP 5.6f     /* m/s: as hard as he runs with the ball 30 m away */
+static float effort_speed(const GameState *game, int team, const GamePlayer *m, float speed, float distance)
+{
+    float ball = sqrtf(distance_squared(m->x, m->z, game->ball.x, game->ball.z));
+    if (!game->tactical_ai || game->restart_pending || ball < EFFORT_NEAR) return speed;
+    speed = fminf(speed, ball > 30.0f ? EFFORT_FAR_TOP : EFFORT_FAR_TOP + (AI_SPEED - EFFORT_FAR_TOP) * (30.0f - ball) / 14.0f);
+    /* Better sides see it sooner and get there; weaker ones amble. */
+    return fminf(speed, (0.7f + 0.50f * distance + 0.18f * fmaxf(30.0f - ball, 0.0f)) / cpu_tune(game, team)->reaction);
+}
+
 /* #1045: nobody goes from standing to a sprint, or turns about, between two frames. The planners say
  * where a player would be if he could; this holds the change in his velocity to what legs can do.
  * One pass after every planner, so two writers in a tick cannot add their steps. Left alone: humans,
@@ -2444,7 +2456,7 @@ static void ai_move_to(GameState *game, GamePlayer *m, int team, int player, flo
     dx = tx - m->x; dz = tz - m->z;
     d = sqrtf(dx * dx + dz * dz);
     if (d < 0.8f) { m->movement *= 0.5f; return; }
-    step = fminf(game_arrive_speed(game, d > 5.0f ? AI_SPEED : AI_JOG_SPEED, d) * delta_time, d);
+    step = fminf(game_arrive_speed(game, effort_speed(game, team, m, d > 5.0f ? AI_SPEED : AI_JOG_SPEED, d), d) * delta_time, d);
     m->facing_x = dx / d; m->facing_z = dz / d;
     m->x += m->facing_x * step;
     m->z += m->facing_z * step;
@@ -3893,8 +3905,10 @@ static void update_formation(GameState *game, float delta_time, const int *chase
                 int recovering = game->tactical_ai && possession != team &&
                                  player >= 4 && player <= 11 &&
                                  (team == 0 ? (m->x > game->ball.x + 2.0f && tx < m->x - 1.5f)
-                                            : (m->x < game->ball.x - 2.0f && tx > m->x + 1.5f));
-                step = fminf(game_arrive_speed(game, d > 10.0f || recovering ? AI_SPEED : AI_JOG_SPEED, d) * delta_time, d);
+                                            : (m->x < game->ball.x - 2.0f && tx > m->x + 1.5f)) &&
+                                 fabsf(m->x - game->ball.x) < 25.0f;     /* tracking back, not from the far end */
+                step = fminf(game_arrive_speed(game, recovering ? AI_SPEED :
+                             effort_speed(game, team, m, d > 10.0f ? AI_SPEED : AI_JOG_SPEED, d), d) * delta_time, d);
             }
             m->facing_x = dx / d; m->facing_z = dz / d;
             m->x += m->facing_x * step;

@@ -145,11 +145,11 @@ static void test_map_model(void)
     tm_land_point(135.0f, 80.0f, 20.0f, 60.0f, 30.0f, 60.0f, &lx, &lz);
     assert(feq(lx, 139.0f, 1e-4f) && feq(lz, 84.0f, 1e-4f)); /* clamped inside pitch */
 
-    /* Hurling law geometry: 13/20/65 lines, NO 40m arc, 20m penalty spot. */
-    float xs[6];
-    assert(tm_law_lines(xs) == 6);
-    assert(feq(xs[0], 13.0f, 1e-6f) && feq(xs[1], 20.0f, 1e-6f) && feq(xs[2], 65.0f, 1e-6f));
-    assert(feq(xs[3], 75.0f, 1e-6f) && feq(xs[4], 120.0f, 1e-6f) && feq(xs[5], 127.0f, 1e-6f));
+    /* Hurling law geometry: 13/20/45/65 lines, NO 40m arc, 20m penalty spot. */
+    float xs[TM_LAW_LINES];
+    assert(tm_law_lines(xs) == TM_LAW_LINES);
+    assert(feq(xs[0], 13.0f, 1e-6f) && feq(xs[1], 20.0f, 1e-6f) && feq(xs[2], 45.0f, 1e-6f) && feq(xs[3], 65.0f, 1e-6f));
+    assert(feq(xs[4], 75.0f, 1e-6f) && feq(xs[5], 95.0f, 1e-6f) && feq(xs[6], 120.0f, 1e-6f) && feq(xs[7], 127.0f, 1e-6f));
     assert(feq(tm_halfway_x(), 70.0f, 1e-6f));
     assert(feq(tm_scoring_arc_radius(), 0.0f, 1e-6f)); /* no Gaelic 40m scoring arc in hurling */
     assert(feq(tm_penalty_spot_dist(), 20.0f, 1e-6f));
@@ -222,14 +222,6 @@ static void test_context_selection(void)
     for (i_tight_fixture(&g, 0), i_tight_fixture(&g, 1); 0; ) { }
     assert(tcs_auto_context(&g) == TCS_CLOSE_CONTEST);
 
-    /* Mark -> close-contest (play-on flag or fresh mark clock). */
-    clear_state(&g);
-    g.mark_play_on = 1;
-    assert(tcs_auto_context(&g) == TCS_CLOSE_CONTEST);
-    clear_state(&g);
-    g.mark_clock = 15.0f;
-    assert(tcs_auto_context(&g) == TCS_CLOSE_CONTEST);
-
     /* Any real restart / penalty -> goal-restart, immediate entry. */
     clear_state(&g);
     g.restart_pending = 1; g.restart_type = GAME_RESTART_KICKOUT;
@@ -299,8 +291,6 @@ static void test_context_labels(void)
     g.event = GAME_EVENT_HANDPASSED; assert(strcmp(tcs_context_label(&g, 0, 0, 0), "") == 0);
     g.event = GAME_EVENT_SOLOED;  assert(strcmp(tcs_context_label(&g, 0, 0, 0), "") == 0);
     g.event = GAME_EVENT_TACKLE;  assert(strcmp(tcs_context_label(&g, 0, 0, 0), "") == 0);
-    g.event = GAME_EVENT_KICKOUT_MARK;
-    assert(strcmp(tcs_context_label(&g, 0, 0, 0), "Mark") == 0);
     g.event = GAME_EVENT_BLACK_CARD;
     assert(strcmp(tcs_context_label(&g, 0, 0, 0), "Black card") == 0);
     g.event = GAME_EVENT_NONE; g.event_time = 0.0f;

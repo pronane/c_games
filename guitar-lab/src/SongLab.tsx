@@ -42,6 +42,7 @@ import {
   type Target,
 } from "./songAudio";
 import { encodeWav, api, type Health } from "./engineApi";
+import { backingDownloadName, backingWav, loadBackingTrack, stretchBacking } from "./backingTrack";
 import { synthesize } from "./tabScore";
 import { soundFromEstimate, useGuitarSound } from "./guitarTone";
 import GuitarSoundPicker from "./GuitarSoundPicker";
@@ -62,6 +63,19 @@ import PlayAlong, { type PlayAlongAudio } from "./PlayAlong";
 import type { BoardNote } from "./Fretboard";
 import Progress, { TrainerControls } from "./Progress";
 import { addEntry, clearProgress, DEFAULT_TRAINER, loadProgress, nextSpeed, saveProgress, songKey, trainerDone, type ProgressEntry, type Trainer } from "./progress";
+import BarStrip from "./BarStrip";
+import SmartLoopControls from "./SmartLoopControls";
+import {
+  DEFAULT_SMART_LOOP,
+  emptyProgress,
+  judgePass,
+  loadLoopProgress,
+  saveLoopProgress,
+  scheduleCountIn,
+  selectBars,
+  type SmartLoop,
+} from "./smartLoop";
+import { eventsFromReport, planForSong, rememberSongTake, type PracticePlan } from "./coach";
 import { reamp, usePlayerSound } from "./liveTone";
 import { rememberTake, shownReport, type Comparison } from "./compare";
 import { captureError } from "./audioInputs";
@@ -75,6 +89,10 @@ import { practiceSections, type Grade, type Lesson } from "./arrangement";
 import { buildLessonView, lessonsFor, transcriptionPiece } from "./lessonView";
 import { exportGuitarPro, gpDownloadName } from "./guitarPro";
 import LessonControls from "./LessonControls";
+import { useHostAdapter } from "./useHostAdapter";
+import { markLesson } from "./companionBus";
+import { decodePhoneTake } from "./phoneTake";
+import type { CompanionCommand, IncomingTake } from "./companion";
 // alphaTab is large; load it only when someone opens the tab view.
 const Notation = lazy(() => import("./Notation"));
 
@@ -154,7 +172,10 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     [trainerStatus, setTrainerStatus] = useState(""),
     [history, setHistory] = useState<ProgressEntry[]>([]),
     [playAlong, setPlayAlong] = useState(false),
-    [playNotes, setPlayNotes] = useState<BoardNote[]>([]);
+    [playNotes, setPlayNotes] = useState<BoardNote[]>([]),
+    [smart, setSmartState] = useState<SmartLoop>(DEFAULT_SMART_LOOP),
+    [smartStatus, setSmartStatus] = useState(""),
+    [plan, setPlan] = useState<PracticePlan | null>(null);
   const [toneCompare, setToneCompare] = useState<ToneCompareResult | null>(null),
     [toneBusy, setToneBusy] = useState(false);
   const ctx = useRef<AudioContext | null>(null),
@@ -295,9 +316,30 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
           decoded[id] = await context().decodeAudioData(await response.arrayBuffer());
         }),
       );
+      // The dedicated song-minus-guitar track. Older sessions may not have it.
+      const backing = await fetch(trackUrl(s.id, "backing"));
+      if (backing.ok) decoded.backing = await context().decodeAudioData(await backing.arrayBuffer());
       setBuffers(decoded);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function downloadBacking() {
+    if (!song) return;
+    setError("");
+    try {
+      const buffer = await loadBackingTrack(song.id, context());
+      const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i).slice());
+      const blob = backingWav(channels, buffer.sampleRate, speed);
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = backingDownloadName(song.name, speed);
+      link.click();
+      URL.revokeObjectURL(href);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -413,7 +455,9 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     await new Promise((r) => setTimeout(r, 0));
     try {
       const audio = toBuffer(render(how, from, to, c.sampleRate, { click: clickOn }), c.sampleRate);
-      start(audio, c.currentTime + 0.05, from, speed, loopOn ? range : null);
+      let when = c.currentTime + 0.05;
+      if (loopOn && smart.on && smart.countIn) when = scheduleCountIn(c, result?.tempo.bpm || 100, speed, when);
+      start(audio, when, from, speed, loopOn ? range : null);
       setPlaying(true);
       tick();
     } finally {
@@ -564,7 +608,27 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
   const progressKey = song && duration ? songKey(song.name, duration) : "";
   useEffect(() => {
     setHistory(progressKey ? loadProgress(progressKey) : []);
+    setPlan(progressKey && song ? planForSong(progressKey, song.name, grade) : null);
   }, [progressKey]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (!song || recording) return;
+      if (e.key === "l" || e.key === "L") setLoopOn((v) => !v);
+      if (e.key === "[") {
+        setFromBar(barAt(position));
+        setLoopOn(true);
+      }
+      if (e.key === "]") {
+        setToBar(Math.max(fromBar, barAt(position)));
+        setLoopOn(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [song, recording, position, fromBar]);
 
   function setTrainer(next: Trainer) {
     if (next.on && !trainer.on) {
@@ -577,9 +641,32 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     setTrainerState(next);
   }
 
-  // With the trainer on, every take is reviewed straight away.
+  function setSmart(next: SmartLoop) {
+    if (next.on && !smart.on) {
+      setSpeed(next.start);
+      setLoopOn(true);
+      setSmartStatus(`Smart loop from ${Math.round(next.start * 100)}%. Record bars ${fromBar}–${toBar}.`);
+    }
+    if (!next.on) setSmartStatus("");
+    setSmartState(next);
+  }
+
+  function pickBars(bar: number, extend: boolean) {
+    const next = selectBars({ from: fromBar, to: toBar }, bar, extend);
+    setFromBar(next.from);
+    setToBar(next.to);
+    setLoopOn(true);
+  }
+
+  function applyPlan(from: number, to: number, at: number, nextGrade?: PracticePlan["steps"][0]["grade"]) {
+    practiseBars(from, to);
+    setSpeed(at);
+    if (nextGrade) setGrade(nextGrade);
+  }
+
+  // With the trainer or smart loop on, every take is reviewed straight away.
   useEffect(() => {
-    if (take && trainer.on && song?.instrument === "guitar") checkTake();
+    if (take && (trainer.on || smart.on) && song?.instrument === "guitar") checkTake();
   }, [take]);
 
   /** Tab parts that play somewhere in the take's stretch of the song: the ones it can be marked against. */
@@ -752,6 +839,34 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
                 : `${score}% at ${at}%: aim for ${trainer.pass}%. Try again at ${at}%.`,
           );
         }
+      }
+      const report = shownReport(comparison);
+      const from = barAt(take.start + 1e-3);
+      const to = Math.max(from, barAt(take.end - 0.05));
+      if (progressKey && report) {
+        rememberSongTake({
+          at: Date.now(),
+          song: progressKey,
+          from,
+          to,
+          speed: take.speed,
+          score,
+          grade,
+          events: eventsFromReport(report, {
+            song: progressKey,
+            speed: take.speed,
+            sectionBars: lessons.map((l) => l.startBar),
+          }),
+        });
+        setPlan(planForSong(progressKey, song.name, grade));
+        window.dispatchEvent(new Event("guitar-lab-coach"));
+      }
+      if (smart.on && progressKey) {
+        const prev = loadLoopProgress(progressKey, from, to) ?? emptyProgress(from, to, take.speed);
+        const judged = judgePass(smart, { ...prev, from, to, speed: take.speed }, score);
+        saveLoopProgress(progressKey, judged.progress);
+        setSpeed(judged.speed);
+        setSmartStatus(judged.status);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -992,6 +1107,87 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     }
   }
 
+  async function acceptPhoneTake(incoming: IncomingTake) {
+    if (!song || !target) throw Error("Load a song on the TV before sending a take.");
+    const c = context();
+    await c.resume();
+    const buffer = await decodePhoneTake(c, incoming);
+    const startAt = loopOn ? range.start : 0;
+    const endAt = loopOn ? range.end : Math.min(duration, startAt + buffer.duration);
+    const reference = render("only", startAt, endAt, c.sampleRate, { speed });
+    const refMono = new Float32Array(Math.min(buffer.length, reference[0].length));
+    for (let i = 0; i < refMono.length; i++) refMono[i] = (reference[0][i] + reference[1][i]) / 2;
+    const est = estimateOffset(refMono, buffer.getChannelData(0).subarray(0, refMono.length), c.sampleRate, 0.3);
+    const shift = est ? Math.round(est.seconds * c.sampleRate) : 0;
+    const aligned = buffer.getChannelData(0).subarray(Math.max(0, shift));
+    const length = Math.max(1, Math.round((endAt - startAt) * c.sampleRate / Math.max(0.5, speed)));
+    const final = aligned.subarray(0, Math.min(aligned.length, length));
+    const takeBuffer = c.createBuffer(1, Math.max(1, final.length), c.sampleRate);
+    takeBuffer.getChannelData(0).set(final);
+    setTake({
+      buffer: takeBuffer,
+      start: startAt,
+      end: endAt,
+      speed,
+      target: target.id,
+      detail:
+        "Recorded on the paired phone and sent to this session." +
+        (est ? ` Lined up by matching attacks (${Math.round(est.seconds * 1000)} ms).` : "") +
+        (speed !== 1 ? ` Played at ${Math.round(speed * 100)}% speed.` : ""),
+    });
+    setMixUrl("");
+  }
+
+  async function companionCommand(cmd: CompanionCommand) {
+    markLesson("song");
+    if (cmd.op === "play") {
+      if (!playing) await play();
+    } else if (cmd.op === "pause" || cmd.op === "stop" || cmd.op === "phoneRecordStop") stop();
+    else if (cmd.op === "phoneRecordStart") {
+      if (!playing) await play();
+    } else if (cmd.op === "setSpeed" && cmd.speed) setSpeed(cmd.speed);
+    else if (cmd.op === "setLoop") {
+      setLoopOn(cmd.on !== false);
+      if (cmd.fromBar) setFromBar(Math.max(1, cmd.fromBar));
+      if (cmd.toBar) setToBar(Math.max(cmd.fromBar ?? fromBar, cmd.toBar));
+    } else if (cmd.op === "setSmartLoop") {
+      setSmart({ ...smart, on: cmd.on !== false });
+    } else if (cmd.op === "selectSection") {
+      const lesson = lessons.find((l) => l.id === cmd.id);
+      if (lesson) {
+        showSongVersion(grade, lesson.id);
+        setLoopOn(true);
+        setFromBar(lesson.startBar);
+        setToBar(lesson.endBar);
+      } else if (cmd.fromBar && cmd.toBar) {
+        setLoopOn(true);
+        setFromBar(cmd.fromBar);
+        setToBar(cmd.toBar);
+      }
+    }
+  }
+
+  useHostAdapter("song", {
+    getState: () => ({
+      surface: "song",
+      title: song?.name ?? "",
+      playing,
+      recording,
+      speed,
+      loopOn,
+      fromBar,
+      toBar,
+      barCount: bars.length,
+      sections: lessons.map((l) => ({ id: l.id, label: l.name, fromBar: l.startBar, toBar: l.endBar })),
+      canPlay: !!song && Object.keys(buffers).length > 0,
+      canRecord: !!song && !!target,
+      smartLoopOn: smart.on,
+      phoneHint: song ? "Play, loop or pick a section. Record on the phone to send a take to this song." : "Load a song on the TV first.",
+    }),
+    command: companionCommand,
+    receiveTake: acceptPhoneTake,
+  });
+
   const playSources: PlayAlongAudio[] = [
     {
       id: "original",
@@ -1006,12 +1202,29 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
     {
       id: "backing",
       label: "Backing without guitar",
-      render: async (from, to, sp) => toBuffer(render("without", from, to, context().sampleRate, { speed: sp, click: clickOn }), context().sampleRate),
+      render: async (from, to, sp) => {
+        const dedicated = buffers.backing;
+        if (!dedicated) {
+          return toBuffer(render("without", from, to, context().sampleRate, { speed: sp, click: clickOn }), context().sampleRate);
+        }
+        const rate = dedicated.sampleRate;
+        const start = Math.max(0, Math.round(from * rate));
+        const frames = Math.max(1, Math.ceil((to - from) * rate));
+        const channels = [0, 1].map((c) => {
+          const src = dedicated.getChannelData(Math.min(c, dedicated.numberOfChannels - 1));
+          const slice = new Float32Array(frames);
+          slice.set(src.subarray(start, Math.min(src.length, start + frames)));
+          return slice;
+        });
+        const stretched = stretchBacking(channels, rate, sp) as [Float32Array, Float32Array];
+        if (clickOn) addClicks(stretched, rate, clickTimes(result_beats(), from, to), from, sp);
+        return toBuffer(stretched, rate);
+      },
     },
   ];
 
   return (
-    <section className="panel song-lab" aria-labelledby="song-lab-title">
+    <section className="panel song-lab" id="song-lab" aria-labelledby="song-lab-title" onPointerDown={() => markLesson("song")}>
       <div className="eyebrow">LEARN A SONG</div>
       <h2 id="song-lab-title">Break a song into its instruments</h2>
       <p className="panel-desc">
@@ -1396,8 +1609,21 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
                       ? shownReport(checks[checkAt].comparison)?.notes
                       : undefined
                   }
+                  onBarSelect={pickBars}
                 />
               </Suspense>
+              <BarStrip
+                count={bars.length}
+                from={fromBar}
+                to={toBar}
+                loopOn={loopOn}
+                disabled={recording}
+                onRange={(from, to) => {
+                  setFromBar(from);
+                  setToBar(to);
+                  setLoopOn(true);
+                }}
+              />
               <a className="download" href={xmlUrl} download={`${song!.name.replace(/\.[^.]+$/, "")} - ${score.label}.musicxml`}>
                 <Download size={14} /> Download MusicXML (opens in MuseScore, Guitar Pro, Sibelius)
               </a>
@@ -1461,7 +1687,16 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
             {speed !== 1 ? ` at ${Math.round(speed * 100)}% speed` : ""} while we record you. Afterwards your take
             drops into the song in its place.
           </p>
+          <p className="helper">
+            The backing track is the song minus the guitar. Speed uses the control above and keeps pitch.
+          </p>
+          <div className="presets">
+            <button disabled={!song || loading} onClick={() => downloadBacking()}>
+              <Download size={13} /> Download backing track
+            </button>
+          </div>
           <TrainerControls trainer={trainer} onChange={setTrainer} status={trainerStatus} disabled={recording} />
+          <SmartLoopControls loop={smart} onChange={setSmart} status={smartStatus} disabled={recording} />
           <YourSound
             sound={mySound}
             onChange={(next) => {
@@ -1593,7 +1828,14 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
                   ))}
                 </div>
               )}
-              {checks[checkAt] && <TakeReport comparison={checks[checkAt].comparison} onPractise={practiseBars} />}
+              {checks[checkAt] && (
+                <TakeReport
+                  comparison={checks[checkAt].comparison}
+                  onPractise={practiseBars}
+                  plan={plan}
+                  onPlanLoop={applyPlan}
+                />
+              )}
               {!tabNames.length && song?.instrument === "guitar" && (
                 <p className="helper">
                   {tabParts.length
@@ -1645,6 +1887,9 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
               onLatency={setLatency}
               midiMin={profile.midi_min}
               monitorSound={mySound.monitor ? mySound : null}
+              songKey={progressKey}
+              bpm={result?.tempo.bpm || 100}
+              initialSmart={smart}
               onClose={() => setPlayAlong(false)}
               onFinished={(summary, playedSpeed, from, to) => {
                 if (!progressKey) return;
