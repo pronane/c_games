@@ -226,6 +226,7 @@ static void reset_ball(GameState *game, int team, int player)
     game->last_release_player = -1;
     game->last_release_action = GAME_ACT_NONE;
     game->ball_on_hurley = 0;
+    game->duel_kind = GAME_DUEL_NONE;
     game->restart_type = GAME_RESTART_NONE;
     game->restart_time = 0.0f;
     game->restart_walk_team = game->restart_walk_player = -1;
@@ -867,6 +868,14 @@ static void kickout_spot(int team, int plan, float *x, float *z)
     gaa_kickout_spot(sport_profile(), team, plan, x, z);
 }
 
+/* Hooked or blocked: the hurley was met before it reached the ball. */
+#define SWING_STOP_RECOVER 0.30f
+int game_swing_stopped(const GamePlayer *player)
+{
+    return player->action_released && player->release_speed == 0.0f &&
+           (player->action == GAME_ACT_KICK || player->action == GAME_ACT_FREE_KICK || player->action == GAME_ACT_GROUND_KICK);
+}
+
 static void update_actions(GameState *game, float delta_time)
 {
     int team, index;
@@ -897,7 +906,8 @@ static void update_actions(GameState *game, float delta_time)
                 } else
                     player->action_released = 1;   /* lost the ball first */
             }
-            if (player->action_time >= game_action_duration(player->action))
+            if (player->action_time >= game_action_duration(player->action) ||
+                (game_swing_stopped(player) && player->action_time >= game_action_contact(player->action) + SWING_STOP_RECOVER))
                 player->action = GAME_ACT_NONE;
         }
     }
@@ -2508,6 +2518,133 @@ static void update_stamina(GameState *game, const GameInput *home_in,
 
 /* #595 Legal hurley hook (behind/beside) or block-down (in front) during a
  * striker's wind-up, or live shot block-down against a low incoming sliotar. */
+/* A hook, block or tackle used to be settled on the tick the defender began his swing, so the ball jumped away
+ * a third of a second before his hurley got there. In a real match it is settled when the hurley arrives. */
+#define DUEL_REACH 2.1f         /* m between the two men for hurley to meet hurley */
+#define DUEL_TACKLE_SWING 0.30f /* s from the start of a tackle to the flick */
+static void start_duel(GameState *game, int kind, int team, int player, float in)
+{
+    GamePlayer *def = &game->players[team][player];
+    float swing = kind == GAME_DUEL_STRIP || kind == GAME_DUEL_RIDE ? DUEL_TACKLE_SWING : fmaxf(game_action_contact(def->action), 0.2f);
+    if (in > swing) in = swing;
+    def->action_time = swing - in;      /* a quick one starts part-way through the swing */
+    game->duel_kind = kind;
+    game->duel_team = team;
+    game->duel_player = player;
+    game->duel_time = in;
+}
+
+static void knock_ball_loose(GameState *game, float vx, float vz, float vy, float delay, int def_team)
+{
+    game->ball_team = -1;
+    game->ball_player = -1;
+    game->ball_on_hurley = 0;
+    game->steps_carried = 0;
+    game->step_time = 0.0f;
+    game->ball.in_flight = 1;
+    game->ball.height = clampf(game->ball.height, 0.85f, 1.3f);
+    game->ball.velocity_x = vx;
+    game->ball.velocity_z = vz;
+    game->ball.velocity_y = vy;
+    game->ball.curve = 0.0f;
+    game->pickup_delay = delay;
+    game->last_touch_team = def_team;
+    game->event_team = def_team;
+}
+
+static void first_time_strike(GameState *game, int team, int player_idx, int is_air, float aim_x, float aim_z,
+                              float speed, float lift, float curve);
+
+static void settle_duel(GameState *game)
+{
+    int kind = game->duel_kind, team = game->duel_team, index = game->duel_player;
+    GamePlayer *def = &game->players[team][index], *carrier;
+    float side, dx, dz;
+    game->duel_kind = GAME_DUEL_NONE;
+    if (def->off || def->action == GAME_ACT_NONE) return;
+    if (kind == GAME_DUEL_AIR || kind == GAME_DUEL_GROUND) {
+        int is_air = kind == GAME_DUEL_AIR;
+        if (game->ball_team >= 0 || game->ball.height > (is_air ? 3.2f : 0.6f) ||
+            distance_squared(def->x, def->z, game->ball.x, game->ball.z) > 2.35f * 2.35f) return;      /* missed it */
+        first_time_strike(game, team, index, is_air, def->release_dx, def->release_dz, def->release_speed, def->release_lift, def->release_curve);
+        return;
+    }
+    side = gaa_lateral_offset(team, frand01(game) < 0.5f ? -1.0f : 1.0f);
+    if (kind == GAME_DUEL_BLOCK_BALL) {
+        float vx = game->ball.velocity_x, vz = game->ball.velocity_z, sp = sqrtf(vx * vx + vz * vz);
+        if (game->ball_team >= 0 || !game->ball.in_flight || game->last_release_team != 1 - team || game->ball.height > 2.1f ||
+            sp < 1.0f || distance_squared(def->x, def->z, game->ball.x, game->ball.z) > 1.5f * 1.5f ||
+            vx * def->facing_x + vz * def->facing_z > 0.0f) return;       /* it went by, or came back off the keeper */
+        knock_ball_loose(game, -vx * 0.30f - vz / sp * 3.8f * side, -vz * 0.30f + vx / sp * 3.8f * side, 3.0f, 0.22f, team);
+        set_event(game, GAME_EVENT_BLOCK_DOWN);
+        return;
+    }
+    if (game->ball_team != 1 - team || game->ball_player < 0) return;
+    carrier = &game->players[1 - team][game->ball_player];
+    dx = def->x - carrier->x;
+    dz = def->z - carrier->z;
+    if (dx * dx + dz * dz > DUEL_REACH * DUEL_REACH) return;        /* he got away from it */
+    if (kind == GAME_DUEL_RIDE) {       /* knocked off his stride, still on his feet, ball still his */
+        separate_contact_pair(carrier, def, 0.92f, 0.55f);
+        carrier->stumble_time = 0.40f;
+        return;
+    }
+    if (kind == GAME_DUEL_STRIP) {      /* flicked off his hurley, across his run */
+        float length = sqrtf(dx * dx + dz * dz), fx = carrier->facing_x, fz = carrier->facing_z;
+        if (length > 0.01f) { dx /= length; dz /= length; } else { dx = -fx; dz = -fz; }
+        side = dx * -fz + dz * fx >= 0.0f ? 1.0f : -1.0f;       /* to the tackler's side */
+        knock_ball_loose(game, dx * 2.4f - fz * side * 1.6f + carrier->vel_x * 0.25f,
+                         dz * 2.4f + fx * side * 1.6f + carrier->vel_z * 0.25f, 1.6f, 0.12f, team);
+        carrier->action = GAME_ACT_NONE;
+        carrier->stumble_time = 0.55f;
+        carrier->tackle_cooldown = fmaxf(carrier->tackle_cooldown, 0.8f);
+        game->cpu_possession_time = 0.0f;
+        game->team_possession_time[team] = 0.0f;
+        set_event(game, GAME_EVENT_TACKLE);
+        return;
+    }
+    if (carrier->action_released ||
+        (carrier->action != GAME_ACT_KICK && carrier->action != GAME_ACT_FREE_KICK && carrier->action != GAME_ACT_GROUND_KICK)) return;
+    if (frand01(game) < 0.12f) {
+        commit_foul(game, team, index, game->ball_player, GAME_FOUL_TECHNICAL, carrier->x, carrier->z, GAME_EVENT_FOUL_TACKLE);
+        return;
+    }
+    carrier->action_released = 1;       /* the swing dies there: a strike with no speed in it */
+    carrier->release_speed = 0.0f;
+    if (kind == GAME_DUEL_BLOCK) {
+        knock_ball_loose(game, -carrier->facing_x * 5.5f - carrier->facing_z * 4.0f * side,
+                         -carrier->facing_z * 5.5f + carrier->facing_x * 4.0f * side, 3.2f, 0.24f, team);
+        set_event(game, GAME_EVENT_BLOCK_DOWN);
+    } else {        /* hooked: the ball he had thrown up just drops, still going his way */
+        knock_ball_loose(game, carrier->vel_x * 0.45f - carrier->facing_z * 1.2f * side,
+                         carrier->vel_z * 0.45f + carrier->facing_x * 1.2f * side, 1.0f, 0.24f, team);
+        set_event(game, GAME_EVENT_HOOK);
+    }
+}
+
+/* The defender goes with his man until the hurleys meet. */
+static void update_duel(GameState *game, float delta_time)
+{
+    GamePlayer *def;
+    if (game->duel_kind == GAME_DUEL_NONE) return;
+    if (game->restart_pending) { game->duel_kind = GAME_DUEL_NONE; return; }
+    def = &game->players[game->duel_team][game->duel_player];
+    if (game->ball_team == 1 - game->duel_team && game->ball_player >= 0) {
+        const GamePlayer *carrier = &game->players[game->ball_team][game->ball_player];
+        float dx = carrier->x - def->x, dz = carrier->z - def->z, d = sqrtf(dx * dx + dz * dz);
+        if (d > 0.01f) {
+            float step = clampf((d - 1.0f) / fmaxf(game->duel_time, delta_time), 0.0f, 6.5f) * delta_time;
+            def->facing_x = dx / d;
+            def->facing_z = dz / d;
+            def->x = clampf(def->x + def->facing_x * step, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+            def->z = clampf(def->z + def->facing_z * step, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+            tactical_observe_physics(&def->tactical_observation, TACTICAL_PHYSICS_CONTACT);
+        }
+    }
+    game->duel_time -= delta_time;
+    if (game->duel_time <= 0.0f) settle_duel(game);
+}
+
 static int attempt_hook_or_block(GameState *game, int def_team, int def_idx)
 {
     GamePlayer *def;
@@ -2526,6 +2663,16 @@ static int attempt_hook_or_block(GameState *game, int def_team, int def_idx)
                          !carrier->action_released;
         float dx = def->x - carrier->x, dz = def->z - carrier->z;
         float dist = sqrtf(dx * dx + dz * dz);
+        if (winding_up && dist <= 1.85f && game->tactical_ai) {
+            /* He must meet the hurley just before it reaches the ball, so late in the swing is too late. */
+            float left = game_action_contact(carrier->action) - carrier->action_time - 0.04f;
+            int block = dx * carrier->facing_x + dz * carrier->facing_z > 0.25f * fmaxf(dist, 0.01f);
+            if (left < 0.12f || game->duel_kind != GAME_DUEL_NONE) return 0;
+            begin_action(def, block ? GAME_ACT_BLOCK : GAME_ACT_HOOK);
+            def->tackle_cooldown = 0.9f;
+            start_duel(game, block ? GAME_DUEL_BLOCK : GAME_DUEL_HOOK, def_team, def_idx, left);
+            return 1;
+        }
         if (winding_up && dist <= 1.85f) {
             float fdot = dx * carrier->facing_x + dz * carrier->facing_z;
             int is_block = fdot > 0.25f * fmaxf(dist, 0.01f);
@@ -2570,6 +2717,23 @@ static int attempt_hook_or_block(GameState *game, int def_team, int def_idx)
         }
     }
 
+    if (game->tactical_ai && game->ball_team < 0) {
+        /* 2. The same on a low ball coming at him: he puts the hurley where it will pass. */
+        float vx = game->ball.velocity_x, vz = game->ball.velocity_z, v2 = vx * vx + vz * vz, when, h, off;
+        if (!game->ball.in_flight || game->last_release_team != 1 - def_team || game->duel_kind != GAME_DUEL_NONE || v2 < 16.0f) return 0;
+        when = ((def->x - game->ball.x) * vx + (def->z - game->ball.z) * vz) / v2;
+        if (when < 0.10f || when > 0.42f) return 0;
+        h = game->ball.height + game->ball.velocity_y * when - 0.5f * GAME_BALL_GRAVITY * when * when;
+        off = distance_squared(def->x, def->z, game->ball.x + vx * when, game->ball.z + vz * when);
+        if (h < 0.1f || h > 2.0f || off > 1.3f * 1.3f) return 0;
+        def->facing_x = -vx / sqrtf(v2);
+        def->facing_z = -vz / sqrtf(v2);
+        begin_action(def, GAME_ACT_BLOCK);
+        def->tackle_cooldown = 0.9f;
+        start_duel(game, GAME_DUEL_BLOCK_BALL, def_team, def_idx, when);
+        return 1;
+    }
+
     /* 2. Live block-down on an incoming low sliotar in flight */
     if (game->ball_team < 0 && game->ball.in_flight &&
         game->last_release_team == (1 - def_team) &&
@@ -2599,6 +2763,42 @@ static int attempt_hook_or_block(GameState *game, int def_team, int def_idx)
     return 0;
 }
 
+/* When a ball in the air will pass within his swing, or 0 if it will not. */
+static float air_strike_in(const GameState *game, const GamePlayer *p)
+{
+    float vx = game->ball.velocity_x, vz = game->ball.velocity_z, v2 = vx * vx + vz * vz, when, h;
+    if (!game->ball.in_flight) return 0.0f;
+    when = v2 > 4.0f ? ((p->x - game->ball.x) * vx + (p->z - game->ball.z) * vz) / v2 : 0.25f;
+    if (when < 0.10f || when > 0.50f) return 0.0f;
+    h = game->ball.height + game->ball.velocity_y * when - 0.5f * GAME_BALL_GRAVITY * when * when;
+    if (h < 0.5f || h > 2.7f || distance_squared(p->x, p->z, game->ball.x + vx * when, game->ball.z + vz * when) > 1.5f * 1.5f) return 0.0f;
+    return when;
+}
+
+/* The ball leaves a first-time strike. */
+static void first_time_strike(GameState *game, int team, int player_idx, int is_air, float aim_x, float aim_z,
+                              float speed, float lift, float curve)
+{
+    game->pickup_team = -1;
+    game->pickup_player = -1;
+    game->pickup_time = 0.0f;
+    game->from_kickout = 0;
+    game->kickout_in_progress = 0;
+    game->kickout_team = -1;
+    game->ball.velocity_x = aim_x * speed;
+    game->ball.velocity_z = aim_z * speed;
+    game->ball.velocity_y = lift;
+    game->ball.curve = curve;
+    game->ball.in_flight = 1;
+    game->pickup_delay = 0.18f;
+    game->last_release_team = team;
+    game->last_release_player = player_idx;
+    game->last_release_action = is_air ? GAME_ACT_KICK : GAME_ACT_GROUND_KICK;
+    game->last_touch_team = team;
+    game->event_team = team;
+    set_event(game, is_air ? GAME_EVENT_AIR_BAT : GAME_EVENT_GROUND_PULL);
+}
+
 /* #595 Mid-air doubling / batting or first-time turf pull without a pickup first. */
 static int attempt_air_or_ground_strike(GameState *game, int team, int player_idx,
                                         GameInput input, int is_air)
@@ -2613,8 +2813,9 @@ static int attempt_air_or_ground_strike(GameState *game, int team, int player_id
     p = &game->players[team][player_idx];
     if (p->off || player_busy(p) || game->restart_pending || game->ball_team >= 0)
         return 0;
+    if (game->tactical_ai && (game->duel_kind != GAME_DUEL_NONE || (is_air && air_strike_in(game, p) <= 0.0f))) return 0;
     if (is_air) {
-        if (!game->ball.in_flight || game->ball.height < 0.55f || game->ball.height > 3.65f)
+        if (!game->ball.in_flight || (!game->tactical_ai && (game->ball.height < 0.55f || game->ball.height > 3.65f)))
             return 0;
         if (game->last_release_team == team && game->last_release_player == player_idx &&
             game->pickup_delay > 0.0f)
@@ -2624,7 +2825,7 @@ static int attempt_air_or_ground_strike(GameState *game, int team, int player_id
             return 0;
     }
     dist = sqrtf(distance_squared(p->x, p->z, game->ball.x, game->ball.z));
-    if (dist > (is_air ? 2.45f : 2.35f)) return 0;
+    if (dist > (is_air ? (game->tactical_ai ? 14.0f : 2.45f) : 2.35f)) return 0;
 
     aim_x = fabsf(input.move_x) + fabsf(input.move_z) > 0.05f ? input.move_x : p->facing_x;
     aim_z = fabsf(input.move_x) + fabsf(input.move_z) > 0.05f ? input.move_z : p->facing_z;
@@ -2659,26 +2860,17 @@ static int attempt_air_or_ground_strike(GameState *game, int team, int player_id
     }
     speed *= role_strike_scale(game, team, player_idx);
 
-    game->pickup_team = -1;
-    game->pickup_player = -1;
-    game->pickup_time = 0.0f;
-    game->from_kickout = 0;
-    game->kickout_in_progress = 0;
-    game->kickout_team = -1;
-    game->ball.velocity_x = aim_x * speed;
-    game->ball.velocity_z = aim_z * speed;
-    game->ball.velocity_y = lift;
-    game->ball.curve = input.curve;
-    game->ball.in_flight = 1;
-    game->pickup_delay = 0.18f;
-    game->last_release_team = team;
-    game->last_release_player = player_idx;
-    game->last_release_action = is_air ? GAME_ACT_KICK : GAME_ACT_GROUND_KICK;
-    game->last_touch_team = team;
     begin_action(p, is_air ? GAME_ACT_KICK : GAME_ACT_GROUND_KICK);
-    p->action_released = 1;
-    game->event_team = team;
-    set_event(game, is_air ? GAME_EVENT_AIR_BAT : GAME_EVENT_GROUND_PULL);
+    p->release_dx = aim_x;
+    p->release_dz = aim_z;
+    p->release_speed = speed;
+    p->release_lift = lift;
+    p->release_curve = input.curve;
+    if (game->tactical_ai) {        /* struck when the hurley gets to it, not when he starts to swing */
+        start_duel(game, is_air ? GAME_DUEL_AIR : GAME_DUEL_GROUND, team, player_idx, is_air ? air_strike_in(game, p) : 1.0f);
+        return 1;
+    }
+    first_time_strike(game, team, player_idx, is_air, aim_x, aim_z, speed, lift, input.curve);
     return 1;
 }
 
@@ -2942,23 +3134,21 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
             const GamePlayer *c = &game->players[team][closest];
             float gd = game_distance_to_goal(team, c->x, c->z);
             if (game->ball.in_flight && game->last_release_team == (1 - team) &&
-                game->ball.height <= 1.85f &&
-                distance_squared(c->x, c->z, game->ball.x, game->ball.z) <= 1.75f * 1.75f &&
-                frand01(game) < 2.5f * delta_time) {     /* per second, not per tick: about one low pass in five */
+                distance_squared(c->x, c->z, game->ball.x, game->ball.z) <= 11.0f * 11.0f &&
+                frand01(game) < 2.6f * delta_time) {     /* per second, not per tick: about one low pass in five */
                 attempt_hook_or_block(game, team, closest);
             } else if (gd < 26.0f && fabsf(c->z - GAME_PITCH_WIDTH * 0.5f) < 12.0f &&
-                       distance_squared(c->x, c->z, game->ball.x, game->ball.z) <= 2.2f * 2.2f) {
+                       (air_strike_in(game, c) > 0.0f || distance_squared(c->x, c->z, game->ball.x, game->ball.z) <= 2.2f * 2.2f)) {
                 GameInput ai = { 0 };
                 ai.move_x = goal_x_of(team) - c->x;
                 ai.move_z = GAME_PITCH_WIDTH * 0.5f - c->z;
                 if (game->ball.in_flight && game->ball.velocity_y < 0.0f &&
-                    game->ball.height >= 0.8f && game->ball.height <= 2.9f &&
-                    frand01(game) < 0.25f) {
+                    frand01(game) < 0.18f) {
                     ai.kick = 1;
                     attempt_air_or_ground_strike(game, team, closest, ai, 1);
                 } else if (!game->ball.in_flight && game->ball.height <= 0.4f &&
                            nearest_defender_distance(game, team, c->x, c->z) < 3.0f &&
-                           frand01(game) < 0.20f) {
+                           frand01(game) < 0.45f) {
                     ai.kick_low = 1;
                     attempt_air_or_ground_strike(game, team, closest, ai, 0);
                 }
@@ -2993,7 +3183,7 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
             !carrier->action_released &&
             /* A hook or block comes off about one strike in five, over the whole swing. The old
              * roll ran every tick, so a defender in reach all but always got it (#1050). */
-            frand01(game) < (game->tactical_ai ? 0.14f * delta_time / fmaxf(game_action_contact(GAME_ACT_KICK), 0.1f) : 0.35f)) {
+            frand01(game) < (game->tactical_ai ? 0.24f * delta_time / fmaxf(game_action_contact(GAME_ACT_KICK), 0.1f) : 0.35f)) {
             if (attempt_hook_or_block(game, def, nearest_def)) return 1;
         }
         if (nearest_distance <= CPU_TACKLE_RANGE * CPU_TACKLE_RANGE) {
@@ -3061,11 +3251,9 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                         }
                         swung = 1;
                     }
-                    if (swung && game->tactical_ai && !heavy && roll > 0.10f + (miss_at - 0.10f) * TACKLE_STRIP_SHARE) {
-                        /* he rides it: knocked off his stride, still on his feet, ball still his */
-                        GamePlayer *rider = &game->players[att][game->ball_player];
-                        separate_contact_pair(rider, who, 0.92f, 0.55f);
-                        rider->stumble_time = 0.40f;
+                    if (swung && game->tactical_ai) {
+                        start_duel(game, !heavy && roll > 0.10f + (miss_at - 0.10f) * TACKLE_STRIP_SHARE ?
+                                   GAME_DUEL_RIDE : GAME_DUEL_STRIP, def, tackler, DUEL_TACKLE_SWING);
                         goto position_off_ball;
                     }
                     if (swung) {
@@ -4515,7 +4703,10 @@ static int step_human_actions(GameState *game, int team, int player_idx,
                                 game->ball.x, game->ball.z, GAME_EVENT_FOUL_TACKLE);
                     return 1;
                 }
-                if (roll < (heavy ? 0.90f : 0.75f)) {         /* clean flick; bonus on a heavy touch */
+                if (game->tactical_ai) {
+                    start_duel(game, roll < (heavy ? 0.90f : 0.75f) ? GAME_DUEL_STRIP : GAME_DUEL_RIDE, team, player_idx,
+                               DUEL_TACKLE_SWING);
+                } else if (roll < (heavy ? 0.90f : 0.75f)) {         /* clean flick; bonus on a heavy touch */
                     game->ball_team = team;
                     game->ball_player = player_idx;
                     game->steps_carried = 0;
@@ -4627,6 +4818,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
     }
 
     update_actions(game, delta_time);
+    update_duel(game, delta_time);
     sync_selected_player(game);
 
     if (home_in && step_human_move(game, 0, game->selected_player, home, delta_time)) {
@@ -4903,6 +5095,7 @@ uint32_t game_state_hash(const GameState *game)
     h = gaa_fnv_i32(h, game->restart_type);
     h = gaa_fnv_i32(h, game->steps_carried);
     h = gaa_fnv_i32(h, game->ball_on_hurley);
+    h = gaa_fnv_i32(h, game->duel_kind);
     h = gaa_fnv_u32(h, game->rng);
     h = gaa_fnv_f32(h, game->ball.x);
     h = gaa_fnv_f32(h, game->ball.z);

@@ -621,7 +621,7 @@ static int validate_hurley_contact(void)
         GamePlayer *p = &game.players[0][9];
         float dur = game_action_duration(act);
         float contact = game_action_contact(act);
-        float minBasToBall = 99.0f, maxWristArmErr = 0.0f;
+        float minBasToBall = 99.0f, maxWristArmErr = 0.0f, atContact = 0.0f, backswing = 0.0f;
         memset(as, 0, sizeof as);
         game.ball_team = 0; game.ball_player = 9;
         game.ball_on_hurley = (act == GAME_ACT_SOLO);
@@ -635,6 +635,7 @@ static int validate_hurley_contact(void)
             Vector3 bas, ball, sh, el, wr, rawArmL1, rawArmL2;
             float l1, l2, d1, d2;
             p->action = act;
+            p->release_speed = 30.0f;
             p->action_time = (contact > 0.01f && step == 10) ? contact : u * dur;
             desiredClip(0, 9, p, s, 1.0f / 30.0f, &clip, &t);
             worldDrawSerial++;
@@ -642,9 +643,13 @@ static int validate_hurley_contact(void)
             poseCharacter(s, clip, t, 1.0f / 30.0f);
             bas = hurleyBasWorld(s, p, poseYaw(s, p));
             ball = carriedBall(0, 9);
+            /* the taker of a dead ball is drawn beside it: standToBall() moves him, so measure from his own mark */
+            if (act == GAME_ACT_GROUND_KICK) ball = Vector3Add(ball, GROUND_MARK);
             {
                 float d = Vector3Distance(bas, ball);
                 if (d < minBasToBall) minBasToBall = d;
+                if (step == 10) atContact = d;
+                if (step == 4) backswing = d;
             }
             sh = s->pose[boneArmUR].translation;
             el = s->pose[boneArmLR].translation;
@@ -662,10 +667,10 @@ static int validate_hurley_contact(void)
                 float simulated[3], visual[3];
                 lastCarriedBall = ball;
                 lastCarriedTeam = 0; lastCarriedPlayer = 9;
-                lastCarriedTime = headlessClock;
-                game.ball.x = HL + bas.x + 0.08f;
-                game.ball.z = HW + bas.z + 0.14f;
-                game.ball.height = fmaxf(bas.y - 0.05f, BALL_R);
+                lastCarriedTime = ballClock;
+                game.ball.x = HL + ball.x + 0.08f;
+                game.ball.z = HW + ball.z + 0.14f;
+                game.ball.height = fmaxf(ball.y - 0.05f, BALL_R);
                 game.ball.in_flight = 1; game.ball_team = -1; game.ball_player = -1;
                 onRelease(&game, 0, 9, GAME_ACT_KICK, NULL);
                 simulated[0] = game.ball.x - HL; simulated[1] = game.ball.height; simulated[2] = game.ball.z - HW;
@@ -677,9 +682,15 @@ static int validate_hurley_contact(void)
                 game.ball_team = 0; game.ball_player = 9;
             }
         }
-        printf("hurley_contact act=%s min_bas_ball_m=%.4f max_attach_err_m=%.4f\n",
-               names[ai], minBasToBall, maxWristArmErr);
+        printf("hurley_contact act=%s min_bas_ball_m=%.4f max_attach_err_m=%.4f backswing_m=%.3f contact_m=%.3f\n",
+               names[ai], minBasToBall, maxWristArmErr, backswing, atContact);
         if (minBasToBall > 0.12f || maxWristArmErr > 0.03f) return 0;
+        /* A strike: the ball is clear of the hurley while he draws it back, and meets it on the contact frame. It was
+         * once glued to the bas throughout, which made the distance nought and the ball look flung. */
+        if (contact > 0.01f && (atContact > 0.12f || backswing < 0.30f)) {
+            fprintf(stderr, "%s: the hurley does not swing through the ball\n", names[ai]);
+            return 0;
+        }
     }
     return 1;
 }
@@ -712,6 +723,70 @@ static int validate_paired_contact(void)
     }
     printf("paired_contact max_contact=%.3f max_bank=%.4f\n", maxContact, maxBank);
     return maxContact > 0.5f && maxBank > 0.03f;
+}
+
+/* #1047: a hook, a block-down and a tackle, played by the game itself. Nothing may move the ball before the defender's
+ * hurley has got there, and it has to have got there when the game says it did. */
+static int validate_duels(void)
+{
+    static const struct { const char *name; float dx, dz; int strike; int event; } CASE[3] = {
+        { "hook", 1.35f, 0.30f, 1, GAME_EVENT_HOOK }, { "block", -1.50f, 0.25f, 1, GAME_EVENT_BLOCK_DOWN },
+        { "tackle", -1.45f, 0.35f, 0, GAME_EVENT_TACKLE } };
+    const float dt = 1.0f / 60.0f;
+    int c;
+    for (c = 0; c < 3; c++) {
+        unsigned seed;
+        float gap = -1.0f;
+        int ticks = 0;
+        for (seed = 1; seed < 60 && gap < 0.0f; seed++) {
+            GamePlayer *def = &game.players[0][6], *att = &game.players[1][9];
+            AnimState *sd = &as[6], *sa = &as[GAME_TEAM_SIZE + 9];
+            int k;
+            game_init(&game);
+            memset(as, 0, sizeof as);
+            game.tactical_ai = 1;
+            game.rng = seed * 7919u;
+            game.selected_player = 6; game.team_selected[1] = 9;
+            for (k = 0; k < GAME_TEAM_SIZE; k++) { game.players[0][k].x = 6.0f; game.players[1][k].x = 134.0f; }
+            att->x = 70.0f; att->z = 44.0f; att->facing_x = -1.0f; att->facing_z = 0.0f;
+            def->x = 70.0f + CASE[c].dx; def->z = 44.0f + CASE[c].dz;
+            def->facing_x = CASE[c].dx > 0 ? -1.0f : 1.0f; def->facing_z = 0.0f;
+            game.ball_team = game.prev_ball_team = 1; game.ball_player = game.prev_ball_player = 9;
+            game.ball.x = att->x; game.ball.z = att->z; game.ball.height = 1.05f;
+            for (ticks = 0; ticks < 60; ticks++) {
+                GameInput home = { 0 }, away = { 0 };
+                GamePlayer *who[2];
+                AnimState *st[2];
+                Vector3 meet;
+                int had = game.ball_team == 1, m, started = game.duel_kind != GAME_DUEL_NONE;
+                who[0] = att; who[1] = def; st[0] = sa; st[1] = sd;
+                away.kick = CASE[c].strike && ticks == 2;
+                home.tackle = ticks == (CASE[c].strike ? 5 : 2);
+                /* where his hurley is as this tick begins, and what it is for */
+                meet = started ? sd->duelAt : (Vector3){ 0 };
+                game_update_two(&game, &home, &away, dt);
+                if (game.restart_pending) break;
+                if (game.event == (GameEvent)CASE[c].event && had && game.ball_team != 1) {
+                    if (!started) { fprintf(stderr, "%s settled before the swing\n", CASE[c].name); return 0; }
+                    gap = Vector3Distance(hurleyBasWorld(sd, def, poseYaw(sd, def)), meet);
+                    break;
+                }
+                worldDrawSerial++;
+                headlessClock += dt;
+                for (m = 0; m < 2; m++) {
+                    int clip; float t, yaw = yawOf(who[m]->facing_x, who[m]->facing_z);
+                    st[m]->yawInit = 1; st[m]->bodyYaw = st[m]->faceYaw = yaw; st[m]->speed = 1.0f;
+                    desiredClip(1 - m, m ? 6 : 9, who[m], st[m], dt, &clip, &t);
+                    poseCharacter(st[m], clip, t, dt);
+                    if (!m && game.ball_team == 1) ballDrawPos = carriedBall(1, 9);
+                }
+            }
+        }
+        printf("duel %s settles %.2f s after the swing starts, hurley %.3f m from its mark\n", CASE[c].name,
+               (ticks - (CASE[c].strike ? 5 : 2)) * dt, gap);
+        if (gap < 0.0f || gap > 0.25f || ticks < 8) return 0;
+    }
+    return 1;
 }
 
 typedef struct {
@@ -1033,6 +1108,7 @@ int main(int argc, char **argv)
         !validate_hip_inertial() ||
         !validate_hurley_contact() ||
         !validate_paired_contact() ||
+        !validate_duels() ||
         !validate_sliotar_in_hand()) {
         fprintf(stderr, "Hurling motion model check failed\n");
         return 1;

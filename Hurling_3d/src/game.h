@@ -97,6 +97,17 @@ typedef enum GameStepRing {
     GAME_RING_RED        /* step 4: final legal hand-carry step */
 } GameStepRing;
 
+typedef enum GameDuel {
+    GAME_DUEL_NONE = 0,
+    GAME_DUEL_HOOK,         /* from behind, on the striker's hurley */
+    GAME_DUEL_BLOCK,        /* from in front, as he strikes */
+    GAME_DUEL_BLOCK_BALL,   /* on a low ball already struck */
+    GAME_DUEL_STRIP,        /* flicks the ball away from the carrier */
+    GAME_DUEL_RIDE,         /* the carrier keeps it but is knocked off his stride */
+    GAME_DUEL_AIR,          /* a first-time strike on a ball in the air: the hurley has to meet it */
+    GAME_DUEL_GROUND        /* and on one on the ground */
+} GameDuel;
+
 /* Where a tackle comes from, relative to the carrier. */
 typedef enum GameTackleCall {
     GAME_TACKLE_OK = 0,
@@ -276,6 +287,11 @@ typedef struct GameState {
     int last_release_player;
     int last_release_action;
     int ball_on_hurley;
+    /* A tackle, hook or block in progress: decided when the defender swings, settled when his hurley arrives. */
+    int duel_kind;          /* GameDuel; 0 when there is none */
+    int duel_team;
+    int duel_player;
+    float duel_time;        /* s until the hurleys meet */
     int points;
     int goals;
     int fouls;
@@ -433,6 +449,7 @@ void game_build_render_snapshot(const GameState *sim, float alpha,
                                 GaaRenderSnapshot *out);
 /* Side taking the pending restart, also while its taker is still on his way to the ball; -1 if none. */
 int game_restart_team(const GameState *game);
+int game_swing_stopped(const GamePlayer *player);       /* hooked or blocked before he struck it */
 float game_restart_ring(const GameState *game);      /* m everyone stays from the ball at this restart */
 /* Running speed that still lets a player stop on a spot `distance` metres away. */
 float game_arrive_speed(const GameState *game, float speed, float distance);
