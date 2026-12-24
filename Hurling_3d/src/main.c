@@ -19,6 +19,7 @@
 #include "period_break.h"
 #include "motion_bridge.h"
 #include "../../shared/arena_motion/run_gait.h"
+#include "../../shared/arena_motion/jump_arc.h"
 #include "ai_bridge.h"
 #include "../../shared/sports_core/ai_acceptance.h"
 #include "motion_sidecar.h"
@@ -254,6 +255,12 @@ typedef struct {
     float gait;                    /* running cycle, 0..1, left foot lands at 0 (#1045) */
     float gaitWeight;              /* how much of the drawn legs is the gait */
     float gaitDirX, gaitDirZ;      /* which way he travels, in his own frame */
+    ArenaLeap leap;                /* the jump he is in, drawn from take-off to landing */
+    float leapT, leapPeak;         /* seconds since it began; when his hand is highest */
+    int leapOn, leapFoot;
+    Vector3 leapHand;              /* where his catching hand goes, from his left shoulder, in his own frame */
+    float leapHandW;
+    float leanX, leanZ;            /* how far contact tips his upper body, radians, in pitch directions */
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     float plantX[2], plantZ[2];
     int plantOn[2];
@@ -357,7 +364,10 @@ static float brPct(float *sorted, int n, float q)
     return sorted[idx];
 }
 
-#include "my_club.c"       /* #707 the player's own club: names, colours, jersey */
+#include "my_club.c"       /* #707 the player's own club: names, colours, jersey, players */
+/* The name of a man on the pitch: side 0 home, 1 away. One man, one name, wherever it is written. */
+static const char *sideSurname(int side, int idx) { return side < 0 || side > 1 ? "" : countySurname(side == 0 ? game.home_team : game.away_team, idx); }
+static int sideCounty(int side) { return side == 1 ? game.away_team : game.home_team; }
 #include "stadium.c"
 #include "sfx.c"
 #include "pad.c"
@@ -785,12 +795,13 @@ static void advancePreviousLocomotion(AnimState *s, int clip, float dt)
         s->prevT = am_loop_advance(s->prevT, dt, locomotionRate(s, s->prevClip), clipLen(s->prevClip));
 }
 
+static int putsShoulderIn(const GamePlayer *p) { return p->action == GAME_ACT_TACKLE && p->shouldering; }
 /* ---- choose clip for a player from the game state ---------------------- */
 static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, float dt, int *clip, float *t)
 {
     int carrying = game.ball_team == team && game.ball_player == idx;
     int keeper = idx == 0;
-    if (p->action != GAME_ACT_NONE) {
+    if (p->action != GAME_ACT_NONE && !putsShoulderIn(p)) {     /* a shoulder is done at a run, stride for stride */
         ActionClip *ac = &ACTION_CLIPS[p->action];
         *clip = ac->clip;
         if (p->action == GAME_ACT_FREE_KICK) {      /* the lift, then the strike */
@@ -799,6 +810,7 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
             *t = u < FREE_LIFT ? 0.60f * ACTION_CLIPS[GAME_ACT_PICKUP].end * u / FREE_LIFT : fminf(u - FREE_LIFT, ACTION_CLIPS[GAME_ACT_KICK].end);
             return;
         }
+        if (p->action == GAME_ACT_CATCH && !keeper && s->leapOn) { *t = fminf(0.88f + p->action_time, 1.45f); return; }     /* on from the top of the leap */
         if (p->action == GAME_ACT_CATCH && keeper) { *clip = C_KEEPER_HIGH_CATCH; *t = fminf(0.55f + p->action_time * 1.05f, 1.7f); return; }
         if (ac->contactBy != 0 && p->action >= 0 && p->action < GAME_ACT_COUNT) {
             float simContact = game_action_contact(p->action);
@@ -827,7 +839,7 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     }
     if (p->jump_time > 0.0f) {
         /* plant, rise to the catch at the highest point, then start to come down */
-        float u = 1.0f - p->jump_time / 0.75f;
+        float u = s->leapOn && s->leapPeak > 0.0f ? 0.5f * s->leapT / s->leapPeak : 1.0f - p->jump_time / 0.75f;
         if (u < 0.0f) u = 0.0f;
         if (u > 1.0f) u = 1.0f;
         *clip = keeper ? C_KEEPER_HIGH_CATCH : C_CATCH;
@@ -1851,6 +1863,8 @@ static void diveAcross(AnimState *s)
 
 /* Tackles, hooks and blocks: his hurley goes to the ball, or to the hurley that is about to strike it, and gets there
  * when the game settles the duel. One authored swing served for all of them and pointed wherever it pointed. */
+static int upWithHurley(const GamePlayer *p);
+static float leapReach(const AnimState *s, const GamePlayer *p, Vector3 *local);
 static float duelReach(AnimState *s, int team, int pi, const GamePlayer *p, float dt)
 {
     int mine = game.duel_kind != GAME_DUEL_NONE && game.duel_team == team && game.duel_player == pi;
@@ -1859,7 +1873,14 @@ static float duelReach(AnimState *s, int team, int pi, const GamePlayer *p, floa
         s->duelAt = W(p->x + (team == 0 ? 0.55f : -0.55f), s->saveY, s->saveZ);      /* out in front of him */
         return am_smoothstep(s->saveW * 1.6f);
     }
-    if (p->action != GAME_ACT_HOOK && p->action != GAME_ACT_BLOCK && p->action != GAME_ACT_TACKLE) { s->duelW = 0.0f; return 0.0f; }
+    if (s->leapOn && upWithHurley(p) && p->action == GAME_ACT_NONE) {      /* up to break a high ball: the hurley goes to meet it */
+        Vector3 ball;
+        float w = p->leap_hurley == GAME_LEAP_HURLEY ? leapReach(s, p, &ball) : 0.0f;
+        if (w > 0.0f) { s->duelAt = ballDrawPos; s->duelW = fmaxf(s->duelW, w); }
+        else s->duelW = fmaxf(s->duelW - dt / 0.28f, 0.0f);
+        return am_smoothstep(s->duelW);
+    }
+    if (putsShoulderIn(p) || (p->action != GAME_ACT_HOOK && p->action != GAME_ACT_BLOCK && p->action != GAME_ACT_TACKLE)) { s->duelW = 0.0f; return 0.0f; }
     if (mine || (p->action == GAME_ACT_TACKLE && p->action_time < 0.30f && rival >= 0)) {
         float left = mine ? game.duel_time : 0.30f - p->action_time;
         s->duelAt = ballDrawPos;
@@ -1933,7 +1954,7 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
             if (w > 0.01f) {
                 Vector3 sh = s->pose[boneArmUR].translation, to;
                 basTarget = Vector3RotateByAxisAngle(Vector3Subtract(s->duelAt, W(p->x, 0, p->z + (pi == 0 ? saveStep(s, p) : 0.0f))), (Vector3){ 0, 1, 0 }, -poseYaw(s, p));
-                basTarget.y = Clamp(basTarget.y, pi == 0 || s->duelAt.y < 0.3f ? 0.12f : 0.35f, pi == 0 ? 2.5f : 2.2f);
+                basTarget.y = Clamp(basTarget.y, pi == 0 || s->duelAt.y < 0.3f ? 0.12f : 0.35f, s->leapOn ? 3.4f : pi == 0 ? 2.5f : 2.2f);
                 to = Vector3Subtract(basTarget, sh);
                 if (Vector3Length(to) > 1.30f) basTarget = Vector3Add(sh, Vector3Scale(Vector3Normalize(to), 1.30f));      /* as far as he can reach */
                 alignActive = duel = 1;
@@ -2038,7 +2059,7 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
     }
 
     /* 2. Upper-body brace / hook / block / shoulder-charge contact poses. */
-    if (p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_HOOK ||
+    if ((p->action == GAME_ACT_TACKLE && !p->shouldering) || p->action == GAME_ACT_HOOK ||
         p->action == GAME_ACT_BLOCK || p->action == GAME_ACT_TRIP ||
         p->action == GAME_ACT_HEAD_HIT || s->pairSync.active)
         targetContact = 1.0f;
@@ -2091,6 +2112,7 @@ static void keepLegsRunning(AnimState *s, float dt)
     Quaternion legTurn;
     if (!anims || idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0) return;
     p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (putsShoulderIn(p)) return;
     if (p->action == GAME_ACT_HANDPASS) w = 1.0f;
     else if (p->action == GAME_ACT_CATCH) w = am_smoothstep((p->action_time - 0.02f) / 0.16f);
     else if (p->action == GAME_ACT_PICKUP) w = am_smoothstep((p->action_time - 0.40f) / 0.15f);
@@ -2152,6 +2174,8 @@ static float gaitShare(const AnimState *s, int clip)
     if (!gaitLegs) return 0.0f;
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return motionLocomotion(clip) ? w : 0.0f;    /* officials */
     p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (putsShoulderIn(p)) return w;
+    if (s->leapOn) return w;        /* leapBody() lays the jump over the run and hands back to it on landing */
     switch (p->action) {
     case GAME_ACT_NONE: return p->jump_time > 0.0f || !motionLocomotion(clip) ? 0.0f : w;
     case GAME_ACT_SOLO: case GAME_ACT_HANDPASS: return w;
@@ -2231,6 +2255,167 @@ static void advanceGait(AnimState *s, float vx, float vz, float dt)
         s->gaitDirX += (sinf(way) - s->gaitDirX) * a;
         s->gaitDirZ += (cosf(way) - s->gaitDirZ) * a;
     } else if (s->gaitDirX == 0.0f && s->gaitDirZ == 0.0f) s->gaitDirZ = 1.0f;
+}
+
+/* A jump for a high ball. The rules only say when he goes up; how high and how quickly come from the ball, so that he
+ * is at the top when it reaches him. Followed to the landing, whether he gets the ball or not. */
+static int upWithHurley(const GamePlayer *p) { return p->leap_hurley != GAME_LEAP_HAND; }
+static void advanceLeap(AnimState *s, const GamePlayer *p, float dt)
+{
+    if (dt <= 0.0f) return;
+    if (p->jump_time > 0.0f && !s->leapOn && s->leapT == 0.0f) {
+        float t, best = 1e9f, at = 0.36f, high = 2.55f, top = upWithHurley(p) ? 2.90f : 2.70f;
+        for (t = 0.16f; t <= 0.56f; t += 0.02f) {
+            float x = game.ball.x + game.ball.velocity_x * t - (p->x + p->vel_x * t);
+            float z = game.ball.z + game.ball.velocity_z * t - (p->z + p->vel_z * t);
+            float y = game.ball.height + game.ball.velocity_y * t - 0.5f * GAME_BALL_GRAVITY * t * t;
+            float d = sqrtf(x * x + z * z) + fmaxf(0.0f, y - top) * 2.0f + fmaxf(0.0f, 2.2f - y);
+            if (d < best) { best = d; at = t; high = y; }
+        }
+        s->leapPeak = at;
+        s->leap = arena_leap(at, Clamp(high - (upWithHurley(p) ? 2.40f : 2.15f), 0.20f, 0.52f));
+        s->leapFoot = s->gait < 0.5f ? 0 : 1;       /* off whichever foot is under him */
+        s->leapOn = 1;
+    }
+    if (s->leapOn) {
+        s->leapT += dt;
+        if (s->leapT >= arena_leap_length(&s->leap) || p->off || p->action == GAME_ACT_FALL || p->action == GAME_ACT_DIVE) s->leapOn = 0;
+    }
+    if (!s->leapOn && p->jump_time <= 0.0f) s->leapT = 0.0f;       /* one drawn leap for one jump */
+}
+
+/* Hips and legs of the jump. The clip keeps his arms and most of his trunk; he folds a little to load and to land. */
+static void leapBody(AnimState *s)
+{
+    const int thigh[2] = { boneThighL, boneThighR }, calf[2] = { boneCalfL, boneCalfR };
+    const int foot[2] = { boneFootL, boneFootR }, toe[2] = { boneToeL, boneToeR };
+    const float ankle = 0.085f;
+    const Transform *flat;
+    ArenaLeapPose l;
+    Vector3 pelvis, chest, shift;
+    Quaternion fold;
+    float leg, w, fwd, dx, dz;
+    int side, b, nb = MODEL_BONECOUNT(model), idx = (int)(s - as);
+    if (!s->leapOn || idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneSpine < 0 || clipIdx[C_IDLE] < 0) return;
+    for (side = 0; side < 2; side++) if (thigh[side] < 0 || calf[side] < 0 || foot[side] < 0) return;
+    flat = clipPose(C_IDLE, 0.0f);
+    leg = Vector3Distance(flat[boneThighL].translation, flat[boneCalfL].translation) +
+          Vector3Distance(flat[boneCalfL].translation, flat[boneFootL].translation);
+    l = arena_leap_pose(&s->leap, s->leapT, s->speed, s->leapFoot, leg);
+    w = l.weight;
+    if (w <= 0.001f) return;
+    fwd = am_smoothstep((s->speed - 0.8f) / 0.8f);
+    dx = s->gaitDirX * fwd;
+    dz = 1.0f + (s->gaitDirZ - 1.0f) * fwd;
+    pelvis = s->pose[bonePelvis].translation;
+    chest = Vector3Subtract(s->pose[boneSpine].translation, pelvis);
+    fold = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, (l.lean - atan2f(chest.z, chest.y)) * 0.75f * w);
+    for (b = 0; b < nb; b++) if (boneUnder(b, bonePelvis)) turnBone(s, b, pelvis, fold);
+    if (boneHurley >= 0 && !boneUnder(boneHurley, bonePelvis)) turnBone(s, boneHurley, pelvis, fold);
+    pelvis = s->pose[bonePelvis].translation;
+    shift = (Vector3){ -pelvis.x * w, (ankle + l.hip * leg - 0.5f * (s->pose[boneThighL].translation.y + s->pose[boneThighR].translation.y)) * w, -pelvis.z * w };
+    for (b = 0; b < nb; b++) s->pose[b].translation = Vector3Add(s->pose[b].translation, shift);
+    for (side = 0; side < 2; side++) {
+        const ArenaLeapFoot *f = &l.foot[side];
+        Vector3 hip = s->pose[thigh[side]].translation, old = s->pose[foot[side]].translation, target;
+        Quaternion turn = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, f->pitch);
+        float reach = leg * 0.99f, distance;
+        target.x = (flat[thigh[side]].translation.x - flat[bonePelvis].translation.x) * 1.15f + f->along * leg * dx;
+        target.y = ankle + f->up * leg;
+        target.z = f->along * leg * dz;
+        target = Vector3Lerp(old, target, w);
+        distance = Vector3Distance(hip, target);
+        if (distance > reach) target = Vector3Add(hip, Vector3Scale(Vector3Subtract(target, hip), reach / distance));
+        solveArm(s->pose, thigh[side], calf[side], foot[side], -1, target, (Vector3){ side ? -0.12f : 0.12f, 0.10f, 1.0f }, target);
+        s->pose[foot[side]].rotation = QuaternionSlerp(s->pose[foot[side]].rotation, QuaternionNormalize(QuaternionMultiply(turn, flat[foot[side]].rotation)), w);
+        if (toe[side] >= 0 && toe[side] != foot[side]) {
+            Vector3 along = Vector3Subtract(flat[toe[side]].translation, flat[foot[side]].translation);
+            s->pose[toe[side]].translation = Vector3Lerp(Vector3Add(s->pose[toe[side]].translation, Vector3Subtract(target, old)),
+                                                         Vector3Add(target, Vector3RotateByQuaternion(along, turn)), w);
+            s->pose[toe[side]].rotation = QuaternionSlerp(s->pose[toe[side]].rotation, f->down ? flat[toe[side]].rotation :
+                                                          QuaternionNormalize(QuaternionMultiply(turn, flat[toe[side]].rotation)), w);
+        }
+    }
+    if (s->gaitWeight < 0.51f) s->gaitWeight = 0.51f;      /* the legs are settled: no clip-foot planting on top */
+}
+
+/* Shoulder to shoulder. Both lean in as they come together; the hit sends the carrier's upper body over the other way
+ * while his feet catch up with him. A flick or a pull on his hurley does the same, less. */
+static void leanFromContact(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), team, pi, b, nb = MODEL_BONECOUNT(model);
+    const GamePlayer *p;
+    float x = 0.0f, z = 0.0f, ease, angle;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneSpine1 < 0) return;
+    team = idx / GAME_TEAM_SIZE;
+    pi = idx % GAME_TEAM_SIZE;
+    p = &game.players[team][pi];
+    if (game.duel_kind == GAME_DUEL_SHOULDER && game.ball_team == 1 - game.duel_team && game.ball_player >= 0) {
+        const GamePlayer *def = &game.players[game.duel_team][game.duel_player], *car = &game.players[game.ball_team][game.ball_player];
+        if (p == def || p == car) {
+            const GamePlayer *o = p == def ? car : def;
+            float dx = o->x - p->x, dz = o->z - p->z, d = fmaxf(sqrtf(dx * dx + dz * dz), 0.05f);
+            float in = (p == def ? 0.28f : 0.12f) * (1.0f - am_smoothstep(game.duel_time / 0.26f));
+            x += dx / d * in;
+            z += dz / d * in;
+        }
+    }
+    if (p->stumble_time > 0.0f && p->action != GAME_ACT_FALL) {
+        float k = 0.36f * am_smoothstep(p->stumble_time / 0.30f);
+        x += p->bump_x * k;
+        z += p->bump_z * k;
+    }
+    {       /* into his own frame */
+        float yaw = poseYaw(s, p), lx = x * cosf(yaw) - z * sinf(yaw), lz = x * sinf(yaw) + z * cosf(yaw);
+        ease = 1.0f - expf(-fmaxf(dt, 0.0f) / 0.055f);
+        s->leanX += (lx - s->leanX) * ease;
+        s->leanZ += (lz - s->leanZ) * ease;
+    }
+    angle = sqrtf(s->leanX * s->leanX + s->leanZ * s->leanZ);
+    if (angle < 0.004f) return;
+    {
+        Vector3 at = s->pose[boneSpine1].translation;
+        Quaternion q = QuaternionFromAxisAngle((Vector3){ s->leanZ / angle, 0.0f, -s->leanX / angle }, angle);
+        for (b = 0; b < nb; b++) if (boneUnder(b, boneSpine1)) turnBone(s, b, at, q);
+        if (boneHurley >= 0 && !boneUnder(boneHurley, boneSpine1)) turnBone(s, boneHurley, at, q);
+    }
+}
+
+/* How far into going for the ball he is, 0..1, and where it is from him. */
+static float leapReach(const AnimState *s, const GamePlayer *p, Vector3 *local)
+{
+    Vector3 ball = Vector3RotateByAxisAngle(Vector3Subtract(ballDrawPos, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -poseYaw(s, p));
+    float far;
+    *local = ball;
+    if (!s->leapOn || game.ball_team >= 0 || p->jump_time <= 0.0f || boneArmUL < 0) return 0.0f;
+    far = Vector3Distance(ball, s->pose[boneArmUL].translation);
+    return am_smoothstep((s->leapT - 0.08f) / 0.16f) * (1.0f - am_smoothstep((far - 2.4f) / 1.8f));
+}
+
+/* The free hand goes up to the ball, closes on it at the top and brings it down into the chest. */
+static void leapCatchHand(AnimState *s, float dt)
+{
+    int idx = (int)(s - as);
+    const GamePlayer *p;
+    Vector3 ball, sh;
+    float w, arm;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneArmUL < 0 || boneArmLL < 0 || boneHandL < 0) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    sh = s->pose[boneArmUL].translation;
+    w = upWithHurley(p) ? 0.0f : leapReach(s, p, &ball);
+    if (w > 0.0f) {
+        s->leapHand = Vector3Subtract(Vector3Add(ball, (Vector3){ 0.0f, -0.05f, -0.03f }), sh);
+        s->leapHandW = fmaxf(w, s->leapHandW - dt / 0.12f);
+    } else s->leapHandW = fmaxf(s->leapHandW - dt / (p->action == GAME_ACT_CATCH ? 0.34f : 0.20f), 0.0f);
+    if (s->leapHandW < 0.01f) return;
+    arm = Vector3Distance(sh, s->pose[boneArmLL].translation) + Vector3Distance(s->pose[boneArmLL].translation, s->pose[boneHandL].translation);
+    {
+        Vector3 to = s->leapHand, at;
+        float far = Vector3Length(to);
+        if (far > arm * 0.965f) to = Vector3Scale(to, arm * 0.965f / far);
+        at = Vector3Lerp(s->pose[boneHandL].translation, Vector3Add(sh, to), am_smoothstep(s->leapHandW));
+        solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, at, (Vector3){ 0.7f, -0.35f, 0.25f }, at);
+    }
 }
 
 /* Blend and upload the pose for one character, keeping a copy for bone queries.
@@ -2342,6 +2527,8 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
 #endif
     keepLegsRunning(s, dt);
     runGait(s, clip);
+    leapBody(s);
+    leanFromContact(s, dt);
     if (s->gaitWeight > 0.5f) s->hipInertialY.active = 0;
     balanceTorso(s, clip);
     if (bonePelvis >= 0) {
@@ -2358,6 +2545,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     shapeRunningTorso(s, clip, dt);
     diveAcross(s);
     alignHurleyContact(s, clip, dt);
+    leapCatchHand(s, dt);
     cradleBall(s, clip);
     lengthenStride(s);
     plantFeet(s, dt);
@@ -2686,6 +2874,7 @@ static Vector3 carriedBall(int team, int idx)
     } else if (!game.ball_on_hurley && boneHandL >= 0 && p->action == GAME_ACT_NONE && s->poseValid) {
         hold = seatCatchBall(s, p, boneWorld(s, boneHandL, p->x, p->z, yaw), yaw);
     } else if (!game.ball_on_hurley && p->action == GAME_ACT_CATCH && s->poseValid) {
+        if (s->leapHandW > 0.0f && boneHandL >= 0) hold = Vector3Lerp(hold, boneWorld(s, boneHandL, p->x, p->z, yaw), am_smoothstep(s->leapHandW * 2.0f));
         hold = seatCatchBall(s, p, hold, yaw);
     }
     if (game.ball_on_hurley && !getenv("GF_GRIP_SHOT") && p->action != GAME_ACT_KICK &&
@@ -3577,7 +3766,6 @@ static LtCard lowerThird;
  * `sp_end` is called from the simulator's state, not the other way round. */
 static SpCeremony setPiece;
 static int lastRestartType = GAME_RESTART_NONE;
-static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];   /* defined below */
 
 static SpKind spKindForRestart(int type)
 {
@@ -3635,8 +3823,8 @@ static void setPieceWatch(void)
             int team = walking ? game.restart_walk_team : game.ball_team >= 0 ? game.ball_team : game.event_team;
             int player = walking ? game.restart_walk_player : game.ball_player;
             char taker[SP_TAKER_MAX];
-            if (team >= 0 && team < GAME_TEAM_COUNT && player >= 0 && player < GAME_TEAM_SIZE)
-                snprintf(taker, sizeof taker, "#%d %s", player + 1, COUNTY_SURNAMES[team][player]);
+            if (team >= 0 && team < 2 && player >= 0 && player < GAME_TEAM_SIZE)
+                snprintf(taker, sizeof taker, "#%d %s", player + 1, sideSurname(team, player));
             else
                 taker[0] = '\0';
             sp_begin(&setPiece, spKindForRestart(type), team, taker);
@@ -3646,17 +3834,16 @@ static void setPieceWatch(void)
     }
     sp_update(&setPiece, (float)1.0 / 60.0);
 }
-static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];   /* defined below */
 
 static void lowerThirdEvent(GameEvent ev)
 {
     int team = -1, player = -1;
     const char *what = NULL;
     switch (ev) {
-    case GAME_EVENT_GOAL:            team = game.ball_team >= 0 ? game.ball_team : game.event_team;
-                                     player = game.ball_player; what = "GOAL"; break;
-    case GAME_EVENT_POINT:           team = game.ball_team >= 0 ? game.ball_team : game.event_team;
-                                     player = game.ball_player; what = "POINT"; break;
+    case GAME_EVENT_GOAL:             team = game.last_release_team >= 0 ? game.last_release_team : game.event_team;      /* who struck it, not who has it now */
+                                     player = game.last_release_team >= 0 ? game.last_release_player : -1; what = "GOAL"; break;
+    case GAME_EVENT_POINT:            team = game.last_release_team >= 0 ? game.last_release_team : game.event_team;      /* who struck it, not who has it now */
+                                     player = game.last_release_team >= 0 ? game.last_release_player : -1; what = "POINT"; break;
     case GAME_EVENT_YELLOW_CARD:     team = game.card_team; player = game.card_player; what = "YELLOW CARD"; break;
     case GAME_EVENT_BLACK_CARD:      team = game.card_team; player = game.card_player; what = "BLACK CARD - SIN BIN"; break;
     case GAME_EVENT_RED_CARD:        team = game.card_team; player = game.card_player; what = "RED CARD"; break;
@@ -3664,16 +3851,16 @@ static void lowerThirdEvent(GameEvent ev)
     case GAME_EVENT_SUBSTITUTION:    team = game.event_team; player = game.ball_player; what = "SUBSTITUTION"; break;
     default: return;
     }
-    if (team < 0 || team >= GAME_TEAM_COUNT) return;
+    if (team < 0 || team > 1) return;
     char title[LT_TITLE_MAX], subtitle[LT_SUBTITLE_MAX], footer[LT_FOOTER_MAX];
     if (player >= 0 && player < GAME_TEAM_SIZE)
-        snprintf(title, sizeof title, "#%d %s", player + 1, COUNTY_SURNAMES[team][player]);
+        snprintf(title, sizeof title, "#%d %s", player + 1, sideSurname(team, player));
     else
-        snprintf(title, sizeof title, "%s", teamLabel(team));
-    snprintf(subtitle, sizeof subtitle, "%s  -  %s", what, teamLabel(team));
+        snprintf(title, sizeof title, "%s", teamLabel(sideCounty(team)));
+    snprintf(subtitle, sizeof subtitle, "%s  -  %s", what, teamLabel(sideCounty(team)));
     snprintf(footer, sizeof footer, "%d-%02d (%d)", game.team_goals[team], game.team_points[team],
              game.team_goals[team] * 3 + game.team_points[team]);
-    int accent = team == game.home_team ? 0 : team == game.away_team ? 1 : 2;
+    int accent = team;
     lt_show(&lowerThird, LT_KIND_EVENT, title, subtitle, footer, accent);
     TraceLog(LOG_INFO, "LOWER title=\"%s\" sub=\"%s\" shown=%u", title, subtitle, lowerThird.shown);
 }
@@ -3838,6 +4025,7 @@ static Vector3 ballDrawnPos(void)
 static TcsCamState specCam;
 static int specCamPref = TCS_PREF_AUTO;   /* auto/broadcast/tactical/close action (C key) */
 static TcsCard specCard;                    /* #695 lower-third score card */
+static char specScorer[24];                 /* and the man who struck it */
 static int specPrevGoals[2], specPrevPoints[2];
 static int specCardReady;
 
@@ -3850,9 +4038,10 @@ static void updateSpectatorCamera(float dt)
         specPrevPoints[0] = game.team_points[0]; specPrevPoints[1] = game.team_points[1];
         specCardReady = 1;
     } else {
-        tcs_card_on_scores(&specCard, specPrevGoals, specPrevPoints,
+        if (tcs_card_on_scores(&specCard, specPrevGoals, specPrevPoints,
                            game.team_goals, game.team_points,
-                           teamLabel(game.home_team), teamLabel(game.away_team));
+                           teamLabel(game.home_team), teamLabel(game.away_team)))
+            snprintf(specScorer, sizeof specScorer, "%s", specCard.team == game.last_release_team ? sideSurname(specCard.team, game.last_release_player) : "");
         specPrevGoals[0] = game.team_goals[0]; specPrevGoals[1] = game.team_goals[1];
         specPrevPoints[0] = game.team_points[0]; specPrevPoints[1] = game.team_points[1];
     }
@@ -4275,7 +4464,6 @@ static void drawCommentary(int sw, int sh)
 }
 
 static int passTarget(void);
-static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE];
 static void drawTrainingHUD(int sw, int sh);
 
 /* ---- #1033 spectator HUD + compact hurling map (human variant keeps rings) - */
@@ -4390,15 +4578,6 @@ static void hudText(const char *text, float x, float y, float size, Color col)
 }
 static float hudWidth(const char *text, float size) { return MeasureTextEx(hudFont.texture.id ? hudFont : GetFontDefault(), text, size, size * 0.02f).x; }
 
-/* Ordinary surnames, handed out at random: no real panel. */
-static const char *shirtSurname(int team, int idx)
-{
-    static const char *N[2][GAME_TEAM_SIZE] = {
-        { "Tierney", "Mannion", "Devane", "Looney", "Harkin", "Scully", "Farrelly", "Noone", "Cusack", "Tuohy", "Garvey", "Lavelle", "Prunty", "Shiels", "Roche" },
-        { "Wrenn", "Culhane", "Dolan", "Mellett", "Igoe", "Rafter", "Tansey", "Bohan", "Clancy", "Hession", "Nestor", "Varley", "Ormonde", "Peyton", "Quilty" } };
-    return idx >= 0 && idx < GAME_TEAM_SIZE ? N[team ? 1 : 0][idx] : "";
-}
-
 /* Name and marker over the player on the ball.  It fades in, so quick hand-passes do not flicker. */
 static void drawCarrierTag(int sw, int sh)
 {
@@ -4413,7 +4592,7 @@ static void drawCarrierTag(int sw, int sh)
     if (shown < 0.35f) return;
     at = GetWorldToScreenEx(W(game.players[team][idx].x, 2.15f, game.players[team][idx].z), cam, sw, sh);
     if (at.x < 20 || at.x > sw - 20 || at.y < 40 || at.y > sh - 10) return;
-    snprintf(name, sizeof name, "%s", shirtSurname(team, idx));
+    snprintf(name, sizeof name, "%s", sideSurname(team, idx));
     for (char *c = name; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
     {
         float a = Clamp((shown - 0.35f) / 0.4f, 0, 1), w = 6.5f * k;
@@ -4474,11 +4653,13 @@ static void drawSpectatorHUD(int sw, int sh)
             /* #695 lower-third score card supersedes the context line. */
             Color bar = (specCard.team == 0) ? teamColours(game.home_team).primary
                                              : teamColours(game.away_team).primary;
-            int cw = (int)hudWidth(specCard.sub, 20) + 56;
+            char head[48];
+            snprintf(head, sizeof head, "%s%s%s", specCard.title, specScorer[0] ? "  " : "", specScorer);
+            int cw = (int)fmaxf(hudWidth(specCard.sub, 20), hudWidth(head, 24)) + 56;
             if (cw > sw - 178) cw = sw - 178;
             DrawRectangleRounded((Rectangle){ 10, sh - 66, cw, 44 }, 0.35f, 8, (Color){ 10, 14, 24, 215 });
             DrawRectangleRounded((Rectangle){ 10, sh - 66, 6, 44 }, 0.35f, 8, bar);
-            hudText(specCard.title, 26, sh - 64, 24, RAYWHITE);
+            hudText(head, 26, sh - 64, 24, RAYWHITE);
             hudText(specCard.sub, 26, sh - 43, 20, (Color){ 210, 220, 235, 255 });
         } else {
             const char *label = tcs_context_label(&game, replayActive, isHalf, isFull);
@@ -4549,7 +4730,7 @@ static void drawHUD(int sw, int sh)
     }
     if ((local2P || onlineActive) && !demo) {
         int p2s = game.team_selected[1];
-        const char *nm2 = TextFormat("P2 #%d %s", p2s + 1, COUNTY_SURNAMES[game.away_team][p2s]);
+        const char *nm2 = TextFormat("P2 #%d %s", p2s + 1, sideSurname(1, p2s));
         int w2 = MeasureText(nm2, 18);
         int x2 = sw - w2 - 48;
         DrawRectangle(x2, 44, w2 + 38, 26, (Color){ 0, 0, 0, 175 });
@@ -4580,7 +4761,7 @@ static void drawHUD(int sw, int sh)
     }
     if (!demo) {   /* controlled player */
         int sp = game.selected_player;
-        const char *nm = TextFormat("#%d %s  -  %s", sp + 1, COUNTY_SURNAMES[game.home_team][sp], game_player_role(sp));
+        const char *nm = TextFormat("#%d %s  -  %s", sp + 1, sideSurname(0, sp), game_player_role(sp));
         int w = MeasureText(nm, 20);
         DrawRectangle(660, 10, w + 46 > 250 ? w + 46 : 250, 66, (Color){ 0, 0, 0, 170 });
         DrawCircle(676, 25, 8, (Color){ 255, 220, 0, 255 });
@@ -4592,7 +4773,7 @@ static void drawHUD(int sw, int sh)
             DrawRectangle(662, 64, (int)(120 * Clamp(st, 0, 1)), 8, sc);
             DrawText("stamina", 788, 60, 14, sc);
         }
-        if (game.has_ball) { int t = passTarget(); if (t >= 0) DrawText(TextFormat("hand pass -> #%d %s", t + 1, COUNTY_SURNAMES[game.home_team][t]), 662, 44, 16, (Color){ 120, 235, 255, 255 }); }
+        if (game.has_ball) { int t = passTarget(); if (t >= 0) DrawText(TextFormat("hand pass -> #%d %s", t + 1, sideSurname(0, t)), 662, 44, 16, (Color){ 120, 235, 255, 255 }); }
         /* v3.2: your player is off screen -> an arrow at the edge pointing to him */
         GamePlayer *me = &game.players[0][sp];
         Vector3 wp = W(me->x, 1.0f, me->z);
@@ -4779,13 +4960,6 @@ static int inView(Vector3 p, float r)
 
 /* ---- who am I? selection ring, head marker and pass-target ring ------------- */
 static int showMarkers = 0;
-static const char *COUNTY_SURNAMES[GAME_TEAM_COUNT][GAME_TEAM_SIZE] = {
-    { "Gallagher", "Doherty", "McGee", "Boyle", "Sweeney", "Bonner", "O'Donnell", "McHugh", "Gildea", "McFadden", "Brennan", "Kelly", "Mulreany", "Breslin", "Coyle" },
-    { "Walsh", "Murphy", "Ryan", "Byrne", "O'Brien", "Kavanagh", "Dunne", "Nolan", "Doyle", "Keane", "Brady", "Lynch", "Quinn", "Fitzgerald", "Moran" },
-    { "Connolly", "Hogan", "Maher", "Corbett", "McGrath", "Callanan", "Breen", "Barrett", "Ford", "Heffernan", "Hayes", "Morris", "Tynan", "Kehoe", "Whelan" },
-    { "Reid", "Mullen", "Cody", "Fennelly", "Blanchfield", "Deegan", "Donnelly", "Fogarty", "Lawlor", "Aylward", "Carey", "Ryan", "Walsh", "Hogan", "Buckley" }
-};
-
 static int passTarget(void)
 {
     return game.has_ball ? assistHand : -1;      /* v3.2: stick-direction pass assist */
@@ -5013,7 +5187,7 @@ static int ballRunsOn(float dt)
 static void syncPairedContact(AnimState *s, int team, int idx, float *px, float *pz, float *yaw)
 {
     const GamePlayer *p = &game.players[team][idx];
-    int active = p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_HOOK ||
+    int active = (p->action == GAME_ACT_TACKLE && !p->shouldering) || p->action == GAME_ACT_HOOK ||
                  p->action == GAME_ACT_BLOCK || p->action == GAME_ACT_TRIP ||
                  p->action == GAME_ACT_HEAD_HIT;
     int otherTeam = 1 - team;
@@ -5131,17 +5305,20 @@ static void drawWorld(float dt)
             }
             s->faceYaw = face;
             err = wrapAngle(face - s->bodyYaw);
-            maxw = (s->turnRate > 2.0f ? 4.0f : 7.5f) * dt;
+            maxw = (s->leapOn ? 3.0f : s->turnRate > 2.0f ? 4.0f : 7.5f) * dt;
             s->bodyYaw += Clamp(err, -maxw, maxw);
             err = wrapAngle(face - s->bodyYaw);
-            if (err > 0.45f) s->bodyYaw = face - 0.45f;
-            if (err < -0.45f) s->bodyYaw = face + 0.45f;
+            if (!s->leapOn) {        /* a man in the air cannot spin round */
+                if (err > 0.45f) s->bodyYaw = face - 0.45f;
+                if (err < -0.45f) s->bodyYaw = face + 0.45f;
+            }
             float yaw = s->bodyYaw;
             syncPairedContact(s, team, i, &px, &pz, &yaw);
             if (replayAutoAllowed && (p->action == GAME_ACT_DIVE || p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_PICKUP || p->action == GAME_ACT_FALL))
                 s->grassStain = fminf(1.0f, s->grassStain + dt * (weatherCfg.wetness > 0.4f ? 0.65f : 0.40f));
             int clip; float t;
             if (dt > 0.0f) advanceGait(s, dx / dt, dz / dt, dt);
+            advanceLeap(s, p, dt);
             desiredClip(team, i, p, s, dt, &clip, &t);
             if (clip != s->clip && motionLocomotion(clip) && motionLocomotion(s->clip) &&
                 !(gaitLegs && s->speed > 0.55f)) {     /* the gait already keeps runs in step */
@@ -5738,7 +5915,7 @@ static void drawSeasonHub(int sw, int sh)
             if (pi < 0 || pi >= GAME_TEAM_SIZE) pi = 0;
             DrawText(TextFormat("%d. %-12s #%-2d %-12s   %d-%02d (%d pts)",
                                 i + 1, teamLabel(top[i].county), top[i].jersey,
-                                COUNTY_SURNAMES[top[i].county][pi],
+                                countySurname(top[i].county, pi),
                                 top[i].goals, top[i].points, tot),
                      cx + 24, y0 + 30 + i * 30, 19, RAYWHITE);
         }
@@ -7654,11 +7831,32 @@ int main(int argc, char **argv)
                 else if (menuSel == 10) toggleRenderTier(1);
                 else if (menuSel == 11) cycleWeather(1, 1);
                 else if (menuSel == 12) { state = ST_SETTINGS; stateT = 0; settingsSel = 0; }
-                else if (menuSel == 13) { state = ST_CLUB; stateT = 0; clubSel = 0; clubTyping = 0; }
+                else if (menuSel == 13) { state = ST_CLUB; stateT = 0; clubSel = 0; clubTyping = 0; clubSquad = 0; }
                 confirm = 0;
             }
         }
-        if (state == ST_CLUB && clubTyping) {
+        if (state == ST_CLUB && clubSquad) {
+            static float squadStickHeld = 0;
+            float sy = padAxis(GAMEPAD_AXIS_LEFT_Y), sx = padAxis(GAMEPAD_AXIS_LEFT_X);
+            int stick = 0, back = IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
+            if (clubTyping) {
+                if (squadTypeName(confirm, back)) { clubTyping = 0; squadSave(MY_PLAYERS_FILE); }
+            } else {
+                if (fabsf(sy) > 0.6f || fabsf(sx) > 0.6f) { if (squadStickHeld <= 0) { stick = 1; squadStickHeld = 0.22f; } else squadStickHeld -= dt; }
+                else squadStickHeld = 0;
+                if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_UP) || (stick && sy < -0.6f)) squadSel = (squadSel + GAME_TEAM_SIZE - 1) % GAME_TEAM_SIZE;
+                if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN) || (stick && sy > 0.6f)) squadSel = (squadSel + 1) % GAME_TEAM_SIZE;
+                int step = (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || (stick && sx > 0.6f)) -
+                           (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT) || (stick && sx < -0.6f));
+                if (step) { squadStep(squadSel, step); squadSave(MY_PLAYERS_FILE); }
+                if (confirm) {
+                    clubTyping = 1;
+                    snprintf(clubTyped, sizeof clubTyped, "%s", myPlayers[squadSel]);
+                    while (GetCharPressed() > 0) { }
+                } else if (back) clubSquad = 0;
+            }
+            confirm = 0;
+        } else if (state == ST_CLUB && clubTyping) {
             if (clubTypeName(confirm, IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) {
                 clubTyping = 0;
                 hurling_club_profile_save_file(&myClub, MY_CLUB_FILE);
@@ -7674,13 +7872,14 @@ int main(int argc, char **argv)
             if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_DOWN) || (stick && sy > 0.6f)) clubSel = (clubSel + 1) % MY_CLUB_ROWS;
             int step = (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_RIGHT) || (stick && sx > 0.6f)) -
                        (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || padPressed(GAMEPAD_BUTTON_LEFT_FACE_LEFT) || (stick && sx < -0.6f));
-            if (step) {
+            if (step && clubSel < 5) {
                 clubStep(clubSel, step);
                 hurling_club_profile_save_file(&myClub, MY_CLUB_FILE);
                 saveSettings();
                 rebuildTeamKits();
             }
-            if (confirm && clubSel == 1) {
+            if (confirm && clubSel == 5) { clubSquad = 1; squadSel = 0; }
+            else if (confirm && clubSel == 1) {
                 clubTyping = 1;
                 snprintf(clubTyped, sizeof clubTyped, "%.*s", MY_CLUB_NAME_MAX, myClub.name);
                 while (GetCharPressed() > 0) { }

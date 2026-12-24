@@ -10,6 +10,7 @@
 typedef struct { unsigned char r, g, b, a; } Color;
 typedef struct { Color primary, trim; } CountyColors;
 #define GAME_TEAM_COUNT 4
+#define GAME_TEAM_SIZE 15
 enum { KEY_BACKSPACE = 259 };
 static const Color BLACK = { 0, 0, 0, 255 }, GOLD = { 1, 1, 1, 255 }, RAYWHITE = { 2, 2, 2, 255 },
                    LIGHTGRAY = { 3, 3, 3, 255 }, SKYBLUE = { 4, 4, 4, 255 };
@@ -23,6 +24,7 @@ static int backspace;
 static int GetCharPressed(void) { return *typed ? *typed++ : 0; }
 static int IsKeyPressed(int k) { int b = k == KEY_BACKSPACE && backspace; backspace = 0; return b; }
 static const char *game_team_name(int t) { static const char *n[4] = { "A", "B", "C", "D" }; return n[t]; }
+static const char *game_player_role(int i) { (void)i; return "back"; }
 static const CountyColors COUNTY_COLORS[GAME_TEAM_COUNT] = {
     { { 24, 58, 152, 255 }, { 238, 198, 38, 255 } }, { { 26, 108, 214, 255 }, { 244, 244, 248, 255 } },
     { { 196, 26, 38, 255 }, { 244, 244, 248, 255 } }, { { 24, 134, 58, 255 }, { 238, 198, 38, 255 } }
@@ -89,6 +91,31 @@ int main(void)
     myClubLoad(); CHECK(myClubSlot == -1 && !strcmp(myClub.name, keep.name));
     remove(MY_CLUB_FILE);
     drawClubScreen(1280, 720);
+
+    /* players: his own men in his club's shirts and nowhere else, and never online */
+    myClubSlot = 2;
+    CHECK(!strcmp(countySurname(2, 0), myPlayers[0]) && !strcmp(countySurname(1, 0), SURNAMES[1][0]));
+    onlineActive = 1; CHECK(!strcmp(countySurname(2, 0), SURNAMES[2][0])); onlineActive = 0;
+    CHECK(!strcmp(countySurname(-1, 0), "") && !strcmp(countySurname(0, 15), ""));
+    for (int c = 0; c < 4; c++) for (int i = 0; i < 15; i++) {
+        CHECK(playerNameValid(SURNAMES[c][i]));
+        for (int k = 0; k < i; k++) CHECK(strcmp(SURNAMES[c][i], SURNAMES[c][k]));
+    }
+    for (int i = 0; i < 200; i++) squadStep(i % 15, i % 7 ? 1 : -1);
+    for (int i = 0; i < 15; i++) for (int k = 0; k < i; k++) CHECK(strcmp(myPlayers[i], myPlayers[k]));     /* no two alike */
+    squadSel = 4; clubTyped[0] = '\0'; typed = "O'Farrell-Byrne";
+    CHECK(squadTypeName(1, 0)); CHECK(!strcmp(myPlayers[4], "O'Farrell-Byr"));
+    clubTyped[0] = '\0'; CHECK(squadTypeName(1, 0)); CHECK(!strcmp(myPlayers[4], "O'Farrell-Byr"));
+    clubTyped[0] = '\0'; typed = "Changed"; CHECK(squadTypeName(0, 1)); CHECK(!strcmp(myPlayers[4], "O'Farrell-Byr"));
+    char kept[sizeof myPlayers];
+    memcpy(kept, myPlayers, sizeof kept);
+    CHECK(squadSave(MY_PLAYERS_FILE)); squadStep(3, 1); CHECK(squadLoad(MY_PLAYERS_FILE));
+    CHECK(!memcmp(kept, myPlayers, sizeof "x") && !strcmp(kept + 3 * sizeof myPlayers[0], myPlayers[3]) && !strcmp(kept + 14 * sizeof myPlayers[0], myPlayers[14]));
+    f = fopen(MY_PLAYERS_FILE, "ab"); if (f) { fputs("Sixteenth\n", f); fclose(f); } CHECK(!squadLoad(MY_PLAYERS_FILE));
+    f = fopen(MY_PLAYERS_FILE, "wb"); if (f) { fprintf(f, "%s\nOnly\n", MY_PLAYERS_HEADER); fclose(f); } CHECK(!squadLoad(MY_PLAYERS_FILE));
+    CHECK(!strcmp(kept + 14 * sizeof myPlayers[0], myPlayers[14]));
+    remove(MY_PLAYERS_FILE);
+    clubSquad = 1; drawClubScreen(1280, 720); clubSquad = 0;
     printf("%s\n", failed ? "my club tests FAILED" : "my club tests passed");
     return failed != 0;
 }
