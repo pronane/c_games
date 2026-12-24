@@ -23,9 +23,9 @@
 typedef struct Stats {
     long held, open, still, slow, still_busy, still_shape, still_free;
     long possessions, runs_over_12m;
-    double carried_m;
+    double carried_m, arc_s;
     int solos, bounces, handpasses, kicks, shots, set_kicks, overcarry, illegal_bounce;
-    int fouls, tackles, turnovers, spills, scores, wides, passes, completed, saves, shooting, max_steps, swings;
+    int fouls, tackles, turnovers, spills, scores, wides, passes, completed, saves, twos, arcs, arc_gives, shooting, max_steps, swings;
 } Stats;
 
 static Stats *live;
@@ -75,7 +75,7 @@ static void start(GameState *g, unsigned seed)
 static void run(unsigned seed, int ticks, Stats *s, int trace)
 {
     static GameState g;
-    int t, last_team = -1, last_player = -1, last_action = 0, last_holder_team = -1, pass_from = -1;
+    int t, last_team = -1, last_player = -1, last_action = 0, last_holder_team = -1, pass_from = -1, was_arc = 0, holding = 0;
     float px = 0, pz = 0, last_time = 0, run_m = 0;
     GameEvent last_event = GAME_EVENT_NONE;
     memset(s, 0, sizeof *s);
@@ -104,6 +104,11 @@ static void run(unsigned seed, int ticks, Stats *s, int trace)
             const GamePlayer *p = &g.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
             s->swings += p->action == GAME_ACT_TACKLE && p->action_time == 0.0f;
         }
+        if (g.arc_time > 0.0f) { s->arc_s += TICK; if (!was_arc) s->arcs++; }
+        s->arc_gives += was_arc && holding && g.ball_team < 0 && g.last_release_team == g.arc_team && g.arc_time > 0.0f;
+        was_arc = g.arc_time > 0.0f;
+        holding = g.ball_team >= 0;
+        if (g.event == GAME_EVENT_TWO_POINT && last_event != g.event) s->twos++;
         last_event = g.event;
         last_time = g.event_time;
         if (g.ball_team >= 0 && g.ball_player >= 0) {
@@ -181,7 +186,7 @@ int main(int argc, char **argv)
         ADD(held); ADD(open); ADD(still); ADD(slow); ADD(still_busy); ADD(still_shape); ADD(still_free);
         ADD(possessions); ADD(runs_over_12m); ADD(carried_m); ADD(solos); ADD(bounces); ADD(handpasses); ADD(kicks);
         ADD(shots); ADD(set_kicks); ADD(overcarry); ADD(illegal_bounce); ADD(fouls); ADD(tackles); ADD(turnovers);
-        ADD(spills); ADD(swings); if (s.max_steps > sum.max_steps) sum.max_steps = s.max_steps; ADD(scores); ADD(wides); ADD(passes); ADD(completed); ADD(saves);
+        ADD(twos); ADD(arcs); ADD(arc_gives); ADD(arc_s); ADD(spills); ADD(swings); if (s.max_steps > sum.max_steps) sum.max_steps = s.max_steps; ADD(scores); ADD(wides); ADD(passes); ADD(completed); ADD(saves);
     }
     if (trace) return 0;
     {
@@ -198,12 +203,16 @@ int main(int argc, char **argv)
                sum.solos, sum.bounces, sum.handpasses, sum.kicks, sum.shots, sum.set_kicks);
         printf("  releases kept by own side %d/%d; tackles tried %d, ball won %d, spills %d, fouls %d, most steps %d, four-step frees %d, illegal bounces %d, scores %d, wides %d, saves %d\n",
                sum.completed, sum.passes, sum.swings, sum.tackles, sum.spills, sum.fouls, sum.max_steps, sum.overcarry, sum.illegal_bounce, sum.scores, sum.wides, sum.saves);
+        printf("  spells around the arc %d, %.1f s and %.1f passes each; two-pointers %d\n", sum.arcs,
+               sum.arc_s / (sum.arcs ? sum.arcs : 1), (double)sum.arc_gives / (sum.arcs ? sum.arcs : 1), sum.twos);
         if (check) {
 #define NEED(ok, what) do { if (!(ok)) { printf("  MISSED: %s\n", what); bad = 1; } } while (0)
             NEED(still <= 5.0, "carrier completely still in open play for at most 5% of held time");
             NEED(sum.handpasses > sum.kicks - sum.shots, "hand-passes outnumber kick-passes");
             NEED(sum.solos >= seeds && sum.bounces >= seeds, "at least one solo and one bounce per match");
             NEED(sum.overcarry == 0 && sum.illegal_bounce == 0, "CPU carriers never overcarry or double-bounce");
+            NEED(sum.arcs >= seeds && sum.arc_s >= 4.0 * sum.arcs && sum.arc_gives >= 1.5 * sum.arcs,
+                 "against a set defence the ball is worked around the arc: 4 s and 1.5 passes a spell or more");
             if (!bad) printf("  all #1050 targets met\n");
         }
         return bad;

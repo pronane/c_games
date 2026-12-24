@@ -1144,6 +1144,15 @@ static float lift_for(float distance, float speed, float from_h, float cross_hei
 static float player_speed_now(const GamePlayer *player);
 static int nearest_player_of(const GameState *game, int team, float x, float z, int skip_keeper);
 
+/* Kick-outs: everybody but the kicker is out past the 20 m line until the ball is kicked, and the 13 m ring
+ * round the ball keeps them out of the D. Metres from the kicking side's goal line. */
+#define KICKOUT_LINE_CLEAR (GAME_KICKOUT_LINE + 0.8f)
+
+static float kickout_depth(int kicking_team, float x)
+{
+    return kicking_team == 0 ? x : GAME_PITCH_LENGTH - x;
+}
+
 static void clear_radius(GameState *game, int kicker_team, int kicker,
                          float cx, float cz, float radius)
 {
@@ -1159,6 +1168,15 @@ static void clear_radius(GameState *game, int kicker_team, int kicker,
             if (team == kicker_team && player == kicker) continue;
             if (game->restart_type == GAME_RESTART_PENALTY && player == 0 &&
                 team != kicker_team) continue;        /* keeper stays on the line */
+            /* (left out of the legacy planner, which only the baseline traces run) */
+            if (game->tactical_ai && game->restart_type == GAME_RESTART_KICKOUT &&
+                kickout_depth(kicker_team, member->x) < KICKOUT_LINE_CLEAR) {
+                /* straight out over the line, and out in front of the ring if he was behind the ball */
+                float off = fminf(fabsf(member->z - cz), radius), depth;
+                depth = fmaxf(KICKOUT_LINE_CLEAR, GAME_KICKOUT_LINE + 0.05f + sqrtf(radius * radius - off * off));
+                member->x = kicker_team == 0 ? depth : GAME_PITCH_LENGTH - depth;
+                tactical_observe_physics(&member->tactical_observation, TACTICAL_PHYSICS_RESTART_PLACEMENT);
+            }
             px = member->x;
             pz = member->z;
             nx = px;
@@ -1268,6 +1286,28 @@ static float keep_out_of_ring(GameState *game, int team, GamePlayer *m, float x,
     return fmaxf(radius - sqrtf(distance_squared(m->x, m->z, x, z)), 0.0f);
 }
 
+/* Run a man out over the 20 m line for a kick-out, wide of the ball. Returns how far he still has to go. */
+static float out_past_the_line(const GameState *game, int team, GamePlayer *m, float ball_z, float run)
+{
+    float depth = kickout_depth(team, m->last_x), off = m->last_z - ball_z, dir = team == 0 ? 1.0f : -1.0f;
+    float side = off > 0.0f ? 1.0f : -1.0f;
+    /* dead behind the ball neither side is nearer: straight on past it */
+    float wide = fabsf(off) < 0.05f ? 0.0f : fmaxf(GAME_KICKOUT_ARC_RADIUS + 0.6f - fabsf(off), 0.0f), step = fminf(player_speed_now(m) * game->tick_seconds + RUN_ACCEL * game->tick_seconds * game->tick_seconds, run);
+    if (depth >= KICKOUT_LINE_CLEAR) return 0.0f;
+    {       /* straight for where the ring meets the line */
+        float go = KICKOUT_LINE_CLEAR - depth, l = sqrtf(go * go + wide * wide), by = fminf(step / l, 1.0f);
+        m->x = m->last_x + dir * go * by;
+        m->z = m->last_z + side * wide * by;
+    }
+    {
+        float dx = m->x - m->last_x, dz = m->z - m->last_z, d = sqrtf(dx * dx + dz * dz);
+        if (d > 0.001f) { m->facing_x = dx / d; m->facing_z = dz / d; }
+        m->movement = clampf(d / fmaxf(AI_SPEED * game->tick_seconds, 1e-4f), 0.0f, 1.0f);
+    }
+    tactical_observe_physics(&m->tactical_observation, TACTICAL_PHYSICS_RESTART_PLACEMENT);
+    return KICKOUT_LINE_CLEAR - kickout_depth(team, m->x) + wide;
+}
+
 /* Everyone the rules move for this restart, `most` metres this tick. Returns the longest way still to go. */
 static float make_room(GameState *game, int team, int kicker, float x, float z, float most)
 {
@@ -1291,7 +1331,13 @@ static float make_room(GameState *game, int team, int kicker, float x, float z, 
             for (p = 0; p < GAME_TEAM_SIZE; p++) {
                 GamePlayer *m = &game->players[t][p];
                 if (m->off || (t == team && p == kicker)) continue;
+                if (game->restart_type == GAME_RESTART_KICKOUT && kickout_depth(team, m->last_x) < KICKOUT_LINE_CLEAR) {
+                    left = fmaxf(left, out_past_the_line(game, team, m, z, RESTART_RUN_SPEED * game->tick_seconds));
+                    continue;
+                }
                 left = fmaxf(left, keep_out_of_ring(game, t, m, x, z, GAME_KICKOUT_ARC_RADIUS, most));
+                if (game->restart_type == GAME_RESTART_KICKOUT && kickout_depth(team, m->x) < KICKOUT_LINE_CLEAR)
+                    m->x = team == 0 ? KICKOUT_LINE_CLEAR : GAME_PITCH_LENGTH - KICKOUT_LINE_CLEAR;    /* and nobody drifts back in */
             }
     }
     game->ball_team = holder_team;
@@ -1324,7 +1370,8 @@ static void prepare_restart(GameState *game, float delta_time)
     int team = game->ball_team, kicker = game->ball_player, late;
     if (!staged_restart(game)) return;
     game->restart_wait += delta_time;
-    late = game->restart_wait >= RESTART_WAIT_MAX;
+    /* a man caught deep in the corner has further to come out for a kick-out */
+    late = game->restart_wait >= RESTART_WAIT_MAX + (game->restart_type == GAME_RESTART_KICKOUT ? 1.8f : 0.0f);
     if (restart_walking(game)) {
         GamePlayer *m;
         float dx, dz, d, step;
@@ -2327,6 +2374,7 @@ static void update_referee(GameState *game, float delta_time)
 }
 
 static void enforce_three_v_three_cover(GameState *game, const int *chasers, float delta_time);
+static int working_arc(const GameState *game, int team);
 static void update_formation(GameState *game, float delta_time, const int *chasers);
 static void update_tactical_formation_composite(GameState *game, const int *chasers,
                                                 float delta_time);
@@ -2853,6 +2901,190 @@ static void shape_kickout(GameState *game, float delta_time, const int *chasers)
     if (walking) game->ball_team = game->ball_player = -1;
 }
 
+/* ---- Working the arc. With the defence back, a side does not run into it: the ball goes around the
+ * 40 m arc and back until a man is free inside, there is a gap to run at, or a clear two-pointer.
+ * Tactical AI, computer carriers only. ----------------------------------------------------------- */
+#define ARC_RADIUS 43.0f            /* metres from goal the ball is worked at */
+#define ARC_JOG 4.6f                /* m/s with the ball */
+#define ARC_FROM 51.0f              /* arriving */
+#define ARC_BROKEN 36.5f            /* he is through */
+#define ARC_LEFT 60.0f
+#define ARC_DEFENCE 5               /* defenders back inside before it is worth being patient */
+#define ARC_ANGLE 0.85f             /* radians either side of the posts */
+#define ARC_CONTAIN 2.7f            /* metres the man on the ball stands off */
+#define ARC_STEP_IN 2.8f            /* seconds on the ball before he comes in for the tackle */
+#define ARC_SIT_OFF 5.0f            /* metres markers leave men outside the arc */
+#define BACK_FROM 88.0f             /* metres from their goal at which the ball starts bringing them back */
+#define BACK_SPEED 7.6f
+#define ARC_PATIENCE 15.0f          /* seconds: after this a half chance will do */
+#define COUNTER_BACK 3              /* defenders between him and goal */
+#define BUILD_UP_FROM 72.0f         /* metres from goal: from here in, no rush against a set defence */
+#define BUILD_UP_SPEED 5.3f
+
+static int defenders_back(const GameState *game, int att, float radius)
+{
+    int i, n = 0;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *d = &game->players[1 - att][i];
+        n += !d->off && game_distance_to_goal(att, d->x, d->z) < radius;
+    }
+    return n;
+}
+
+/* Angle round the arc from straight in front of the posts, + towards +z. */
+static float arc_angle(int att, float x, float z)
+{
+    return atan2f(z - GAME_PITCH_WIDTH * 0.5f, fmaxf(fabsf(goal_x_of(att) - x), 0.5f));
+}
+
+static void arc_point(int att, float angle, float radius, float *x, float *z)
+{
+    *x = goal_x_of(att) - (att == 0 ? 1.0f : -1.0f) * cosf(angle) * radius;
+    *z = clampf(GAME_PITCH_WIDTH * 0.5f + sinf(angle) * radius, 3.0f, GAME_PITCH_WIDTH - 3.0f);
+}
+
+static void update_arc_spell(GameState *game, float delta_time)
+{
+    int att = game->ball_team;
+    float gd;
+    if (!game->tactical_ai || game->restart_pending || game->shootout_active) { game->arc_time = 0.0f; return; }
+    if (att < 0 || game->ball_player < 0) {     /* on its way from one man to the next, or lost */
+        if (game->arc_time > 0.0f && game->ball.in_flight && game->last_release_team == game->arc_team)
+            game->arc_time += delta_time;
+        else game->arc_time = 0.0f;
+        return;
+    }
+    if (game->human_team[att] || (game->arc_time > 0.0f && att != game->arc_team)) { game->arc_time = 0.0f; return; }
+    gd = game_distance_to_goal(att, game->ball.x, game->ball.z);
+    if (game->arc_time > 0.0f) {
+        game->arc_time = gd < ARC_BROKEN || gd > ARC_LEFT ? 0.0f : game->arc_time + delta_time;
+    } else if (gd > GAME_SCORING_ARC && gd < ARC_FROM && defenders_back(game, att, 48.0f) >= ARC_DEFENCE) {
+        const GamePlayer *c = &game->players[att][game->ball_player];
+        game->arc_time = delta_time;
+        game->arc_drive = 0.0f;
+        game->arc_team = att;
+        /* on round the way he is running, or to the open side */
+        game->arc_side = fabsf(c->vel_z) > 2.0f ? (c->vel_z > 0.0f ? 1 : -1) : (c->z < GAME_PITCH_WIDTH * 0.5f ? 1 : -1);
+    }
+    if (game->arc_time > 0.0f) {
+        float a = arc_angle(att, game->ball.x, game->ball.z);
+        if (a > ARC_ANGLE * 0.85f) game->arc_side = -1;          /* the end of the arc: back the other way */
+        else if (a < -ARC_ANGLE * 0.85f) game->arc_side = 1;
+        if (game->arc_drive > 0.0f) game->arc_drive -= delta_time;
+    }
+}
+
+/* Too few of them back to stop a run: this is a counter-attack, so go. Otherwise there is no hurry. */
+static int counter_attack(const GameState *game, int team, float goal_distance)
+{
+    return defenders_back(game, team, goal_distance - 1.0f) <= COUNTER_BACK;
+}
+
+static int working_arc(const GameState *game, int team)
+{
+    return game->arc_time > 0.0f && game->arc_team == team;
+}
+
+/* The defender on the ball holds him up until he runs at them or keeps it too long. */
+static int arc_contains(const GameState *game, int att)
+{
+    return working_arc(game, att) && game->ball_team == att && game->ball_player >= 0 && game->arc_drive <= 0.0f &&
+           game->players[att][game->ball_player].held_time <= 0.0f && game->team_possession_time[att] < ARC_STEP_IN;
+}
+
+static int half_can_spare(const GameState *game, int team, int player, float x);
+
+/* Men either side of the ball around the arc, one behind it, and two making runs inside. */
+static void arc_support(GameState *game, int att, const GamePlayer *c, const int *chasers, float delta_time)
+{
+    static const float along[5] = { 9.0f, -9.0f, 21.0f, -21.0f, 0.0f };
+    float a = arc_angle(att, c->x, c->z);
+    int k, player;
+    for (k = 0; k < 7; k++) {
+        float x, z, bd = 40.0f * 40.0f;
+        int best = -1;
+        if (k < 4) {
+            float at = a + along[k] / ARC_RADIUS;
+            if (fabsf(at) > ARC_ANGLE) at = a - along[k] * 1.45f / ARC_RADIUS;     /* no room that way */
+            arc_point(att, at, ARC_RADIUS + (k < 2 ? 1.0f : 0.0f), &x, &z);
+        } else if (k == 4) arc_point(att, a * 0.8f, ARC_RADIUS + 9.0f, &x, &z);
+        else {      /* out to show, then a hard run across the goal; the two take turns */
+            float turn = fmodf(game->arc_time + (k == 5 ? 0.0f : 2.5f), 5.0f);
+            float side = k == 5 ? 1.0f : -1.0f;
+            if (turn < 2.4f) arc_point(att, a * 0.4f + side * 0.45f, 32.0f, &x, &z);
+            else arc_point(att, a * 0.6f - side * 0.10f, 23.0f, &x, &z);
+        }
+        for (player = 1; player < GAME_TEAM_SIZE; player++) {
+            const GamePlayer *m = &game->players[att][player];
+            float d;
+            if (!ai_free(game, att, player, chasers) || player <= 3) continue;
+            if (!half_can_spare(game, att, player, x)) continue;
+            d = distance_squared(m->x, m->z, x, z);
+            if (k >= 5 && player < 9) d += 200.0f;      /* forwards inside */
+            if (k < 5 && player >= 13) d += 200.0f;
+            if (d < bd) { bd = d; best = player; }
+        }
+        if (best < 0) continue;
+        ai_handled[att][best] = 1;
+        ai_move_to(game, &game->players[att][best], att, best, x, z, delta_time);
+        set_ai_intent(game, &game->players[att][best], k < 2 || k == 4 ? GAME_AI_SUPPORT_CLOSE : GAME_AI_SUPPORT_DEEP,
+                      k < 4 ? "show for it around the arc" : k == 4 ? "sit behind the ball to recycle" :
+                      "cut inside the arc");
+    }
+}
+
+static float stamina_scale(const GamePlayer *p);
+
+/* Three stay in each half. Would they still, if this man headed for x? Whoever a person plays is not counted on. */
+static int half_can_spare(const GameState *game, int team, int player, float x)
+{
+    float half = GAME_PITCH_LENGTH * 0.5f, side;
+    int i, left = 0;
+    if (!game->enforce_three_v_three) return 1;
+    side = game->players[team][player].x > half ? 1.0f : -1.0f;
+    if ((x - half) * side > 1.0f) return 1;                 /* not leaving */
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *m = &game->players[team][i];
+        if (i == player || m->off || human_controls(game, team, i)) continue;
+        left += (fminf((m->x - half) * side, (m->x + m->vel_x * 0.8f - half) * side)) > 2.0f;
+    }
+    return left >= 3;
+}
+
+/* The other side is coming: half backs, midfield and half forwards get in behind the ball and fill the
+ * space in front of goal. First those caught upfield, who run; after the marking, whoever has no man. */
+static void get_men_back(GameState *game, float delta_time, const int *chasers, int caught)
+{
+    int att = game->ball_team, def = 1 - att, player;
+    float near, dir;
+    if (!game->tactical_ai || att < 0 || game->human_team[att] || game->restart_pending) return;
+    near = clampf((BACK_FROM - game_distance_to_goal(att, game->ball.x, game->ball.z)) / 14.0f, 0.0f, 1.0f);
+    if (near <= 0.0f) return;
+    dir = def == 0 ? 1.0f : -1.0f;
+    for (player = 4; player <= 11; player++) {
+        GamePlayer *m = &game->players[def][player];
+        float fx, fz, tx, tz, dx, dz, d, step, band = player <= 6 ? 27.0f : player <= 8 ? 34.0f : 38.0f;
+        if (!ai_free(game, def, player, chasers)) continue;
+        gaa_team_formation(def, player, &fx, &fz);
+        tx = def == 0 ? band : GAME_PITCH_LENGTH - band;
+        if (!half_can_spare(game, def, player, tx)) continue;
+        tz = GAME_PITCH_WIDTH * 0.5f + (fz - GAME_PITCH_WIDTH * 0.5f) * 0.55f + (game->ball.z - GAME_PITCH_WIDTH * 0.5f) * 0.35f;
+        if (caught ? (m->x - tx) * dir < 6.0f || (m->x - game->ball.x) * dir < -12.0f : near < 1.0f) continue;
+        spread_target(game, m, def, &tx, &tz);
+        tactical_observe_target(&m->tactical_observation, game->tactical_tick, tx, tz, -1, -1);
+        set_ai_intent(game, m, GAME_AI_FORMATION, caught ? "get back behind the ball" : "fill the space in front of goal");
+        ai_handled[def][player] = 1;
+        dx = tx - m->x; dz = tz - m->z;
+        d = sqrtf(dx * dx + dz * dz);
+        if (d < 0.8f) { m->movement *= 0.5f; continue; }
+        step = fminf(game_arrive_speed(game, caught ? BACK_SPEED * stamina_scale(m) : AI_JOG_SPEED, d) * delta_time, d);
+        m->facing_x = dx / d; m->facing_z = dz / d;
+        m->x += m->facing_x * step;
+        m->z += m->facing_z * step;
+        m->movement = clampf(step / (AI_SPEED * delta_time), 0.0f, 1.0f);
+    }
+}
+
 #define SUPPORT_RUNS 4
 #define COVER_MEN 2
 static const float cover_depth[COVER_MEN] = { 6.5f, 7.5f };    /* metres goal-side of the ball */
@@ -2899,7 +3131,9 @@ static void mark_up(GameState *game, int team, int markers, float from_goal, con
         ai_handled[team][player] = 1;
         /* He goes with his man's run towards goal, stays put when he comes away from it, and works harder the further he is on the wrong side of him. */
         gaa_goalside_point(a->x + (a->vel_x * out < 0.0f ? a->vel_x * MARK_LEAD : 0.0f), a->z + a->vel_z * MARK_LEAD, goal, GAME_PITCH_WIDTH * 0.5f,
-                           MARK_GOAL_SIDE, &mx, &mz);
+                           /* around the arc markers hold the line inside it, not follow him out */
+                           working_arc(game, att) && game_distance_to_goal(att, a->x, a->z) > GAME_SCORING_ARC - 2.0f ?
+                           ARC_SIT_OFF : MARK_GOAL_SIDE, &mx, &mz);
         ai_run_to(game, m, team, player, mx, mz, player_speed_now(a) + MARK_GET_BACK * fmaxf((m->x - a->x) * out, 0.0f), delta_time);
         tactical_observe_target(&m->tactical_observation, game->tactical_tick, mx, mz, att, man[player]);
         set_ai_intent(game, m, GAME_AI_MARK_GOALSIDE, "mark attacker goal-side");
@@ -2935,6 +3169,10 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
         static const float run_ahead[SUPPORT_RUNS] = { 2.2f, 14.0f, 4.0f, -8.0f };
         static const float run_across[SUPPORT_RUNS] = { -5.2f, 12.0f, 13.5f, 3.0f };
         int runs = game->tactical_ai ? SUPPORT_RUNS : 2;
+        if (working_arc(game, att)) {
+            arc_support(game, att, c, chasers, delta_time);
+            runs = 0;
+        }
         for (k = 0; k < runs; k++) {
             int best = -1; float bd = 34.0f * 34.0f;
             float rx = c->x + dir * (game->tactical_ai ? run_ahead[k] : k == 0 ? 3.0f : 13.0f);
@@ -2991,6 +3229,7 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
             }
         }
     }
+    get_men_back(game, delta_time, chasers, 1);
     /* marking: backs (1-6, or 1-9 in high press; 1-3 only in zonal-12) pick up attackers goal-side */
     for (team = 0; team < 2; team++) {
         int att = 1 - team;
@@ -3029,6 +3268,7 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
             }
         }
     }
+    get_men_back(game, delta_time, chasers, 0);
 }
 
 static float stamina_scale(const GamePlayer *p)
@@ -3160,6 +3400,7 @@ static int overhead_spot(const GameState *game, float *x, float *z)
 #define TACKLE_RUN_ACCEL 30.0f
 #define TACKLE_FOUL_SHARE 0.10f
 #define TACKLE_FOUL_LATE 0.16f      /* and a computer player gets there late this often */
+#define TACKLE_FOUL_ARC 0.40f       /* and more often still stepping out to a man lining it up at the arc */
 #define TACKLE_WON_SHARE 0.6f       /* of the good ones; the rest are ridden */
 #define TACKLE_WON_HUMAN 0.8f       /* a person picked his moment, and nobody else swings for him */
 #define TACKLE_KNOCK_BACK 0.7f
@@ -3260,7 +3501,7 @@ static void land_tackle(GameState *game, int def, int tackler)
     if (carrier->shielding) miss_at *= 0.45f;
     foul_at = TACKLE_FOUL_SHARE / skill;                    /* better sides time it: fewer frees, more ball */
     won_at = heavy ? 1.0f : human_controls(game, def, tackler) ? TACKLE_WON_HUMAN : fminf(TACKLE_WON_SHARE * skill, 0.85f);
-    if (roll < foul_at || (!human_controls(game, def, tackler) && roll > 1.0f - TACKLE_FOUL_LATE / skill)) {
+    if (roll < foul_at || (!human_controls(game, def, tackler) && roll > 1.0f - (working_arc(game, 1 - def) ? TACKLE_FOUL_ARC : TACKLE_FOUL_LATE) / skill)) {
         int foul = pick_cynical_foul(game);
         if (foul != GAME_FOUL_TECHNICAL) begin_action(who, GAME_ACT_TRIP);
         separate_contact_pair(carrier, who, 0.90f, 0.50f);
@@ -3668,6 +3909,17 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
         flank = 0;
         if (closest >= 0 && game->tactical_ai && game->players[team][closest].action == GAME_ACT_TACKLE)
             continue;                       /* run_tackle() is moving him */
+        if (closest >= 0 && arc_contains(game, 1 - team)) {      /* stand him up, do not dive in */
+            const GamePlayer *car = &game->players[1 - team][game->ball_player];
+            GamePlayer *m = &game->players[team][closest];
+            float cx, cz, fx, fz, fl;
+            gaa_goalside_point(car->x + car->vel_x * 0.25f, car->z + car->vel_z * 0.25f, goal_x_of(1 - team),
+                               GAME_PITCH_WIDTH * 0.5f, ARC_CONTAIN, &cx, &cz);
+            ai_move_to(game, m, team, closest, cx, cz, delta_time);
+            fx = car->x - m->x; fz = car->z - m->z; fl = sqrtf(fx * fx + fz * fz);
+            if (fl > 0.05f && fl < 6.0f) { m->facing_x = fx / fl; m->facing_z = fz / fl; }
+            continue;
+        }
         if (closest >= 0 && game->tactical_ai && game->ball_team == 1 - team && game->ball_player >= 0 &&
             !game->human_team[game->ball_team] && closest_distance < FLANK_FROM * FLANK_FROM) {
             const GamePlayer *car = &game->players[game->ball_team][game->ball_player];
@@ -4023,8 +4275,10 @@ static void enforce_three_v_three_cover(GameState *game, const int *chasers, flo
     for (team = 0; team < 2; team++) {
         int own = 0, opp = 0, need_own = 3, need_opp = 3;
         /* Players walk to a restart in a watched match and put the shape right on the way. When a person is
-         * playing it is taken at once, so his side has to get back into shape while the ball is being set. */
-        if (game->restart_pending && (!game->human_team[team] || game->restart_type == GAME_RESTART_THROW_IN)) continue;
+         * playing it is taken at once, so both sides have to get back into shape while the ball is being set; and for
+         * a kick-out there is time to, whoever is playing. */
+        if (game->restart_pending && (!(game->human_team[0] || game->human_team[1] || game->restart_type == GAME_RESTART_KICKOUT) ||
+                                     game->restart_type == GAME_RESTART_THROW_IN)) continue;
         for (player = 1; player < GAME_TEAM_SIZE; player++) {
             const GamePlayer *cp = &game->players[team][player];
             float x;
@@ -4036,13 +4290,40 @@ static void enforce_three_v_three_cover(GameState *game, const int *chasers, flo
             /* Whoever a person is playing can run off at any moment: the others keep the shape without him. */
             if (human_controls(game, team, player)) continue;
             /* and see a man on his way out before he has gone */
-            x = cp->x + (game->human_team[team] ? cp->vel_x * 0.8f : 0.0f);
+            x = cp->x + (game->human_team[team] || game->tactical_ai ? cp->vel_x * 0.8f : 0.0f);
             if (team == 0 ? x < half - 2.0f : x > half + 2.0f) own++;
             if (team == 0 ? x > half + 2.0f : x < half - 2.0f) opp++;
         }
         cover_half(game, team, 1, need_own - own, chasers[team], delta_time);
         cover_half(game, team, 0, need_opp - opp, chasers[team], delta_time);
     }
+}
+
+/* The last three stay: a computer player whose next stride over halfway would leave fewer than three
+ * team-mates behind him pulls up at the line. A man a person is playing is not counted on. */
+static void last_three_stay(GameState *game)
+{
+    float half = GAME_PITCH_LENGTH * 0.5f;
+    int team, player, k;
+    if (!game->tactical_ai || !game->enforce_three_v_three || game->restart_pending || game->shootout_active ||
+        game->restart_type == GAME_RESTART_THROW_IN) return;
+    for (team = 0; team < 2; team++)
+        for (k = 0; k < 2; k++) {
+            float side = k ? 1.0f : -1.0f;                      /* the half being left */
+            int own = (team == 0) == (k == 0), need = 3, there = 0;
+            for (player = 1; player < GAME_TEAM_SIZE; player++) {
+                const GamePlayer *m = &game->players[team][player];
+                if (m->off) { need -= own ? player <= 3 : player >= 12; continue; }
+                if (human_controls(game, team, player)) continue;
+                there += (m->x - half) * side > 0.0f;
+            }
+            for (player = 1; player < GAME_TEAM_SIZE && there < need; player++) {
+                GamePlayer *m = &game->players[team][player];
+                if (m->off || human_controls(game, team, player) || (m->x - half) * side > 0.0f || (m->last_x - half) * side <= 0.0f) continue;
+                m->x = half + side * 0.05f;
+                there++;
+            }
+        }
 }
 
 /* Everyone not chasing/supporting drifts to a ball-relative formation spot.
@@ -4299,6 +4580,10 @@ static float defender_ahead(const GameState *game, int team, const GamePlayer *c
     return best;
 }
 
+#define SPACE_AHEAD 7.0f            /* metres */
+#define SPACE_ROUND 2.5f
+#define SPACE_LONGEST 7.0f          /* seconds */
+
 /* A computer player's kick-pass drops into the chest: lofted enough to come down at the man it is for,
  * not to go through at head height and bounce four metres behind him. */
 #define KICK_LEAD 0.6f          /* of his run: he checks to take it */
@@ -4351,7 +4636,9 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
                     !game_can_cross_half(game, team, game->ball_player, carrier->x + dir * 2.0f);
     float ahead = defender_ahead(game, team, carrier);
     int pressed = pressure < 1.4f || ahead < 3.2f || carrier->stumble_time > 0.0f;
-    int tired_of_it = t > game->carry_budget || hold_half;
+    /* grass in front of him, nobody at his shoulder: he keeps going, and takes them on */
+    int in_space = ahead > SPACE_AHEAD && pressure > SPACE_ROUND && t < SPACE_LONGEST;
+    int tired_of_it = (t > game->carry_budget && !in_space) || hold_half;
     int hand = -1, foot = -1, player;
     float hand_score = -1000000.0f, foot_score = -1000000.0f;
     float hand_x = 0.0f, hand_z = 0.0f, hand_d = 0.0f, foot_x = 0.0f, foot_z = 0.0f, foot_d = 0.0f;
@@ -4406,7 +4693,7 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
     if (can_kick && foot >= 0 && !pressed && t > 0.9f && foot_score > KICK_EARLY_SCORE &&
         frand01(game) < 0.03f) hand = -1;
     else if (!pressed && !tired_of_it &&      /* a free man in a better place, and somebody coming */
-             !(hand >= 0 && t > HANDPASS_EARLY_TIME && pressure < 6.0f && hand_score > HANDPASS_EARLY_SCORE)) return 0;
+             !(hand >= 0 && !in_space && t > HANDPASS_EARLY_TIME && pressure < 6.0f && hand_score > HANDPASS_EARLY_SCORE)) return 0;
     if (hand >= 0) {
         float speed = HANDPASS_SPEED + hand_d * 0.45f;
         set_ai_intent(game, carrier, GAME_AI_HANDPASS, "handpass to open support");
@@ -4423,6 +4710,72 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
         return 1;
     }
     return 0;       /* nothing on: keep the ball and keep running */
+}
+
+/* Metres of open grass between him and the posts, in a lane he could run or shoot down. */
+static float gap_to_goal(const GameState *game, int team, float x, float z, float half_width)
+{
+    float gx = goal_x_of(team) - x, gz = GAME_PITCH_WIDTH * 0.5f - z, l = fmaxf(sqrtf(gx * gx + gz * gz), 0.1f), best = l;
+    int i;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *d = &game->players[1 - team][i];
+        float ox = d->x - x, oz = d->z - z, along = (ox * gx + oz * gz) / l, across = fabsf(ox * gz - oz * gx) / l;
+        if (d->off || along < -0.5f || across > half_width + along * 0.12f) continue;
+        best = fminf(best, fmaxf(along, 0.0f));
+    }
+    return best;
+}
+
+/* Give it to the man round the arc, or in to a runner who has got free. Returns 1 when it has gone. */
+static int arc_pass(GameState *game, int team, float t, float pressure, int can_kick, int look_in)
+{
+    GamePlayer *carrier = &game->players[team][game->ball_player];
+    float hx, hz, kx, kz, best = 0.0f, bx = 0.0f, bz = 0.0f, bd = 0.0f, goal = game_distance_to_goal(team, carrier->x, carrier->z);
+    float here = arc_angle(team, carrier->x, carrier->z), eager = clampf(game->arc_time / ARC_PATIENCE, 0.0f, 1.0f);
+    int who = -1, by_hand = 0, inside = 0, player, move_it = pressure < 2.0f || t > game->carry_budget;
+    release_point(carrier, GAME_ACT_HANDPASS, &hx, &hz);
+    release_point(carrier, GAME_ACT_KICK, &kx, &kz);
+    for (player = 1; player < GAME_TEAM_SIZE; player++) {
+        const GamePlayer *m = &game->players[team][player];
+        float d = sqrtf(distance_squared(carrier->x, carrier->z, m->x, m->z)), x, z, time, space, lane, score, mg;
+        int hand = d <= 14.0f, in;
+        if (m->off || player == game->ball_player || player_busy(m) || d < 3.5f || d > 32.0f || (!hand && !can_kick)) continue;
+        time = game_action_contact(hand ? GAME_ACT_HANDPASS : GAME_ACT_KICK) +
+               (hand ? d / (HANDPASS_SPEED + d * 0.45f) : kick_flight_time(d));
+        x = clampf(m->x + m->vel_x * time * (hand ? 1.0f : KICK_LEAD), 4.0f, GAME_PITCH_LENGTH - 4.0f);
+        z = clampf(m->z + m->vel_z * time * (hand ? 1.0f : KICK_LEAD), 4.0f, GAME_PITCH_WIDTH - 4.0f);
+        mg = game_distance_to_goal(team, x, z);
+        in = mg < 33.0f;
+        if (in && !look_in) continue;
+        if (!in && (mg < 38.0f || mg > goal + 14.0f)) continue;
+        space = nearest_defender_distance(game, team, x, z);
+        lane = pass_lane(game, team, hand ? hx : kx, hand ? hz : kz, x, z);
+        if (space < (in ? 5.0f - 1.8f * eager : 2.6f) || lane < (in ? 2.6f - 0.8f * eager : hand ? 1.1f : 1.8f)) continue;
+        score = fminf(space, 7.0f) + fminf(lane, 4.0f) - d * 0.08f;
+        if (in) score += 6.0f;
+        else {
+            if (!move_it) continue;
+            if ((arc_angle(team, x, z) - here) * (float)game->arc_side > 0.05f) score += 3.0f;
+            if (mg > goal + 6.0f) score -= 2.5f;
+        }
+        if (score > best) {
+            best = score; who = player; by_hand = hand; inside = in;
+            bx = x; bz = z;
+            bd = sqrtf(distance_squared(hand ? hx : kx, hand ? hz : kz, x, z));
+        }
+    }
+    if (who < 0 || t < (inside ? 0.7f : CARRY_MIN_TIME)) return 0;
+    if (!inside) game->arc_side = arc_angle(team, bx, bz) > here ? 1 : -1;
+    {
+        float speed = by_hand ? HANDPASS_SPEED + bd * 0.45f : kick_pass_speed(bd);
+        set_ai_intent(game, carrier, by_hand ? GAME_AI_HANDPASS : GAME_AI_KICKPASS,
+                      inside ? "in to the runner" : "around the arc");
+        cpu_release_toward_team_player(game, team, game->ball_player, bx, bz, speed,
+                                       by_hand ? lift_for(bd, speed, 0.6f, 1.25f) : lift_for(bd, speed, 0.28f, KICK_CHEST),
+                                       by_hand ? GAME_EVENT_HANDPASSED : GAME_EVENT_KICKED, who);
+        if (inside) carrier->give_and_go_time = 1.6f;
+    }
+    return 1;
 }
 
 /* Held up (GAA-1102): he slows, turns his body between ball and tackler and looks for a man. With no pass
@@ -4651,8 +5004,28 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
                                     speed, lift, GAME_EVENT_KICKED);
             return;
         }
+        if (working_arc(game, team) && game->arc_drive <= 0.0f) {
+            float gap = gap_to_goal(game, team, carrier->x, carrier->z, 2.2f);
+            float eager = clampf(game->arc_time / ARC_PATIENCE, 0.0f, 1.0f);
+            /* Openings come and go: he sees some of them, and more of them the longer it goes on. */
+            int look_in = frand01(game) < delta_time * (0.45f + 1.7f * eager);
+            /* a clear sight of the posts, running on to it */
+            if (t > 0.8f && can_kick && kick_distance >= GAME_SCORING_ARC + 0.3f && goal_distance <= 47.0f && goal_offset <= 24.0f &&
+                pressure > 4.2f - 1.8f * eager && gap > 8.0f - 5.0f * eager &&
+                frand01(game) < delta_time * (0.6f + 1.4f * eager)) {
+                float speed = 29.5f;
+                float spread = gaa_lateral_offset(team, (frand01(game) - 0.5f) * shot_spread(kick_distance, pressure));
+                set_ai_intent(game, carrier, GAME_AI_SHOOT, "clear chance: two-pointer from the arc");
+                cpu_release_toward_team(game, team, game->ball_player, target_goal_x, GAME_PITCH_WIDTH * 0.5f + spread,
+                                        speed, lift_for(kick_distance, speed, 1.0f, 4.9f), GAME_EVENT_KICKED);
+                return;
+            }
+            /* a gap to run at */
+            if (t > 0.6f && look_in && gap > 13.0f - 6.0f * eager && pressure > 2.4f) game->arc_drive = 2.2f;
+            else if (arc_pass(game, team, t, pressure, can_kick, look_in)) return;
+        }
         /* 3. Deliberate 40m 2-point arc shot when blocked inside or open outside arc */
-        if (t > 0.40f && can_kick && goal_distance >= GAME_SCORING_ARC + 0.6f && goal_distance <= 48.0f &&
+        else if (t > 0.40f && can_kick && goal_distance >= GAME_SCORING_ARC + 0.6f && goal_distance <= 48.0f &&
             goal_offset <= 17.5f && (pressure > 2.8f || t > 0.65f)) {
             int inside_packed = nearest_defender_distance(game, team,
                                     target_goal_x - dir * 24.0f, GAME_PITCH_WIDTH * 0.5f) < 6.5f ||
@@ -4690,7 +5063,8 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
         }
     }
 
-    if (game->tactical_ai && cpu_carrier_pass(game, team, t, pressure, dir, can_kick)) return;
+    if (game->tactical_ai && !(working_arc(game, team) && game->arc_drive <= 0.0f && pressure > 1.4f) &&
+        cpu_carrier_pass(game, team, t, pressure, dir, can_kick)) return;
 
     if (!game->tactical_ai) for (player = 0; player < GAME_TEAM_SIZE; player++) {
         if (game->players[team][player].off) continue;
@@ -4751,9 +5125,21 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
         float dx = target_goal_x - carrier->x;
         float dz = target_z - carrier->z;
         float length = sqrtf(dx * dx + dz * dz);
+        int around = working_arc(game, team) && game->arc_drive <= 0.0f;
+        float pace = around ? ARC_JOG : CPU_CARRY_SPEED;
+        if (game->tactical_ai && !around && game->arc_drive <= 0.0f && goal_distance < BUILD_UP_FROM && goal_distance > ARC_BROKEN &&
+            pressure > 4.5f && !counter_attack(game, team, goal_distance))
+            pace = BUILD_UP_SPEED;
+        if (around) {       /* jog round the arc, looking in */
+            float tx, tz;
+            arc_point(team, arc_angle(team, carrier->x, carrier->z) + (float)game->arc_side * 0.22f, ARC_RADIUS, &tx, &tz);
+            dx = tx - carrier->x;
+            dz = tz - carrier->z;
+            length = sqrtf(dx * dx + dz * dz);
+        }
         if (length > 0.001f) {
             float now = player_speed_now(carrier);
-            float step = fminf(CPU_CARRY_SPEED, fmaxf(now, 1.5f) + CARRY_ACCEL / cpu_tune(game, team)->reaction * delta_time) *
+            float step = fminf(fmaxf(pace, now - CARRY_ACCEL * delta_time), fmaxf(now, 1.5f) + CARRY_ACCEL / cpu_tune(game, team)->reaction * delta_time) *
                          (carrier->stumble_time > 0.0f ? 0.90f : 1.0f) * delta_time;
             if (step > length) step = length;
             float raw_x, raw_z;
@@ -6107,6 +6493,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
         return;
     }
 
+    update_arc_spell(game, delta_time);
     update_tackles(game, delta_time);
     update_cpu_players(game, delta_time);
     if (game->restart_pending) prepare_restart(game, delta_time);
@@ -6131,6 +6518,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
     apply_running_inertia(game, delta_time);
     apply_shoves(game, delta_time);
     if (!game->restart_pending) resolve_player_collisions(game);
+    last_three_stay(game);
 
     any_pickup = home.pickup || (away_in && away.pickup);
     update_ball(game, delta_time, release_flight_dt, any_pickup);
