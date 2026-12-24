@@ -122,6 +122,8 @@ interface PossessionMeta {
 
 /** Time with the ball that counts as a fair chance to get rid of it. */
 const PRIOR_OPPORTUNITY_S = 0.65;
+/** How long a goal is celebrated before the ball goes back to the middle. */
+export const GOAL_CELEBRATION_S = 4.2;
 /** From a tackle that locks the ball in to the ball-up. */
 const TACKLE_BALL_UP_S = 1.7;
 /** The umpire's throw at a ball-up or throw-in, upwards: it comes down to the ruckmen after about 1.2 s. */
@@ -536,7 +538,8 @@ export class RulesEngine {
     }
     fk.isSetShot = isSetShot(fk);
     if (fk.isSetShot) {
-      s.setShotDeadline = s.clock.secondsRemaining - FIELD.restartSeconds;
+      fk.shotClock = Math.max(fk.shotClock, FIELD.setShotSeconds);
+      s.setShotDeadline = s.clock.secondsRemaining - fk.shotClock;
     }
     this.emit({
       type: 'freeKick',
@@ -975,6 +978,16 @@ export class RulesEngine {
   nearestToBall(): PlayerState | null {
     const b = this.state.ball;
     return this.nearestPlayer(0, b.x, b.z) ?? this.nearestPlayer(1, b.x, b.z);
+  }
+
+  /** A goal with somebody to run to: give them time to get there. */
+  celebrateGoal(): void {
+    if (this.state.phase === 'scoreCelebration') this.phaseTimer = GOAL_CELEBRATION_S;
+  }
+
+  /** The player has seen enough of the celebration. */
+  cutCelebration(): void {
+    if (this.state.phase === 'scoreCelebration') this.phaseTimer = Math.min(this.phaseTimer, 0.05);
   }
 
   callPlayOn(): void {

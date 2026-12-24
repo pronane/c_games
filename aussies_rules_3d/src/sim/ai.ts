@@ -70,6 +70,8 @@ const MAX_PASS_METRES = 52;
 /** Goal chance worth a set or hurried shot, and worth stopping an open run for. */
 const SHOT_CHANCE_TAKE = 0.42;
 const SHOT_CHANCE_OPEN = 0.5;
+/** A set shot is struck up to this far behind the mark. */
+const SET_SHOT_SHORT = 3;
 
 /** Full-oval, line-structured home slot for each player (team-mirrored). */
 export function homePosition(
@@ -176,6 +178,17 @@ export interface AiContext {
   decisionObserver?: TacticalDecisionObserver;
 }
 
+/** Would he have a shot from where he kicks it, a stride or two behind this mark? */
+export function takesSetShot(p: PlayerState, s: MatchState, difficulty: Difficulty): boolean {
+  const fk = s.freeKick;
+  if (!fk?.isSetShot || fk.takerId !== p.id) return false;
+  if (s.clock.siren) return true;
+  if (!insideAttackArc(fk.markX, fk.markZ, p.team)) return false;
+  const window = goalWindow(fk.markX, fk.markZ, p.team);
+  return window.dist < MAX_SHOT_METRES - SET_SHOT_SHORT
+    && goalChance(window.half * (window.dist / (window.dist + SET_SHOT_SHORT)), kickSpread(p, difficulty, { setShot: true, pressured: false })) >= SHOT_CHANCE_TAKE;
+}
+
 /** Decide what one AI player does this frame. */
 export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
   const intent = emptyIntent();
@@ -212,7 +225,9 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
 
     const heldTime = ctx.heldTime ?? ctx.liveTime;
     const standing = s.phase === 'freeKick';
-    const settled = heldTime > (standing ? s.freeKick?.isSetShot ? SET_SHOT_ROUTINE_S : MARK_SETTLE_S : GATHER_SETTLE_S);
+    // A mark near goal but too wide or too far for a shot is played like any other.
+    const liningUp = standing && takesSetShot(p, s, ctx.difficulty);
+    const settled = heldTime > (standing ? liningUp ? SET_SHOT_ROUTINE_S : MARK_SETTLE_S : GATHER_SETTLE_S);
 
     // The oval runs on behind the goal line; nobody can score from back there.
     const inFront = (goalX - p.x) * dir > 1;
@@ -237,7 +252,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     }
 
     // In space he plays on at once and carries it; a crowded mark is taken from the spot, after a breath.
-    if (standing && !s.freeKick?.isSetShot && heldTime > PLAY_ON_GLANCE_S && !isPressured(p, ctx, PLAY_ON_SPACE)) {
+    if (standing && !liningUp && heldTime > PLAY_ON_GLANCE_S && !isPressured(p, ctx, PLAY_ON_SPACE)) {
       const gap = bestRunGap(p, ctx);
       intent.playOn = true;
       intent.moveX = gap.x;
@@ -256,7 +271,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    const handballRate = ctx.difficulty === 'afl' ? 0.12 : ctx.difficulty === 'club' ? 0.09 : 0.04;
+    const handballRate = ctx.difficulty === 'afl' ? 0.105 : ctx.difficulty === 'club' ? 0.09 : 0.04;
     if (pressured && ctx.rng() < handballRate * diff.reaction) {
       const mate = bestHandballTarget(p, ctx);
       if (mate) {

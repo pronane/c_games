@@ -279,6 +279,210 @@
    ]
   },
   {
+   "id": "afl_goal_roar",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.866667,
+   "about": "the kicker: a stride out of it, both fists thrown up",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_gaelic_celebrate_goal.json",
+    "sha256": "1212fbb5f848186e78d6b68ef7ffdfbdc8e72ffb39868a1ec6e03c5070dd1245",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  },
+  {
+   "id": "afl_goal_fist",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.9,
+   "about": "low fist pump, knees bent",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_hurling_fist_pump.json",
+    "sha256": "1ed63c2b1b536eaf07c2539c5d1c6e19649b6010ee0f337e3b4048a036b6631b",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  },
+  {
+   "id": "afl_goal_embrace",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.066667,
+   "about": "arm round a team-mate's shoulders",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_soccer_team_huddle.json",
+    "sha256": "c73f6ea98032db027787185d88f79740fcccffa19c669725ae67543d7a14a4a4",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  },
+  {
+   "id": "afl_goal_high_five",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 1.5,
+   "about": "hand up to slap a team-mate's",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_soccer_high_five.json",
+    "sha256": "edd5151efa349a590f5eb802f160ca3345357fae4ce72c5d9cd4b8b82a81a9b3",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  },
+  {
+   "id": "afl_hands_on_head",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.3,
+   "about": "a beaten defender, hands to his head",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_soccer_hands_on_head.json",
+    "sha256": "c92fd0666f528e41e3ac423fb4297728ca860b0a5efe06c364a459d0ef13588c",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  },
+  {
+   "id": "afl_applaud",
+   "category": "Conduct",
+   "ballState": "None",
+   "contactFraction": -1,
+   "footPlantFrames": [],
+   "footPlantSides": [],
+   "rootVelocityX": 0.0,
+   "rootVelocityZ": 0.0,
+   "preferredSpeed": 0.0,
+   "preferredTurnRate": 0.0,
+   "tags": [
+    "dedicated",
+    "library"
+   ],
+   "boneCount": 52,
+   "loop": false,
+   "duration": 2.1,
+   "about": "claps above his head",
+   "source": {
+    "motion": "sprite_forge/motion_library_owned/mz_gaelic_applaud.json",
+    "sha256": "14b783636e5444171657b640593068f1029b0c25af7c1dad85d9b477ae2e30b2",
+    "licence": {
+     "spdx": "LicenseRef-Owned-Meshy",
+     "custom_text": "",
+     "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+     "source_url": "https://www.meshy.ai (Text to Motion)",
+     "redistribution": "yes",
+     "attribution": "",
+     "notes": "Generated with Meshy Text to Motion on the owner's paid plan; the owner holds the rights and allows it in this project's repo and builds.",
+     "ml_training": "unknown"
+    }
+   }
+  },
+  {
    "id": "ump_ball_up",
    "category": "Conduct",
    "ballState": "None",

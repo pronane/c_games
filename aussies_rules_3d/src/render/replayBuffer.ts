@@ -149,26 +149,39 @@ export class ReplayDirector {
   readonly playbackSpeed = 0.5;
   readonly cutIntervalS = 1.65;
   private clipFrames: ReplayFrame[] = [];
+  /** The moment itself, kept while the celebration goes on in front of it. */
+  private held: ReplayFrame[] | null = null;
+  private holdIn = 0;
   private cursor = 0;
   private elapsed = 0;
   private fps = 60;
 
-  queueAuto(delaySeconds = 0.9): void {
+  /** Show it after `delaySeconds`; the footage ends `holdSeconds` from now, by default when it is shown. */
+  queueAuto(delaySeconds = 0.9, holdSeconds = delaySeconds): void {
     if (this.active) return;
     this.pending = true;
     this.pendingDelay = Math.max(0, delaySeconds);
+    this.holdIn = Math.max(0, holdSeconds);
+    this.held = null;
   }
 
   cancelPending(): void {
     this.pending = false;
     this.pendingDelay = 0;
+    this.held = null;
+  }
+
+  private static last(buffer: ReplayBuffer, seconds: number, fps: number): ReplayFrame[] {
+    const all = buffer.orderedFrames();
+    return all.slice(all.length - Math.min(all.length, Math.max(15, Math.round(seconds * fps))));
   }
 
   start(buffer: ReplayBuffer, maxSimSeconds = 3.5, fps = 60): boolean {
-    const all = buffer.orderedFrames();
-    if (all.length < 15 || this.active) return false;
-    const take = Math.min(all.length, Math.max(15, Math.round(maxSimSeconds * fps)));
-    this.clipFrames = all.slice(all.length - take);
+    if (this.active) return false;
+    const clip = this.held ?? ReplayDirector.last(buffer, maxSimSeconds, fps);
+    if (clip.length < 15) return false;
+    this.clipFrames = clip;
+    this.held = null;
     this.cursor = 0;
     this.elapsed = 0;
     this.fps = fps;
@@ -185,8 +198,10 @@ export class ReplayDirector {
     this.elapsed = 0;
   }
 
-  tickPending(dt: number): boolean {
+  tickPending(dt: number, buffer?: ReplayBuffer, maxSimSeconds = 3.5, fps = 60): boolean {
     if (!this.pending || this.active) return false;
+    this.holdIn -= dt;
+    if (buffer && !this.held && this.holdIn <= 0) this.held = ReplayDirector.last(buffer, maxSimSeconds, fps);
     this.pendingDelay -= dt;
     if (this.pendingDelay <= 0) {
       this.pending = false;

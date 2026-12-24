@@ -1,6 +1,7 @@
 import { RUCK_CLIP, ownedClip } from '../motion/ownedClips';
 import { playerModelYaw } from '../sim/locomotion';
 import { fallsBackwards } from '../sim/tackleFall';
+import { inHuddle } from '../sim/celebration';
 /**
  * Players — the rigged, skinned, animated footballers in `assets/afl_player.glb`
  * (five detailed Sprite Forge players, see tools/build_sforge_players.py; the
@@ -49,6 +50,8 @@ export interface PlayerView {
   /** How many of his missed tackles have been shown. */
   missedTackles: number;
   leaps: number;
+  /** Moves he has made in the celebration under way. */
+  celebrated: number;
   /** Cached level so visibility is only flipped on change (-1 = force apply). */
   lodLevel: LodLevel | -1;
 }
@@ -415,6 +418,7 @@ export function createPlayerViews(
       lodKits,
       missedTackles: p.missedTackles ?? 0,
       leaps: p.leaps ?? 0,
+      celebrated: 0,
       lodLevel: 0,
     });
   }
@@ -638,6 +642,30 @@ export function chooseAnim(
   return 'idle';
 }
 
+const KICKER_CLIPS = ['afl_goal_roar', 'afl_goal_embrace', 'afl_goal_fist'];
+const MATE_CLIPS = ['afl_goal_embrace', 'afl_goal_high_five', 'mz_aussie_celebrate', 'afl_goal_fist'];
+
+/** The move he is due in the celebration of a goal, or null while he runs or walks. */
+export function celebrationClip(p: PlayerState, state: MatchState, done: number): string | null {
+  const c = state.celebration;
+  if (!c) return null;
+  if (c.beaten.includes(p.id)) return done === 0 && c.t > 0.3 && Math.hypot(p.vx, p.vz) < 1.5 ? 'afl_hands_on_head' : null;
+  if (!inHuddle(p, state, c)) return null;
+  if (p.id === c.scorerId) return KICKER_CLIPS[done % KICKER_CLIPS.length];
+  return MATE_CLIPS[(done + c.mates.indexOf(p.id)) % MATE_CLIPS.length];
+}
+
+function drawCelebration(view: PlayerView, p: PlayerState, state: MatchState): void {
+  if (!view.motion) return;
+  if (!state.celebration) {
+    if (view.celebrated) { view.motion.follow(null); view.celebrated = 0; }
+    return;
+  }
+  if (view.motion.move) return;
+  const clip = celebrationClip(p, state, view.celebrated);
+  if (clip && view.motion.playMove(clip)) view.celebrated++;
+}
+
 export const SWITCH_FLASH_TIME = 0.35;
 
 export interface TargetRings {
@@ -732,6 +760,8 @@ export function syncPlayerViews(
       if ((p.leaps ?? 0) > view.leaps && !view.motion?.playMove(RUCK_CLIP)) triggerOneShot(view, 'mark_speccy');
       view.leaps = p.leaps ?? 0;
     }
+
+    drawCelebration(view, p, state);
 
     const b = state.ball;
     if (view.motion) {

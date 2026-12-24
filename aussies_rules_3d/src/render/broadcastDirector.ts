@@ -41,7 +41,7 @@ const FREE_KICK_LABELS: Record<string, string> = {
 };
 
 /** How long the set-shot view stays after the ball leaves the boot. */
-const SET_SHOT_LINGER_S = 0.7;
+const SET_SHOT_LINGER_S = 2.2;
 
 export class BroadcastDirector {
   lowerThird: LowerThirdGraphic | null = null;

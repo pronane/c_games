@@ -51,6 +51,19 @@ MOVES = {
     "afl_tackled_back": dict(parts=(("mz_soccer_fall_pushed", 0.35, 1.45, 1.2), ("mz_rugby_get_up", 0.55, 2.75, 1.9)),
                              category="Recovery", ball="None", contact=None,
                              about="driven onto his back, sits up and gets to his feet"),
+    # After a goal. None of these strikes or catches anything.
+    "afl_goal_roar": dict(motion="mz_gaelic_celebrate_goal", keep=(0.15, 2.0), category="Conduct", ball="None",
+                          contact=None, about="the kicker: a stride out of it, both fists thrown up"),
+    "afl_goal_fist": dict(motion="mz_hurling_fist_pump", keep=(0.0, 1.9), category="Conduct", ball="None",
+                          contact=None, about="low fist pump, knees bent"),
+    "afl_goal_embrace": dict(motion="mz_soccer_team_huddle", keep=(0.35, 2.4), category="Conduct", ball="None",
+                             contact=None, about="arm round a team-mate's shoulders"),
+    "afl_goal_high_five": dict(motion="mz_soccer_high_five", keep=(0.1, 1.6), category="Conduct", ball="None",
+                               contact=None, about="hand up to slap a team-mate's"),
+    "afl_hands_on_head": dict(motion="mz_soccer_hands_on_head", keep=(0.1, 2.4), category="Conduct", ball="None",
+                              contact=None, about="a beaten defender, hands to his head"),
+    "afl_applaud": dict(motion="mz_gaelic_applaud", keep=(0.1, 2.2), category="Conduct", ball="None",
+                        contact=None, about="claps above his head"),
 }
 JOIN = 7
 
