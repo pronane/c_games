@@ -78,6 +78,8 @@ It displays the checked-in GLB, authored clips, kit maps, and pattern controls. 
 
 ## Hurling rules represented
 
+Compared with real matches, by the numbers, in [`REAL_MATCH_STATS.md`](REAL_MATCH_STATS.md) (`make match-stats`).
+
 Checked rule by rule against the GAA Official Guide in [`RULES_AUDIT.md`](RULES_AUDIT.md), which also lists what differs.
 
 - A goal is 3 points and a point over the crossbar is 1 point. There is no two-point arc.

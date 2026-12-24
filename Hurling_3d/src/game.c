@@ -2017,6 +2017,8 @@ static void cpu_release_toward_team(GameState *game, int team, int player_index,
 
 /* Smart puck-out zone selector: evaluates short corner-back space, left/right
  * wing-back/half-forward pockets, and deep midfield break zones. */
+#define PUCKOUT_MIX_SHORT 0.38f
+#define PUCKOUT_MIX_WING 0.47f   /* short up to the first, wing up to this, long above it */
 #define PUCKOUT_SHORT 10.0f      /* m past the 20 m line: a corner-back 30 m out, clear of the press */
 static void smart_puckout_target(const GameState *game, int team,
                                  int *out_plan, float *out_x, float *out_z)
@@ -2027,7 +2029,7 @@ static void smart_puckout_target(const GameState *game, int team,
     float short_z_l = 14.0f, short_z_r = GAME_PITCH_WIDTH - 14.0f;
     float wing_x = ox + dir * 38.0f;
     float wing_z_l = 13.5f, wing_z_r = GAME_PITCH_WIDTH - 13.5f;
-    float long_x = ox + dir * 54.0f;
+    float long_x = ox + dir * 57.0f;
     float sp_short_l = nearest_defender_distance(game, team, short_x, short_z_l);
     float sp_short_r = nearest_defender_distance(game, team, short_x, short_z_r);
     float sp_wing_l = nearest_defender_distance(game, team, wing_x, wing_z_l);
@@ -2038,19 +2040,20 @@ static void smart_puckout_target(const GameState *game, int team,
     float best_wing_sp = sp_wing_l > sp_wing_r ? sp_wing_l : sp_wing_r;
     float best_wing_z = gaa_pick_sideline(sp_wing_l, wing_z_l, sp_wing_r, wing_z_r,
                                           game->ball.z, team);
-    float long_z = GAME_PITCH_WIDTH * 0.5f + gaa_open_wing_bias(sp_wing_l, sp_wing_r, 4.0f);
+    float long_z = GAME_PITCH_WIDTH * 0.5f + gaa_open_wing_bias(sp_wing_l, sp_wing_r, 12.0f);     /* towards the side with room, not down the middle on to a crowd */
 
-    /* Open space alone always picked the short one. A keeper mixes it: half short when it is on, then the
-     * wing, then long over the top, settled once per puck-out so that receivers know where to go. */
-    if (game->press_height == 0 || (game->press_height != 2 && best_short_sp > 6.0f && game->puckout_mix < 0.50f)) {
+    /* Open space alone always picked the short one. A keeper mixes it, settled once per puck-out so that
+     * receivers know where to go. The shares are the GAA's for the 2026 season: 36% short, 8% medium, 55% long
+     * (REAL_MATCH_STATS.md). Half used to go short and a tenth long. */
+    if (game->press_height == 0 || (game->press_height != 2 && best_short_sp > 6.0f && game->puckout_mix < PUCKOUT_MIX_SHORT)) {
         *out_plan = 1;
         *out_x = short_x;
         *out_z = best_short_z;
-    } else if (game->press_height != 2 && best_wing_sp > 6.5f && game->puckout_mix < 0.80f) {
+    } else if (game->press_height != 2 && best_wing_sp > 6.5f && game->puckout_mix < PUCKOUT_MIX_WING) {
         *out_plan = 3;
         *out_x = wing_x;
         *out_z = best_wing_z;
-    } else if (best_wing_sp > 9.0f && game->tactical_shape[1 - team] == GAME_TACTIC_PRESS) {
+    } else if (game->puckout_mix < PUCKOUT_MIX_WING && best_wing_sp > 9.0f && game->tactical_shape[1 - team] == GAME_TACTIC_PRESS) {
         *out_plan = 3;
         *out_x = wing_x;
         *out_z = best_wing_z;
@@ -2124,8 +2127,8 @@ static int puckout_ready(GameState *game)
         if (plan != 1 || nearest_defender_distance(game, team, m->x, m->z) > 5.0f) return 1;
         there = 1;
     }
-    if (there && game->restart_time > 0.8f) {      /* the short men are marked: go out to the wing */
-        game->puckout_mix = 0.7f;
+    if (there && game->restart_time > 0.8f) {      /* the short men are marked: go long */
+        game->puckout_mix = 0.9f;
         game->puckout_plan = 0;
     }
     return 0;
