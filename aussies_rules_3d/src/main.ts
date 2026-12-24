@@ -36,6 +36,7 @@ import { formatAussieTickLine, formatAussieEventLine, TRACE_HASH_SCOPE_NOTE } fr
 import { SPORTS_FIXED_DT, sportsSimFrame, sportsSimOverloadLine } from './sim/fixedStep';
 import type { PlayerState } from './rules/types';
 import { GOAL_CELEBRATION_S, RulesEngine } from './rules/engine';
+import { attackDir } from './rules/field';
 import { AFL_SETTINGS, FIELD, MatchEvent, MatchSettings, scoreString } from './rules/types';
 import { BroadcastCamera } from './render/camera';
 import {
@@ -1893,9 +1894,15 @@ class Game {
           }
           break;
         }
+        case 'centreBallUp':
+          // The teams change ends each quarter: say which way he is going now.
+          if (!sim.attract && !this.practice && sim.state.clock.secondsRemaining >= sim.state.settings.quarterSeconds) {
+            this.hud.callout(`QUARTER ${sim.state.clock.quarter}`, attackDir(sim.humanTeam, sim.state.ends) > 0 ? 'YOU KICK TO THE RIGHT ▶' : '◀ YOU KICK TO THE LEFT', '#cfe3ff');
+          }
+          this.playWhistle(false);
+          break;
         case 'ballUp':
         case 'throwIn':
-        case 'centreBallUp':
           this.playWhistle(false);
           break;
         case 'kickIn':

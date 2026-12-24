@@ -213,7 +213,7 @@ export class BroadcastCamera {
       );
       if (!party) this.lookAt.lerp(new THREE.Vector3(gx - side * 10, 3, 0), Math.min(1, dt * 2.4));
     } else if (this.mode === 'setShot') {
-      const goalX = attackGoalX(state.freeKick?.team ?? 0);
+      const goalX = attackGoalX(state.freeKick?.team ?? 0, state.ends);
       const dir = Math.sign(goalX - b.x) || 1;
       const fk = state.freeKick;
       if (fk?.isSetShot) {

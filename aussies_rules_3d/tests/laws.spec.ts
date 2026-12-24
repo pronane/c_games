@@ -189,12 +189,12 @@ describe('kick-in after a behind (8 seconds, from the goal square)', () => {
   const gx = FIELD.goalLineX; // team 1 defends this end
 
   it('a legal kick-in from the goal square is fine', () => {
-    const d = decideKickIn(ball(), 1, gx - 4, 0, null, null, false, false, 2);
+    const d = decideKickIn(ball(), 1, gx - 4, 0, null, null, false, false, 2, 1);
     expect(d).toEqual({ kind: 'ok' });
   });
 
   it('taking longer than 8 seconds is a free kick against', () => {
-    const d = decideKickIn(ball(), 1, gx - 4, 0, null, null, false, false, 8.5);
+    const d = decideKickIn(ball(), 1, gx - 4, 0, null, null, false, false, 8.5, 1);
     expect(d.kind).toBe('freeKick');
     if (d.kind === 'freeKick') {
       expect(d.reason).toBe('kickInNotCleared');
@@ -203,13 +203,13 @@ describe('kick-in after a behind (8 seconds, from the goal square)', () => {
   });
 
   it('a kick-in out on the full is a free kick to the attackers', () => {
-    const d = decideKickIn(ball(), 1, gx - 4, 0, gx + 0.1, 40, false, false, 3);
+    const d = decideKickIn(ball(), 1, gx - 4, 0, gx + 0.1, 40, false, false, 3, 1);
     expect(d.kind).toBe('freeKick');
     if (d.kind === 'freeKick') expect(d.reason).toBe('outOnTheFull');
   });
 
   it('a kick-in must be taken from inside the goal square', () => {
-    const d = decideKickIn(ball(), 1, gx - 20, 0, null, null, false, false, 2);
+    const d = decideKickIn(ball(), 1, gx - 20, 0, null, null, false, false, 2, 1);
     expect(d.kind).toBe('freeKick');
   });
 });
@@ -217,14 +217,14 @@ describe('kick-in after a behind (8 seconds, from the goal square)', () => {
 describe('50 m penalty & stand rule', () => {
   it('a 50 m penalty advances the mark 50 m toward goal', () => {
     const fk = makeFreeKick(0, 1, 0, 10, 'mark');
-    const up = applyFiftyMetrePenalty(fk);
+    const up = applyFiftyMetrePenalty(fk, 1);
     expect(up.x).toBeCloseTo(50, 0);
     expect(up.fiftyMetres).toBe(true);
   });
 
   it('inside 50 the kick moves to the top of the goal square', () => {
     const fk = makeFreeKick(0, 1, 40, 0, 'mark');
-    const up = applyFiftyMetrePenalty(fk);
+    const up = applyFiftyMetrePenalty(fk, 1);
     expect(up.x).toBeCloseTo(FIELD.goalLineX - FIELD.goalSquareDepth, 0);
   });
 
@@ -243,7 +243,7 @@ describe('6-6-6 at centre ball-ups (2026: no goal-square requirement)', () => {
     for (let i = 0; i < 6; i++) players.push(player(0 + i, 0, gx - 30, -20 + i * 8));
     for (let i = 0; i < 6; i++) players.push(player(10 + i, 0, -gx + 30, -20 + i * 8));
     for (let i = 0; i < 6; i++) players.push(player(20 + i, 0, 5, -20 + i * 8));
-    const check = checkSixSixSix(players, 0);
+    const check = checkSixSixSix(players, 0, 1);
     expect(check.ok).toBe(true);
   });
 
@@ -253,7 +253,7 @@ describe('6-6-6 at centre ball-ups (2026: no goal-square requirement)', () => {
     for (let i = 0; i < 5; i++) players.push(player(i, 0, gx - 30, i * 8));
     for (let i = 0; i < 6; i++) players.push(player(10 + i, 0, -gx + 30, i * 8));
     for (let i = 0; i < 7; i++) players.push(player(20 + i, 0, 5, i * 8));
-    const check = checkSixSixSix(players, 0);
+    const check = checkSixSixSix(players, 0, 1);
     expect(check.ok).toBe(false);
     expect(check.missingAttackArc).toBe(1);
   });

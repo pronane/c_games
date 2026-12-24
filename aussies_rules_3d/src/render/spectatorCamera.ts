@@ -17,7 +17,7 @@
  * Deterministic: same state sequence + dt sequence => same pose sequence.
  */
 import { FIELD, type MatchState } from '../rules/types';
-import { attackGoalX, clampInside } from '../rules/field';
+import { attackGoalX, attackerAt, clampInside } from '../rules/field';
 import { contestContext } from './contestContext';
 
 export type SpectatorContextName =
@@ -88,7 +88,7 @@ export function chooseSpectatorContext(state: MatchState): Exclude<SpectatorCont
     case 'scoreCelebration':
       return 'goal-restart';
     case 'freeKick': {
-      const gx = attackGoalX(state.freeKick?.team ?? (b.x >= 0 ? 0 : 1));
+      const gx = attackGoalX(state.freeKick?.team ?? attackerAt(b.x, state.ends), state.ends);
       return Math.hypot(b.x - gx, b.z) < FIELD.arcRadius ? 'goal-restart' : 'broadcast-follow';
     }
     default: break;

@@ -261,8 +261,8 @@ describe('oval tactical map transform (#1033)', () => {
   it('36 on-field players, attack ends, carrier anchor', () => {
     const s = freshState();
     expect(s.players.filter((p) => !p.onBench).length).toBe(36);
-    expect(attackGoalX(0)).toBe(FIELD.goalLineX);
-    expect(attackGoalX(1)).toBe(-FIELD.goalLineX);
+    expect(attackGoalX(0, 1)).toBe(FIELD.goalLineX);
+    expect(attackGoalX(1, 1)).toBe(-FIELD.goalLineX);
     const carrier = s.players.find((p) => !p.onBench)!;
     carrier.x = 12; carrier.z = -7;
     s.ball.mode = 'held';

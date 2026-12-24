@@ -13,6 +13,7 @@
  *     so a later render-side producer can join its pose evidence by
  *     (tick, playerId) without changing the record shape.
  */
+import { attackDir, attackerAt } from '../src/rules/field';
 import type { MatchState, MatchEvent, PlayerState } from '../src/rules/types';
 
 // ---------------------------------------------------------------- family B
@@ -116,19 +117,19 @@ export function minTeammateSeparation(state: MatchState): number | null {
 
 /**
  * Fraction of the defending team's on-field outfielders between the ball and
- * their own goal (the x axis is goal-to-goal; team 0 defends -x, team 1 +x).
+ * their own goal (the x axis is goal-to-goal; `state.ends` says who defends which).
  * The defending team is the one not holding the ball (loose: the team whose
  * goal the ball is nearer).
  */
 export function goalSideCoverage(state: MatchState): number | null {
   const holder = state.players.find((p) => p.id === state.ball.holderId);
-  const defendTeam: 0 | 1 = holder ? (holder.team === 0 ? 1 : 0) : state.ball.x < 0 ? 0 : 1;
+  const defendTeam: 0 | 1 = holder ? (holder.team === 0 ? 1 : 0) : attackerAt(state.ball.x, state.ends) === 0 ? 1 : 0;
   const outfield = onField(state).filter((p) => p.team === defendTeam);
   if (outfield.length === 0) return null;
-  // Goal-side: between the ball and the defended goal (team 0 defends -x end).
+  // Goal-side: between the ball and the defended goal.
   let goalSide = 0;
   for (const p of outfield) {
-    const between = defendTeam === 0 ? p.x <= state.ball.x : p.x >= state.ball.x;
+    const between = (state.ball.x - p.x) * attackDir(defendTeam, state.ends) >= 0;
     if (between) goalSide++;
   }
   return goalSide / outfield.length;

@@ -8,6 +8,7 @@ import {
   BallState,
   FIELD,
   FreeKick,
+  Ends,
   FreeKickReason,
   MatchScore,
   PlayerState,
@@ -16,6 +17,7 @@ import {
 } from './types';
 import {
   attackGoalX,
+  attackerAt,
   betweenArcs,
   clampInside,
   defendGoalX,
@@ -55,10 +57,11 @@ export function scoreLineOutcome(
   crossingX: number,
   crossingZ: number,
   kickedByTeam: TeamId | null,
-  deliberateRush: boolean
-  ): ScoringOutcome {
+  deliberateRush: boolean,
+  ends: Ends
+): ScoringOutcome {
   void deliberateRush; // the free kick for a deliberate rush is added by the engine
-  const endTeam: TeamId = crossingX > 0 ? 0 : 1;
+  const endTeam: TeamId = attackerAt(crossingX, ends);
   const az = Math.abs(crossingZ);
   // Post strikes are classified first (posts sit on the goal line).
   if (Math.abs(az - FIELD.goalPostHalf) < 0.3) {
@@ -69,7 +72,7 @@ export function scoreLineOutcome(
       ? { kind: 'behindPostBounced' }
       : { kind: 'behindPostOnFull', freeKickTeam: endTeam === 0 ? 1 : 0 };
   }
-  const at = scoreAtCrossing(crossingX, crossingZ);
+  const at = scoreAtCrossing(crossingX, crossingZ, ends);
   if (!at) return { kind: 'none' };
 
   if (at.kind === 'goal') {
@@ -282,10 +285,11 @@ export function decideKickIn(
   crossZ: number | null,
   bouncedSinceKick: boolean,
   touchedSinceKick: boolean,
-  timeTaken: number
+  timeTaken: number,
+  ends: Ends
 ): KickInDecision {
   const other = (kickInTeam === 0 ? 1 : 0) as TeamId;
-  if (!inGoalSquare(kickedFromX, kickedFromZ, kickInTeam)) {
+  if (!inGoalSquare(kickedFromX, kickedFromZ, kickInTeam, ends)) {
     return { kind: 'freeKick', reason: 'kickInNotCleared', toTeam: other, x: kickedFromX, z: kickedFromZ };
   }
   if (timeTaken > FIELD.restartSeconds) {
@@ -335,8 +339,8 @@ export function makeFreeKick(
  * the ball back, or moves within the protected area before the kick — the
  * 2026 "stand" rule: anyone inside 5 m must stand).
  */
-export function applyFiftyMetrePenalty(fk: FreeKick): FreeKick {
-  const goalX = attackGoalX(fk.team);
+export function applyFiftyMetrePenalty(fk: FreeKick, ends: Ends): FreeKick {
+  const goalX = attackGoalX(fk.team, ends);
   const dir = Math.sign(goalX - fk.x) || 1;
   let nx = fk.x + dir * 50;
   // If already inside 50, the kick is brought to the top of the goal square.
@@ -363,8 +367,8 @@ export function mustStand(
 }
 
 /** The kick taker on a set shot: is it a shot for goal? */
-export function isSetShot(fk: FreeKick): boolean {
-  return Math.abs(attackGoalX(fk.team) - fk.x) <= FIELD.arcRadius;
+export function isSetShot(fk: FreeKick, ends: Ends): boolean {
+  return Math.abs(attackGoalX(fk.team, ends) - fk.x) <= FIELD.arcRadius;
 }
 
 // --------------------------------------------------------------------------- #
@@ -379,9 +383,9 @@ export interface SixSixSixCheck {
   missingMiddle: number;
 }
 
-export function checkSixSixSix(players: PlayerState[], team: TeamId): SixSixSixCheck {
+export function checkSixSixSix(players: PlayerState[], team: TeamId, ends: Ends): SixSixSixCheck {
   const mine = players.filter((p) => p.team === team && !p.onBench);
-  const gx = attackGoalX(team);
+  const gx = attackGoalX(team, ends);
   const inAttack = mine.filter((p) => Math.hypot(p.x - gx, p.z) <= FIELD.arcRadius).length;
   const inDefend = mine.filter((p) => Math.hypot(p.x + gx, p.z) <= FIELD.arcRadius).length;
   const inMiddle = mine.length - inAttack - inDefend;
@@ -424,12 +428,12 @@ export function restartForTeam(team: TeamId, x: number, z: number): FreeKick {
   return makeFreeKick(team, -1, x, z, 'advantage');
 }
 
-export function isGoalSquareRestart(x: number, z: number, team: TeamId): boolean {
-  return inGoalSquare(x, z, team);
+export function isGoalSquareRestart(x: number, z: number, team: TeamId, ends: Ends): boolean {
+  return inGoalSquare(x, z, team, ends);
 }
 
-export function goalLineXFor(team: TeamId): number {
-  return defendGoalX(team);
+export function goalLineXFor(team: TeamId, ends: Ends): number {
+  return defendGoalX(team, ends);
 }
 
 export { isOutOfBounds };

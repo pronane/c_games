@@ -7,7 +7,7 @@
  * simply a smaller target for the same kick.
  */
 import { attackGoalX } from '../rules/field';
-import { FIELD, PlayerState, TeamId } from '../rules/types';
+import { FIELD, type Ends, PlayerState, TeamId } from '../rules/types';
 import type { Difficulty } from './teamPlan';
 
 /** Longest shot worth taking: launchKick's 60 m, less the drop to the line. */
@@ -17,8 +17,8 @@ export const MAX_SHOT_METRES = 52;
 const CLEAR_HALF = FIELD.goalPostHalf - FIELD.postCollisionHalfWidth;
 
 /** Direction to the middle of the goal and half the angle between the posts. */
-export function goalWindow(x: number, z: number, team: TeamId): { dirX: number; dirZ: number; half: number; dist: number } {
-  const dx = attackGoalX(team) - x;
+export function goalWindow(x: number, z: number, team: TeamId, ends: Ends): { dirX: number; dirZ: number; half: number; dist: number } {
+  const dx = attackGoalX(team, ends) - x;
   const a = Math.atan2(-CLEAR_HALF - z, dx);
   const b = Math.atan2(CLEAR_HALF - z, dx);
   let span = b - a;

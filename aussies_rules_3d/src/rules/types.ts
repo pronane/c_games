@@ -244,7 +244,11 @@ export interface Celebration {
   t: number;
 }
 
+/** Which way the teams are playing: 1 when team 0 attacks +x, -1 when it attacks -x. They change ends each quarter. */
+export type Ends = 1 | -1;
+
 export interface MatchState {
+  ends: Ends;
   settings: MatchSettings;
   clock: MatchClock;
   scores: [MatchScore, MatchScore];

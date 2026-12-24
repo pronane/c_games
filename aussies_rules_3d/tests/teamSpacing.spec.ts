@@ -19,11 +19,11 @@ describe('AI spacing, structure, and tactical flow (#676 / #693)', () => {
       expect(mids).toHaveLength(6);
       expect(fwds).toHaveLength(6);
       const oppTeam = team === 0 ? 1 : 0;
-      for (const d of defs) expect(insideAttackArc(d.x, d.z, oppTeam)).toBe(true);
-      for (const f of fwds) expect(insideAttackArc(f.x, f.z, team)).toBe(true);
+      for (const d of defs) expect(insideAttackArc(d.x, d.z, oppTeam, 1)).toBe(true);
+      for (const f of fwds) expect(insideAttackArc(f.x, f.z, team, 1)).toBe(true);
       for (const m of mids) {
-        expect(insideAttackArc(m.x, m.z, team)).toBe(false);
-        expect(insideAttackArc(m.x, m.z, oppTeam)).toBe(false);
+        expect(insideAttackArc(m.x, m.z, team, 1)).toBe(false);
+        expect(insideAttackArc(m.x, m.z, oppTeam, 1)).toBe(false);
       }
       const ruck = mids.find((p) => p.role === 'ruck')!;
       expect(Math.hypot(ruck.x, ruck.z)).toBeLessThan(8);
@@ -97,7 +97,7 @@ describe('AI spacing, structure, and tactical flow (#676 / #693)', () => {
     // Defenders must stay on the goal-side of defended goal rather than sprinting forward.
     const fb0 = sim.state.players.find((p) => p.team === 0 && p.role === 'fullback')!;
     const fbJob = jobsB.get(fb0.id)!;
-    expect(Math.abs(fbJob.x - defendGoalX(0))).toBeLessThan(Math.abs(attackGoalX(0) - defendGoalX(0)) * 0.5);
+    expect(Math.abs(fbJob.x - defendGoalX(0, 1))).toBeLessThan(Math.abs(attackGoalX(0, 1) - defendGoalX(0, 1)) * 0.5);
   });
 
   it('scales tactical behaviour (not just scalar speed/accuracy) across rookie, club, and afl tiers', () => {

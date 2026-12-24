@@ -20,7 +20,7 @@ Decided 24 December 2026: on the boundary, 170 m apart. Built.
 
 ## Changing ends (Law 12.1)
 
-Teams attack the same end all match. **Recommended:** yes, together with the goals, since both touch the same code.
+Decided 24 December 2026: yes, each quarter. Built.
 
 ## The shape of the ball in the physics (#677, #694)
 

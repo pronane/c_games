@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { attackGoalX, defendGoalX, isOutOfBounds } from '../src/rules/field';
 import { makeFreeKick } from '../src/rules/laws';
-import { AFL_SETTINGS, FIELD, totalPoints, type MatchEvent, type PlayPhase, type TeamId } from '../src/rules/types';
+import { AFL_SETTINGS, FIELD, totalPoints, type MatchEvent, type PlayPhase, type Ends, type TeamId } from '../src/rules/types';
 import { MatchSim, emptyHumanIntent } from '../src/sim/match';
 
 /**
@@ -11,12 +11,17 @@ import { MatchSim, emptyHumanIntent } from '../src/sim/match';
 const TICK = 1 / 60;
 const other = (t: TeamId): TeamId => (t === 0 ? 1 : 0);
 
-function live(seed: number, settings = {}): MatchSim {
+function live(seed: number, settings = {}, ends: Ends = 1): MatchSim {
   const sim = new MatchSim({ ...AFL_SETTINGS, seed, ...settings }, 'afl', 0);
   sim.attract = true;
   sim.start();
   for (let i = 0; i < 900 && (sim.state.phase !== 'live' || sim.ruck.on); i++) sim.update(TICK, emptyHumanIntent());
+  if (ends < 0) { // the second quarter: they have changed ends
+    sim.state.clock.secondsRemaining = 0;
+    for (let i = 0; i < 60 * 60 && !(sim.state.clock.quarter === 2 && sim.state.phase === 'live' && !sim.ruck.on); i++) sim.update(TICK, emptyHumanIntent());
+  }
   expect(sim.state.phase).toBe('live');
+  expect(sim.state.ends).toBe(ends);
   return sim;
 }
 
@@ -62,14 +67,15 @@ function follow(sim: MatchSim, limit = 16): Followed {
   throw new Error(`still ${sim.state.phase} after ${limit} s: ${phases.join(' > ')}`);
 }
 
-for (const team of [0, 1] as TeamId[]) {
-  const side = Math.sign(attackGoalX(team));
+for (const ends of [1, -1] as Ends[]) for (const team of [0, 1] as TeamId[]) {
+  const inQuarter = (seed: number, settings = {}) => live(seed, settings, ends);
+  const side = Math.sign(attackGoalX(team, ends));
   const line = side * (FIELD.goalLineX - 0.4);
   const at = (sim: MatchSim, t: TeamId) => [sim.state.scores[t].goals, sim.state.scores[t].behinds];
 
-  describe(`team ${team} attacking the ${side > 0 ? 'east' : 'west'} goal`, () => {
+  describe(`${ends > 0 ? 'first' : 'second'} quarter, team ${team} attacking the ${side > 0 ? 'east' : 'west'} goal`, () => {
     it('goal: six points, then a centre ball-up', () => {
-      const sim = live(11 + team);
+      const sim = inQuarter(11 + team);
       const was = at(sim, team);
       send(sim, team, line, 0, side * 20, 0);
       const { phases, events } = follow(sim);
@@ -85,7 +91,7 @@ for (const team of [0, 1] as TeamId[]) {
       ['handballed through the goals', 1, { lastDisposal: 'handball' }],
       ['off a goal post', FIELD.goalPostHalf, {}],
     ])('behind, %s: one point, then a kick-in by the defence', (_what, z, over) => {
-      const sim = live(21 + team);
+      const sim = inQuarter(21 + team);
       const was = at(sim, team);
       send(sim, team, line, z as number, side * 20, 0, over as object);
       const { phases, events } = follow(sim);
@@ -93,11 +99,11 @@ for (const team of [0, 1] as TeamId[]) {
       expect(phases.slice(0, 2)).toEqual(['scoreCelebration', 'kickIn']);
       const kickIn = events.find((e) => e.type === 'kickIn')!;
       expect(kickIn.team).toBe(other(team));
-      expect(Math.abs(kickIn.x! - defendGoalX(other(team)))).toBeLessThan(FIELD.goalSquareDepth);
+      expect(Math.abs(kickIn.x! - defendGoalX(other(team), ends))).toBeLessThan(FIELD.goalSquareDepth);
     });
 
     it('a defender kicking it through his own goals concedes a behind, not a goal', () => {
-      const sim = live(31 + team);
+      const sim = inQuarter(31 + team);
       const was = at(sim, team);
       const theirs = totalPoints(sim.state.scores[other(team)]);
       hurried(sim, true);
@@ -109,7 +115,7 @@ for (const team of [0, 1] as TeamId[]) {
 
     it('rushing a behind with time to spare also gives away a free kick', () => {
       const run = (underPressure: boolean, from: number) => {
-        const sim = live(31 + team);
+        const sim = inQuarter(31 + team);
         hurried(sim, underPressure);
         send(sim, other(team), line, 6, side * 20, 0, { lastDisposal: 'handball', kickedFromX: side * (FIELD.goalLineX - from) });
         for (let i = 0; i < 5; i++) sim.update(TICK, emptyHumanIntent());
@@ -122,7 +128,7 @@ for (const team of [0, 1] as TeamId[]) {
     });
 
     it('running it over the goal line is a behind', () => {
-      const sim = live(41 + team);
+      const sim = inQuarter(41 + team);
       const was = at(sim, team);
       const man = sim.state.players.find((p) => p.team === team && p.role === 'fullForward')!;
       Object.assign(man, { x: side * (FIELD.goalLineX - 0.6), z: 1, vx: side * 7, vz: 0, facing: side > 0 ? 0 : Math.PI });
@@ -138,12 +144,12 @@ for (const team of [0, 1] as TeamId[]) {
     });
 
     it('a behind post on the full is a free kick to the defence, after a bounce a throw-in', () => {
-      const full = live(51 + team);
+      const full = inQuarter(51 + team);
       send(full, team, line, FIELD.behindPostHalf, side * 20, 0);
       const a = follow(full);
       expect(a.phases[0]).toBe('freeKick');
       expect(a.events.find((e) => e.type === 'freeKick')!.team).toBe(other(team));
-      const bounced = live(51 + team);
+      const bounced = inQuarter(51 + team);
       send(bounced, team, line, FIELD.behindPostHalf, side * 20, 0, { bounced: true, y: 0.6 });
       expect(follow(bounced).phases[0]).toBe('throwIn');
     });
@@ -152,7 +158,7 @@ for (const team of [0, 1] as TeamId[]) {
       const x = side * 20;
       const z = wing * 70.5;
       const run = (over: object) => {
-        const sim = live(61 + team);
+        const sim = inQuarter(61 + team);
         send(sim, team, x, z, side * 2, wing * 22, over);
         return { sim, ...follow(sim) };
       };
@@ -169,7 +175,7 @@ for (const team of [0, 1] as TeamId[]) {
 
     it.each(['mark', 'holdingTheBall'] as const)('a %s is taken by the man who earned it, near and far from goal', (reason) => {
       for (const x of [side * 40, 0, -side * 45]) {
-        const sim = live(71 + team);
+        const sim = inQuarter(71 + team);
         const man = sim.state.players.find((p) => p.team === team && p.role === 'midfielder' && !p.down)!;
         sim.engine.awardFreeKick(makeFreeKick(team, man.id, x, 12, reason, { isMark: reason === 'mark' }));
         expect(sim.state.freeKick!.isSetShot).toBe(x === side * 40);
@@ -178,7 +184,7 @@ for (const team of [0, 1] as TeamId[]) {
     });
 
     it('a 50 m penalty moves him up the ground, and only one is announced', () => {
-      const sim = live(81 + team);
+      const sim = inQuarter(81 + team);
       const man = sim.state.players.find((p) => p.team === team && p.role === 'midfielder' && !p.down)!;
       sim.engine.awardFreeKick(makeFreeKick(team, man.id, -side * 40, 0, 'mark', { isMark: true }));
       sim.engine.onProtectedAreaBreach(sim.state.players.find((p) => p.team !== team && !p.onBench)!.id);
@@ -225,7 +231,7 @@ describe('the siren (Law 16.5)', () => {
     for (const team of [0, 1] as TeamId[]) {
       const sim = nearTime(6);
       const man = sim.state.players.find((p) => p.team === team && p.role === 'keyForward')!;
-      sim.engine.awardFreeKick(makeFreeKick(team, man.id, attackGoalX(team) - Math.sign(attackGoalX(team)) * 45, 40, 'mark', { isMark: true }));
+      sim.engine.awardFreeKick(makeFreeKick(team, man.id, attackGoalX(team, 1) - Math.sign(attackGoalX(team, 1)) * 45, 40, 'mark', { isMark: true }));
       const events = toBreak(sim);
       expect(events.some((e) => e.type === 'stat' && e.text === 'kick' && e.playerId === man.id)).toBe(true);
     }
