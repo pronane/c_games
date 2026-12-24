@@ -127,8 +127,11 @@ like the CPU is glued to your back. It does not change the renderer to another e
   each side goes up too, and two more wait a few metres off for the break.
 - **Kick-passes that find a man.** A computer player's kick-pass is lofted to come down at the chest, and is only
   tried when his man is better placed than the defender. The receiver arrives with the ball instead of running
-  past the drop. `make kick-pass-probe` follows about 290 of them over 40 matches: 78% are kept and 69% caught in the
+  past the drop. `make kick-pass-probe` follows about 270 of them over 40 matches: 79% are kept and 73% caught in the
   air, against 55% and 22% before.
+- **Marking.** A marker goes with his man's run and works back when he is on the wrong side of him. The best-placed
+  pairs are settled first. Markers are goal-side 80% of the time over whole matches (47% before);
+  `make full-match-probe` fails under 75%. A man who is tightly marked gets the kick-pass in front of him.
 - **Shoot-outs end.** Low penalties count as goals (they were called wide once they were rolling), and nobody is
   whistled for a 3v3 while the teams wait at halfway.
 - **High ball.** A landing marker sits on the drop. Jump timing is graded early / perfect /
