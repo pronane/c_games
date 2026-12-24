@@ -235,4 +235,4 @@ FFMPEG=ffmpeg /tmp/cg_match_recorder/bin/hurling_3d_rlsw \
 
 Contract tests: `python3 tools/test_match_recording_c.py --sport hurling` (with `--hurling-bin` path). Full reference: [`docs/MATCH_RECORDING.md`](../docs/MATCH_RECORDING.md).
 
-To judge technique rather than shape, put the camera beside the play: `GF_CLOSEUP=1` follows the man on the ball at body size, `GF_CLOSEUP=24.7-25.6` renders only those seconds of the half (the rest is empty sky, so a strike late in a match takes seconds to reach), and `GF_CLOSEUP=24.7-25.6/180` looks from the far side. It is the same seeded match; only the camera moves.
+To judge technique rather than shape, put the camera beside the play: `GF_CLOSEUP=1` follows the man on the ball at body size, `GF_CLOSEUP=24.7-25.6` renders only those seconds of the half (the rest is empty sky, so a strike late in a match takes seconds to reach), `GF_CLOSEUP=24.7-25.6/180` looks from the far side, and a last `/0` or `/1` stays on that side's goalkeeper. It is the same seeded match; only the camera moves.

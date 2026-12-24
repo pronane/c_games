@@ -17,6 +17,7 @@ Gaelic football has its own audit and its own profile. Seven of football's rules
 | C1.5 blood | A temporary replacement does not count towards the five | Met | `game_substitute` | `test_hurling_substitutions_bench_blood_and_black_card` |
 | C3.4 extra time | Two periods of ten minutes | Met | `game_start_extra_time` | `test_hurling_extra_time_and_65m_shootout` |
 | 1.3 | Run with the ball balanced on, or hopping on, the hurley | Met, no step limit | `start_solo`, `ball_on_hurley` | `test_solo_balances_ball_on_hurley` |
+| 1.4, 4.6 | The ball may be taken into the hand twice: caught and once back from the hurley, or twice from the hurley if it was not caught | Met, and cannot be broken: in the game the ball leaves the hurley only to be passed or struck, so it is in the hand twice at most | `start_solo`, `perform_release` | `test_the_ball_goes_back_to_the_hand_only_to_be_played` |
 | 1.6, 4.5 | The hand may not touch the ball on the ground | Met: lifted with the hurley | `GAME_ACT_PICKUP` | `test_home_player_must_foot_lift_a_ground_ball` |
 | 1.7, 4.1 | Four steps in the hand | Met: the fifth is a free | `count_steps` | `test_four_step_turnover`, `test_step_ring_and_overcarry` |
 | 1.7, 4.2 | A hand pass needs a definite striking action | Met: slapped with the open hand | `GAME_ACT_HANDPASS` | `test-motion-model` |
@@ -43,7 +44,6 @@ Gaelic football has its own audit and its own profile. Seven of football's rules
 
 | Rule | Guide | Game |
 |---|---|---|
-| 1.4, 4.6 | The ball may go from the hurley back to the hand twice, or once if it was caught first | Not limited. Built separately, waiting for the owner's decision |
 | 2.4 (c) | Up to five defenders on the line for a technical free from the middle of the 20 m line | They stand 20 m off, which leaves only the end line |
 | 2.6 | Everyone outside the 20 m line at a puck-out | Everyone is kept 17 m from the ball, so a man out by the sideline can be inside the line |
 | 4.15, 4.28, 4.29 | A bad puck-out is cancelled and thrown in on the 20 m line | A free to the other side |

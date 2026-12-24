@@ -789,6 +789,51 @@ static int validate_duels(void)
     return 1;
 }
 
+/* Shots across a goalkeeper: his hurley has to be where the ball is as it reaches him, and a wide one makes him dive. */
+static int validate_saves(void)
+{
+    static const struct { float z, y; int dives; } SHOT[4] = { { 0.2f, 1.0f, 0 }, { 1.0f, 1.3f, 0 }, { -2.3f, 0.6f, 1 }, { 2.6f, 1.6f, 1 } };
+    const float dt = 1.0f / 60.0f;
+    int team, k;
+    for (team = 0; team < 2; team++) for (k = 0; k < 4; k++) {
+        AnimState *s = &as[team * GAME_TEAM_SIZE];
+        GamePlayer *p = &game.players[team][0];
+        float in = team == 0 ? 1.0f : -1.0f, upright, lowest = 9.0f, gap;
+        Vector3 bas, at;
+        int step;
+        game_init(&game);
+        memset(as, 0, sizeof as);
+        p->x = team == 0 ? 1.5f : GAME_PITCH_LENGTH - 1.5f; p->z = HW; p->facing_x = in; p->facing_z = 0.0f;
+        game.ball_team = game.ball_player = -1;
+        game.ball.in_flight = 1;
+        game.ball.velocity_x = -in * 28.0f;
+        for (step = 0; step < 60; step++) {
+            float left = 0.5f - step * dt, px = p->x, pz = p->z;
+            int clip; float t;
+            if (left < 0.0f) break;
+            game.ball.x = p->x + in * 28.0f * left;
+            game.ball.z = p->z + SHOT[k].z;
+            game.ball.height = SHOT[k].y;
+            game.ball.velocity_y = 0.5f * GAME_BALL_GRAVITY * left;      /* arrives at the height it is at now */
+            s->yawInit = 1; s->bodyYaw = s->faceYaw = yawOf(in, 0.0f); s->speed = 0.0f;
+            watchShot(team, s, dt);
+            pz += saveStep(s, p); (void)px;
+            desiredClip(team, 0, p, s, dt, &clip, &t);
+            worldDrawSerial++; headlessClock += dt;
+            poseCharacter(s, clip, t, dt);
+            lowest = fminf(lowest, s->pose[boneHead].translation.y);
+            if (step == 0) upright = lowest;
+        }
+        bas = hurleyBasWorld(s, p, poseYaw(s, p));
+        bas.z += saveStep(s, p);
+        at = W(p->x + in * 0.55f, SHOT[k].y, p->z + SHOT[k].z);
+        gap = Vector3Distance(bas, at);
+        printf("save team=%d across=%.1f high=%.1f: hurley %.3f m from the ball, head down %.2f m\n", team, SHOT[k].z, SHOT[k].y, gap, upright - lowest);
+        if (gap > 0.35f || (SHOT[k].dives && upright - lowest < 0.20f) || (!SHOT[k].dives && upright - lowest > 0.35f)) return 0;
+    }
+    return 1;
+}
+
 typedef struct {
     GameState g;
     AnimState s;
@@ -1109,6 +1154,7 @@ int main(int argc, char **argv)
         !validate_hurley_contact() ||
         !validate_paired_contact() ||
         !validate_duels() ||
+        !validate_saves() ||
         !validate_sliotar_in_hand()) {
         fprintf(stderr, "Hurling motion model check failed\n");
         return 1;
