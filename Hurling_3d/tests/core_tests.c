@@ -2167,6 +2167,31 @@ static void test_contests_settle_when_the_hurley_arrives(void)
     game_set_action_timing(GAME_ACT_KICK, old_contact, old_duration);
 }
 
+/* HURL-1102: a man bending to lift with an opponent beside him may have the ball pulled away along the ground. */
+static void test_a_lift_can_be_contested(void)
+{
+    unsigned seed;
+    int lifted = 0, lost = 0;
+    for (seed = 1; seed <= 60; seed++) {
+        GameState game;
+        int i;
+        game_init(&game);
+        game.tactical_ai = 1;
+        for (i = 0; i < GAME_TEAM_SIZE; i++) { game.players[0][i].x = 6.0f; game.players[1][i].x = 134.0f; }
+        game.players[0][8].x = 69.6f; game.players[0][8].z = 40.0f;
+        game.players[1][8].x = 71.4f; game.players[1][8].z = 40.0f;
+        game.ball_team = game.ball_player = -1;
+        game.ball.x = 70.0f; game.ball.z = 40.0f; game.ball.height = GAME_BALL_REST; game.ball.in_flight = 0;
+        game.rng = seed * 7919u;
+        for (i = 0; i < 90; i++) {
+            game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+            if (game.event == GAME_EVENT_TACKLE) { lost++; assert(game.ball_team < 0 || i > 10); break; }
+            if (game.ball_team >= 0) { lifted++; break; }
+        }
+    }
+    assert(lifted > 20 && lost > 3);
+}
+
 static void test_hurling_air_bat_doubling(void)
 {
     GameState game;
@@ -2375,6 +2400,7 @@ int main(void)
     test_hurling_seeded_ai_match_pacing();
     test_hurling_legal_hook_and_block_down();
     test_contests_settle_when_the_hurley_arrives();
+    test_a_lift_can_be_contested();
     test_hurling_air_bat_doubling();
     test_hurling_jab_vs_roll_lift_and_ground_pull();
     {

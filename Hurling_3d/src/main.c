@@ -244,6 +244,7 @@ typedef struct {
     float duelW;
     float markShift;            /* how far he has moved over to stand beside a dead ball */
     float saveW, saveHold;      /* a goalkeeper going for a shot: how far into it, and s to stay there */
+    float lookYaw, lookPitch;   /* how far his head is turned to the ball */
     float saveY, saveZ;         /* where it will cross him: height, and z on the pitch */
     float runPhase;
     float gait;                    /* running cycle, 0..1, left foot lands at 0 (#1045) */
@@ -1727,6 +1728,35 @@ static Vector3 hurleyBasLocal(const AnimState *s)
 static float poseYaw(const AnimState *s, const GamePlayer *p);
 static Vector3 hurleyBasWorld(const AnimState *s, const GamePlayer *p, float yaw);
 static Vector3 ballDrawPos;
+/* Everybody watches the ball. Heads used to point wherever the body was going, and half the men standing still had
+ * their backs to the play. The head turns as far as a neck allows; a man running away looks over his shoulder. */
+#define LOOK_MOST 1.15f
+static Vector3 boneWorld(const AnimState *s, int bone, float x, float z, float yaw);
+static void watchBall(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), act;
+    const GamePlayer *p;
+    float yaw, pitch, w = 1.0f, ease = 1.0f - expf(-fmaxf(dt, 0.0f) / 0.16f);
+    Vector3 to;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneHead < 0) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    act = p->action;
+    if (act == GAME_ACT_FALL || act == GAME_ACT_TRIP || act == GAME_ACT_HEAD_HIT || p->off) w = 0.0f;
+    else if (game.ball_team == idx / GAME_TEAM_SIZE && game.ball_player == idx % GAME_TEAM_SIZE)
+        w = act == GAME_ACT_NONE || act == GAME_ACT_SOLO ? 0.0f : 0.6f;        /* the man with it is looking for a pass */
+    to = Vector3Subtract(ballDrawPos, boneWorld(s, boneHead, p->x, p->z, poseYaw(s, p)));
+    to = Vector3RotateByAxisAngle(to, (Vector3){ 0, 1, 0 }, -poseYaw(s, p));
+    if (to.x * to.x + to.z * to.z < 0.09f) w = 0.0f;
+    yaw = Clamp(atan2f(to.x, to.z), -LOOK_MOST, LOOK_MOST) * w;
+    pitch = Clamp(atan2f(to.y, sqrtf(to.x * to.x + to.z * to.z)), -0.45f, 0.75f) * w;
+    s->lookYaw += (yaw - s->lookYaw) * ease;
+    s->lookPitch += (pitch - s->lookPitch) * ease;
+    if (fabsf(s->lookYaw) + fabsf(s->lookPitch) < 0.01f) return;
+    s->pose[boneHead].rotation = QuaternionNormalize(QuaternionMultiply(QuaternionMultiply(
+        QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, s->lookYaw), QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, -s->lookPitch)),
+        s->pose[boneHead].rotation));
+}
+
 /* A goalkeeper sees the shot coming. He used to stand until the ball was on him, and then it turned back in mid-air
  * wherever it was. Now, over the last third of a second, he steps or dives across and his hurley goes to where it will
  * cross him. The save is still the game's to decide; this only draws him trying. */
@@ -1880,7 +1910,7 @@ static void alignHurleyContact(AnimState *s, int clip, float dt)
             if (w > 0.01f) {
                 Vector3 sh = s->pose[boneArmUR].translation, to;
                 basTarget = Vector3RotateByAxisAngle(Vector3Subtract(s->duelAt, W(p->x, 0, p->z + (pi == 0 ? saveStep(s, p) : 0.0f))), (Vector3){ 0, 1, 0 }, -poseYaw(s, p));
-                basTarget.y = Clamp(basTarget.y, pi == 0 ? 0.12f : 0.35f, pi == 0 ? 2.5f : 2.2f);
+                basTarget.y = Clamp(basTarget.y, pi == 0 || s->duelAt.y < 0.3f ? 0.12f : 0.35f, pi == 0 ? 2.5f : 2.2f);
                 to = Vector3Subtract(basTarget, sh);
                 if (Vector3Length(to) > 1.30f) basTarget = Vector3Add(sh, Vector3Scale(Vector3Normalize(to), 1.30f));      /* as far as he can reach */
                 alignActive = duel = 1;
@@ -2041,7 +2071,8 @@ static void keepLegsRunning(AnimState *s, float dt)
     if (p->action == GAME_ACT_HANDPASS) w = 1.0f;
     else if (p->action == GAME_ACT_CATCH) w = am_smoothstep((p->action_time - 0.02f) / 0.16f);
     else if (p->action == GAME_ACT_PICKUP) w = am_smoothstep((p->action_time - 0.40f) / 0.15f);
-    else if (p->action == GAME_ACT_KICK) w = am_smoothstep(p->action_time / 0.12f);
+    else if (p->action == GAME_ACT_KICK || p->action == GAME_ACT_TACKLE || p->action == GAME_ACT_HOOK || p->action == GAME_ACT_BLOCK)
+        w = am_smoothstep(p->action_time / 0.12f);
     else return;
     w *= am_smoothstep((s->speed - 1.2f) / 1.6f);
     if (w > 0.001f) {
@@ -2309,6 +2340,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     plantFeet(s, dt);
     weightOntoStance(s);
     coordinateTurn(s);
+    watchBall(s, dt);
     driveRigHelpers(s);
     uploadPose(s, &lm);
     s->poseValid = 1;
@@ -5043,6 +5075,11 @@ static void drawWorld(float dt)
             face = yawOf(p->facing_x, p->facing_z);
             if (p->off && s->speed > 0.6f && (dx * dx + dz * dz) > 1e-6f) face = yawOf(dx, dz);
             if (i == 0 && s->saveW > 0.0f) face = yawOf(team == 0 ? 1.0f : -1.0f, 0.0f);
+            else if (s->speed < 1.0f && p->action == GAME_ACT_NONE && !p->off && !(game.ball_team == team && game.ball_player == i)) {
+                /* standing: turn to the play, however he happened to stop */
+                Vector3 to = Vector3Subtract(ballDrawPos, W(px, ballDrawPos.y, pz));
+                if (Vector3Length(to) > 1.5f) face = yawOf(to.x, to.z);
+            }
             if (!s->yawInit) { s->bodyYaw = s->faceYaw = face; s->yawInit = 1; }
             {
                 float dface = wrapAngle(face - s->faceYaw);

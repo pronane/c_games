@@ -738,10 +738,11 @@ static void keep_bodies_apart(GameState *game, float delta_time)
     }
 }
 
-/* #1050: actions a player performs on the move. Tackles, dives, falls, strikes and every
- * placed or dead-ball kick keep their stop. */
+/* #1050: actions a player performs on the move. Dives, falls and every placed or dead-ball
+ * strike keep their stop. A tackler used to stop dead as he swung. */
 static int runs_through(int action)
 {
+    if (action == GAME_ACT_TACKLE || action == GAME_ACT_HOOK || action == GAME_ACT_BLOCK) return 1;
     return action == GAME_ACT_CATCH || action == GAME_ACT_PICKUP ||
            action == GAME_ACT_KICK || action == GAME_ACT_HANDPASS;
 }
@@ -756,6 +757,7 @@ static void run_through_speed(const GamePlayer *player, float action_time, float
         break;
     case GAME_ACT_HANDPASS: *settle = 5.0f; *brake = 4.0f; break;
     case GAME_ACT_CATCH:    *settle = 4.5f; *brake = 7.0f; break;
+    case GAME_ACT_TACKLE: case GAME_ACT_HOOK: case GAME_ACT_BLOCK: *settle = 2.0f; *brake = 8.0f; break;
     default:                *settle = 2.8f; *brake = 13.0f; break;   /* pickup: bend and scoop */
     }
 }
@@ -791,6 +793,10 @@ static void run_through(GameState *game, int team, int index, float delta_time)
     GamePlayer *player = &game->players[team][index];
     float speed, settle, brake, raw_x, raw_z, step;
     if (game->restart_pending || game->shootout_active || !runs_through(player->action)) return;
+    if (player->action == GAME_ACT_TACKLE || player->action == GAME_ACT_HOOK || player->action == GAME_ACT_BLOCK) {
+        if (!game->tactical_ai) return;
+        if (game->duel_kind != GAME_DUEL_NONE && game->duel_team == team && game->duel_player == index) return;      /* update_duel() has him */
+    }
     speed = player_speed_now(player);
     if (speed < 0.05f) return;
     run_through_speed(player, player->action_time, &settle, &brake);
@@ -2521,6 +2527,7 @@ static void update_stamina(GameState *game, const GameInput *home_in,
 /* A hook, block or tackle used to be settled on the tick the defender began his swing, so the ball jumped away
  * a third of a second before his hurley got there. In a real match it is settled when the hurley arrives. */
 #define DUEL_REACH 2.1f         /* m between the two men for hurley to meet hurley */
+#define LIFT_CONTEST 2.5f       /* per second while he is bent over it */
 #define DUEL_TACKLE_SWING 0.30f /* s from the start of a tackle to the flick */
 static void start_duel(GameState *game, int kind, int team, int player, float in)
 {
@@ -2577,6 +2584,25 @@ static void settle_duel(GameState *game)
             vx * def->facing_x + vz * def->facing_z > 0.0f) return;       /* it went by, or came back off the keeper */
         knock_ball_loose(game, -vx * 0.30f - vz / sp * 3.8f * side, -vz * 0.30f + vx / sp * 3.8f * side, 3.0f, 0.22f, team);
         set_event(game, GAME_EVENT_BLOCK_DOWN);
+        return;
+    }
+    if (kind == GAME_DUEL_STRIP && game->pickup_team == 1 - team && game->pickup_player >= 0) {
+        /* he pulls on it as the other man bends to lift: it squirts away along the ground */
+        carrier = &game->players[game->pickup_team][game->pickup_player];
+        dx = game->ball.x - def->x;
+        dz = game->ball.z - def->z;
+        if (dx * dx + dz * dz > DUEL_REACH * DUEL_REACH) return;
+        {
+            float length = fmaxf(sqrtf(dx * dx + dz * dz), 0.2f);
+            game->pickup_team = game->pickup_player = -1;
+            game->pickup_time = 0.0f;
+            knock_ball_loose(game, dx / length * 5.0f - dz / length * 2.5f * side, dz / length * 5.0f + dx / length * 2.5f * side, 1.2f, 0.15f, team);
+            game->ball.height = 0.25f;
+            carrier->action = GAME_ACT_NONE;
+            carrier->tackle_cooldown = fmaxf(carrier->tackle_cooldown, 0.4f);
+            game->event_team = team;
+            set_event(game, GAME_EVENT_TACKLE);
+        }
         return;
     }
     if (game->ball_team != 1 - team || game->ball_player < 0) return;
@@ -3127,6 +3153,20 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                 chaser->movement = clampf(step / (AI_SPEED * delta_time),
                                           0.0f, 1.0f);
             }
+        }
+        /* A man bending to lift with an opponent beside him does not always get to finish. */
+        if (game->tactical_ai && !game->human_team[team] && game->pickup_team == 1 - team && game->pickup_player >= 0 &&
+            game->duel_kind == GAME_DUEL_NONE && closest >= 0 && !player_busy(&game->players[team][closest]) &&
+            game->players[team][closest].tackle_cooldown <= 0.0f &&
+            distance_squared(game->players[team][closest].x, game->players[team][closest].z, game->ball.x, game->ball.z) < 1.7f * 1.7f &&
+            frand01(game) < LIFT_CONTEST * delta_time) {
+            GamePlayer *who = &game->players[team][closest];
+            float bx = game->ball.x - who->x, bz = game->ball.z - who->z, bl = fmaxf(sqrtf(bx * bx + bz * bz), 0.05f);
+            who->facing_x = bx / bl;
+            who->facing_z = bz / bl;
+            begin_action(who, GAME_ACT_TACKLE);
+            who->tackle_cooldown = 1.15f;
+            start_duel(game, GAME_DUEL_STRIP, team, closest, 0.18f);
         }
         /* #595 Tactical AI: block incoming low shot, double mid-air or pull off the turf near goal */
         if (game->tactical_ai && closest >= 0 && game->ball_team < 0 &&
