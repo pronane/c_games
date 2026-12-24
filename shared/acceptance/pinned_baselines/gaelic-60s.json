@@ -7,7 +7,7 @@
   "eventTraceSha256": "09f16be13a06424715e81aa77e67a33289a6118f31a8f26de88348cf7349a4e6",
   "durationSeconds": 60,
   "provenance": {
-    "repoSha": "796dc1fd851606f20447dd51c5682ec796a05b04",
+    "repoSha": "f6d9d915702a7f46f61f8616014ad058422a3ec0",
     "method": "local OpenGL recorder from PR #1055 (Mesa under Xvfb) at the pinned seed on the broadcast camera path, 30 fps; trace hashes are fps/camera/resolution independent",
     "recordedUtc": "2026-12-24",
     "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes.",
