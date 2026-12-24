@@ -3077,7 +3077,10 @@ static void drawOfficials(float dt)
         ryaw = rs->bodyYaw;
     }
     advanceGait(rs, r->facing_x * rs->speed, r->facing_z * rs->speed, dt);
-    if (showingCard && rs->speed < 1.0f) {
+    if (r->signal == GAME_SIGNAL_THROW && (game.event == GAME_EVENT_THROW_IN || game.event == GAME_EVENT_KICKOUT_TOUCHED)) {
+        clip = C_TOE_LIFT;                                           /* bends and rolls it in along the ground */
+        t = Clamp(0.42f + (0.8f - r->signal_time) * 0.7f, 0.0f, 0.95f);
+    } else if (showingCard && rs->speed < 1.0f) {
         clip = C_CATCH; t = 0.75f;                                   /* card held high */
     } else if (r->signal == GAME_SIGNAL_POINT || r->signal == GAME_SIGNAL_GOAL ||
                r->signal == GAME_SIGNAL_THROW || r->signal == GAME_SIGNAL_MARK) {
