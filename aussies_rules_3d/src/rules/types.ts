@@ -219,6 +219,15 @@ export interface MatchClock {
   siren?: boolean;
 }
 
+/** Who is in it after a goal. The clock is stopped, so it has no effect on play. */
+export interface Celebration {
+  scorerId: number;
+  mates: number[];
+  beaten: number[];
+  /** Seconds since the goal. */
+  t: number;
+}
+
 export interface MatchState {
   settings: MatchSettings;
   clock: MatchClock;
@@ -236,6 +245,8 @@ export interface MatchState {
   rotations: [number, number];
   /** Last event list drained by the UI/audio layer each frame. */
   events: MatchEvent[];
+  /** Set while a goal is being celebrated. */
+  celebration?: Celebration | null;
   /** Winner at match end (null = draw or in progress). */
   winner: TeamId | null;
   /** Kick-in deadline (match-clock seconds), 8s rule. */
@@ -347,4 +358,6 @@ export const FIELD = {
   protectedAreaMetres: 5.0,
   /** Seconds allowed to bring the ball back into play (mark/free/kick-in). */
   restartSeconds: 8.0,
+  /** Seconds allowed for a set shot at goal. */
+  setShotSeconds: 30.0,
 };

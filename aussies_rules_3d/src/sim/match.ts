@@ -7,6 +7,7 @@ import {
   AI_DISPOSAL_WINDUP_S,
   BallState,
   FIELD,
+  FreeKick,
   MatchEvent,
   MatchSettings,
   PlayerState,
@@ -19,10 +20,12 @@ import { TeamPlan } from './teamPlan';
 import { CARRIER_DOWN_S, TACKLER_DOWN_S, TackleFalls } from './tackleFall';
 import { RuckContest, type RuckInput } from './ruckContest';
 import { TackleProbe } from './tackleProbe';
+import { HUDDLE_GAP, celebratingTogether, celebrationMove, startCelebration } from './celebration';
+import { RUN_UP_METRES, manOnTheMark, pickManOnTheMark, runUp } from './setShot';
 import { RulesEngine } from '../rules/engine';
 import { isDeliberateRush } from '../rules/laws';
 import { launchHandball, launchKick, stepBall, predictDrop } from './ball';
-import { AiContext, AiIntent, Difficulty, aiIntentFor, emptyIntent } from './ai';
+import { AiContext, AiIntent, Difficulty, aiIntentFor, emptyIntent, takesSetShot } from './ai';
 import { mulberry32 } from '../rules/engine';
 import type { TacticalDecisionObserver, TacticalPhysicsObserver } from '../rules/types';
 
@@ -62,6 +65,10 @@ const LOST_HIM_METRES = 16;
 const PLAYER_KICK_SPREAD: Record<Difficulty, number> = { rookie: 0.6, club: 0.8, afl: 1 };
 /** A pass is weighted to a team-mate with time to run onto it; a shot has to split two posts. */
 const FIELD_KICK_SPREAD = 0.75;
+/** A step over the mark, or this far off the line behind it, is playing on. */
+const PLAY_ON_OVER = 1;
+const PLAY_ON_WIDE = 2.5;
+const MARK_GRACE_S = 0.8;
 const SPILL_CHANCE = 0.8;
 /** A kick is still climbing off the boot for this far. */
 const OFF_THE_BOOT_METRES = 6;
@@ -114,6 +121,8 @@ export class MatchSim {
   readonly diagnostics = { tackles: 0, misses: 0, frees: 0, ballUps: 0, whistles: 0, liveSeconds: 0,
     freesByReason: {} as Record<string, number>, lastTackles: [] as { tackler: number; carrier: number; phase: string; distance: number; outcome: string }[] };
   private runSinceBounce = 0;
+  /** The set shot being lined up: whether its taker has started his run, and who stands the mark. */
+  private setShot: { kick: FreeKick; going: boolean; shooting: boolean; markId: number } | null = null;
   private heldTime = 0;
   private lastHolderId: number | null = null;
   private eventsOut: MatchEvent[] = [];
@@ -341,6 +350,8 @@ export class MatchSim {
     if (this.walkTimer > 0) this.walkTimer -= dt;
 
     if (s.phase === 'live') this.diagnostics.liveSeconds += dt;
+    if (s.phase !== 'scoreCelebration') s.celebration = null;
+    else if (s.celebration) s.celebration.t += dt;
     const wasPhase = s.phase;
     this.engine.step(dt);
     if (s.phase !== wasPhase) {
@@ -399,6 +410,8 @@ export class MatchSim {
       this.computeTargets(carrier, human);
     }
 
+    this.lineUpSetShot(carrier);
+
     // ---------------------------------------------------------- players
     for (const p of s.players) {
       if (p.onBench) {
@@ -419,11 +432,26 @@ export class MatchSim {
         continue;
       }
       let intent: AiIntent | HumanIntent;
-      if (p.id === this.controlledId) {
+      const routine = this.restartMove(p, human);
+      if (s.celebration) {
+        intent = { ...emptyIntent(), ...celebrationMove(p, s, s.celebration) };
+        this.decisionObserver?.(p.id, { ...intent }, {
+          intent: 'celebration', reason: 'authoritative goal celebration: the clock is stopped',
+          owner: 'restart', targetStatus: 'not_applicable', assignmentStatus: 'not_applicable',
+        });
+      } else if (routine) {
+        intent = { ...emptyIntent(), ...routine };
+        this.decisionObserver?.(p.id, { ...intent }, {
+          intent: 'set_shot', reason: 'authoritative set shot: the run-up, or standing the mark',
+          owner: p.id === this.controlledId ? 'human' : 'restart', targetStatus: 'not_applicable', assignmentStatus: 'not_applicable',
+        });
+      } else if (p.id === this.controlledId) {
         p.disposalWindup = null;
         const assisted = { ...human };
         if (this.ruck.isRuck(s, p.id)) Object.assign(assisted, this.ruck.move(s, p)); // his stick aims the tap
         else this.applyMagnetism(p, assisted, b);
+        // He pulls up as he is paid the mark, so a stick still held from the run does not give it away.
+        if (s.phase === 'freeKick' && b.holderId === p.id && this.heldTime < MARK_GRACE_S) assisted.moveX = assisted.moveZ = 0;
         intent = humanToIntents(assisted, this.kickCharge);
         const moving = mag2(assisted) > 0.0001;
         const assistedTarget = human.handball ? this.handTargetId : human.kickReleased ? this.kickTargetId : -1;
@@ -440,7 +468,7 @@ export class MatchSim {
       } else if (p.disposalWindup) {
         // A disposal on the run keeps most of its pace; from a stand he only steps into it.
         const pace = Math.hypot(p.vx, p.vz);
-        const onTheRun = s.phase === 'live' && pace > 2.5;
+        const onTheRun = (s.phase === 'live' || this.setShot !== null) && pace > 2.5;
         intent = {
           moveX: onTheRun ? (p.vx / pace) * 0.85 : p.disposalWindup.aimX * 0.25,
           moveZ: onTheRun ? (p.vz / pace) * 0.85 : p.disposalWindup.aimZ * 0.25,
@@ -471,6 +499,7 @@ export class MatchSim {
         intent = aiIntentFor(p, ctx);
       }
       this.movePlayer(p, intent, dt);
+      if (p.id === this.controlledId) this.walkedOffHisMark(p);
 
       if (p.id !== this.controlledId) {
         if (p.disposalWindup) {
@@ -567,8 +596,73 @@ export class MatchSim {
       }
       if (event.type === 'ballUp' || event.type === 'centreBallUp' || event.type === 'throwIn') this.diagnostics.ballUps++;
     }
+    for (const event of drained) {
+      if (event.type !== 'goal' || event.playerId === undefined) continue;
+      s.celebration = startCelebration(s, event.playerId);
+      if (s.celebration) this.engine.celebrateGoal();
+    }
     this.eventsOut.push(...drained);
     return this.eventsOut;
+  }
+
+  // ------------------------------------------------------------ set shots
+
+  /** A kick at goal is being lined up, as opposed to a mark near goal that will be played on. */
+  get shotOn(): boolean { return this.setShot?.shooting ?? false; }
+
+  private lineUpSetShot(carrier: PlayerState | null): void {
+    const s = this.engine.state;
+    const kick = s.phase === 'freeKick' && s.freeKick?.isSetShot ? s.freeKick : null;
+    if (!kick || !carrier) { this.setShot = null; return; }
+    if (this.setShot?.kick === kick) return;
+    this.setShot = {
+      kick, going: false, markId: pickManOnTheMark(s.players, kick),
+      shooting: carrier.id === this.controlledId || takesSetShot(carrier, s, this.difficulty),
+    };
+  }
+
+  /** Movement that belongs to a set shot, or null for everyone it does not concern. */
+  private restartMove(p: PlayerState, human: HumanIntent): { moveX: number; moveZ: number; sprint: boolean } | null {
+    const shot = this.setShot;
+    if (!shot || p.disposalWindup) return null;
+    if (p.id === shot.markId && p.id !== this.controlledId) {
+      const at = manOnTheMark(shot.kick);
+      const d = Math.hypot(at.x - p.x, at.z - p.z);
+      const to = d > 0.5 ? at : { x: this.engine.state.ball.x, z: this.engine.state.ball.z };
+      const pace = d > 0.5 ? Math.min(1, 0.25 + d / 8) : 0.06;
+      const far = Math.hypot(to.x - p.x, to.z - p.z) || 1;
+      return { moveX: ((to.x - p.x) / far) * pace, moveZ: ((to.z - p.z) / far) * pace, sprint: false };
+    }
+    if (p.id !== shot.kick.takerId || !shot.shooting) return null;
+    if (p.id === this.controlledId) {
+      // He walks back by himself, and runs in while the kick is held. Sprinting off gives up the shot.
+      if (human.kickReleased || human.handball) return null;
+      if (human.sprint && !human.kickHeld && Math.hypot(human.moveX, human.moveZ) > 0.2 && this.heldTime > MARK_GRACE_S) return null;
+      const back = Math.hypot(p.x - shot.kick.markX, p.z - shot.kick.markZ);
+      if (human.kickHeld) shot.going = true;
+      const step = runUp(p, shot.kick, 0, shot.going);
+      const waiting = step.going && !human.kickHeld;
+      if (waiting || (step.kick && back < 1.5)) return { moveX: step.moveX * 0.08, moveZ: step.moveZ * 0.08, sprint: false };
+      shot.going = human.kickHeld;
+      return step;
+    }
+    const step = runUp(p, shot.kick, this.heldTime, shot.going);
+    shot.going = step.going;
+    return step.kick ? null : step; // from here his own decision to shoot takes over
+  }
+
+  /** Off his line or over the mark with the ball: the umpire calls play on (Law 20.2). */
+  private walkedOffHisMark(p: PlayerState): void {
+    const s = this.engine.state;
+    const fk = s.freeKick;
+    if (s.phase !== 'freeKick' || !fk || fk.takerId !== p.id || s.ball.holderId !== p.id) return;
+    const goalX = attackGoalX(fk.team);
+    const len = Math.hypot(goalX - fk.markX, fk.markZ) || 1;
+    const dx = (goalX - fk.markX) / len;
+    const dz = -fk.markZ / len;
+    const over = (p.x - fk.markX) * dx + (p.z - fk.markZ) * dz;
+    const wide = Math.abs((p.x - fk.markX) * dz - (p.z - fk.markZ) * dx);
+    if (over > PLAY_ON_OVER || wide > PLAY_ON_WIDE || over < -RUN_UP_METRES * 2) this.engine.callPlayOn();
   }
 
   // ------------------------------------------------------------ movement
@@ -632,6 +726,7 @@ export class MatchSim {
         if (d > 0.001 && d < SEPARATION_RADIUS * 2) {
           const soft = (SEPARATION_RADIUS * 2 - d) * 0.4;
           // Ruckmen go up body to body.
+          if (d > HUDDLE_GAP && celebratingTogether(this.engine.state.celebration, a.id, c.id)) continue;
           if (d > 0.9 && this.ruck.isRuck(this.engine.state, a.id) && this.ruck.isRuck(this.engine.state, c.id)) continue;
           const push = Math.min(soft, this.falls.separationCap(a.id, c.id, dt) ?? soft);
           if (push <= 0) continue;

@@ -35,7 +35,7 @@ import { Sha256 } from './recording/sha256';
 import { formatAussieTickLine, formatAussieEventLine, TRACE_HASH_SCOPE_NOTE } from './recording/trace';
 import { SPORTS_FIXED_DT, sportsSimFrame, sportsSimOverloadLine } from './sim/fixedStep';
 import type { PlayerState } from './rules/types';
-import { RulesEngine } from './rules/engine';
+import { GOAL_CELEBRATION_S, RulesEngine } from './rules/engine';
 import { AFL_SETTINGS, FIELD, MatchEvent, MatchSettings, scoreString } from './rules/types';
 import { BroadcastCamera } from './render/camera';
 import {
@@ -1467,6 +1467,13 @@ class Game {
       this.hud.callout(this.showMarkers ? 'PLAYER MARKERS: ON' : 'PLAYER MARKERS: OFF', '', '#cfe3ff');
     }
 
+    if ((frame.kickReleased || frame.confirm) && (sim.state.celebration?.t ?? 0) > 1) {
+      sim.engine.cutCelebration();
+      this.replayDirector.cancelPending();
+      this.celebrationTimer = 0;
+      this.broadcast.setMode('broadcast');
+    }
+
     const prevBallMode = sim.state.ball.mode;
     const prevBallY = sim.state.ball.y;
     const prevVisualPos = {
@@ -1519,9 +1526,9 @@ class Game {
       awayName: this.teams.away.name,
     });
     if (directorOut.queueReplay && !AB_MATCH) {
-      this.replayDirector.queueAuto(0.95);
+      this.replayDirector.queueAuto(GOAL_CELEBRATION_S - 0.5, 0.95);
     }
-    if (!AB_MATCH && this.replayDirector.tickPending(dt)) {
+    if (!AB_MATCH && this.replayDirector.tickPending(dt, this.replayBuffer)) {
       if (this.replayDirector.start(this.replayBuffer, 3.5, 60)) return;
     }
 
@@ -1531,10 +1538,12 @@ class Game {
       if (this.celebrationTimer <= 0) {
         this.broadcast.setMode('broadcast');
       }
-    } else if (sim.state.phase === 'freeKick' && sim.state.freeKick?.isSetShot) {
+    } else if (sim.shotOn) {
       this.broadcast.setMode('setShot');
     } else if (this.broadcast.mode !== 'celebration') {
-      this.broadcast.setMode(this.broadcastDirector.recommendedMode === 'setShot' ? 'setShot' : 'broadcast');
+      const watching = this.broadcast.mode === 'setShot' && this.broadcastDirector.recommendedMode === 'setShot'
+        && sim.state.phase === 'live' && sim.state.ball.mode === 'loose';
+      this.broadcast.setMode(watching ? 'setShot' : 'broadcast');
     }
     if (!AB_MATCH && !this.userCameraOverride && this.broadcastDirector.recommendedView) {
       this.broadcast.view = this.broadcastDirector.recommendedView;
@@ -1705,7 +1714,7 @@ class Game {
           this.audio.goalHorn();
           this.audio.cheer(1);
           this.world.pulseCrowd(1.0);
-          this.celebrationTimer = 3.6;
+          this.celebrationTimer = GOAL_CELEBRATION_S;
           this.broadcast.setMode('celebration');
           this.input.rumble(0, 0.8, 0.5, 320);
           this.redrawScoreboards();
@@ -1828,14 +1837,15 @@ class Game {
     const phase = sim.state.phase;
     const hasBall = b.mode === 'held' && b.holderId === sim.controlledId;
 
+    if (phase === 'scoreCelebration') return sim.state.celebration ? 'GOAL — SPACE to carry on' : '';
     if (phase === 'freeKick' && sim.state.clock.siren) {
       return 'AFTER THE SIREN — the last kick of the quarter: hold SPACE, Z / X to bend it, release to kick';
     }
     if (phase === 'freeKick' && sim.state.freeKick?.isSetShot) {
-      return 'SET SHOT — hold SPACE to charge, Z / X (or right stick) to bend it, release to kick';
+      return 'SET SHOT — hold SPACE to run in, Z / X (or right stick) to aim, release to kick · Shift and run to play on';
     }
     if (phase === 'freeKick') {
-      return 'FREE KICK — hold SPACE, release to kick · E to handball to a leading teammate';
+      return 'YOUR KICK — hold SPACE, release to kick · E handball · run off your line to play on';
     }
     if (phase === 'kickIn') {
       return 'KICK-IN — hold SPACE to charge, release to clear it downfield';

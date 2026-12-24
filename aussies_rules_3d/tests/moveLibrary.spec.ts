@@ -47,6 +47,7 @@ describe('move library (tools/build_moves.py)', () => {
     expect(library.clips.map((c: { id: string }) => c.id)).toEqual(
       ['afl_running_kick', 'afl_overhead_mark', 'afl_leaping_mark', 'afl_ruck_tap', 'afl_wrap_tackle',
         'afl_tackled_forward', 'afl_tackled_back',
+        'afl_goal_roar', 'afl_goal_fist', 'afl_goal_embrace', 'afl_goal_high_five', 'afl_hands_on_head', 'afl_applaud',
         'ump_ball_up', 'ump_throw_in', 'ump_goal', 'ump_behind', 'ump_free', 'staff_stand', 'staff_shout']);
     for (const c of library.clips) {
       if (c.category === 'Recovery' || c.category === 'Conduct') expect(c.contactFraction).toBe(-1);

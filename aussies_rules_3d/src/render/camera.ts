@@ -15,13 +15,14 @@
  * after 3 s idle.
  */
 import * as THREE from 'three';
-import { FIELD, MatchState } from '../rules/types';
+import { FIELD, FreeKick, MatchState } from '../rules/types';
 import { contestContext } from './contestContext';
-import { attackGoalX } from '../rules/field';
+import { attackGoalX, clampInside } from '../rules/field';
 import { enforceFraming, SAFE_MARGIN, type FitSubject } from './framing';
 import {
   createSpectatorCamState, stepSpectatorCamera, CONTROLLED_REACH, SPECTATOR_LANE,
   type PlayView, type SpectatorCamState, type SpectatorPref,
+  type SpectatorVec3,
 } from './spectatorCamera';
 
 /** Metres of ground shown when playing, against the same view when watching. */
@@ -40,6 +41,33 @@ const VIEW_LABEL: Record<ViewName, string> = {
   tactical: 'TACTICAL',
 };
 
+/** The picture stays on the goal this long before it goes to the kicker. */
+const STAY_ON_GOAL_S = 0.7;
+
+/** A low, slow shot round the man who kicked the goal. */
+export function celebrationShot(state: MatchState): { id: number; pos: SpectatorVec3; at: SpectatorVec3 } | null {
+  const c = state.celebration;
+  if (!c || c.t < STAY_ON_GOAL_S) return null;
+  const p = state.players.find((q) => q.id === c.scorerId);
+  if (!p) return null;
+  // From one side: the others come at him from the middle of the ground, and would stand in the way.
+  const home = Math.atan2(-p.z, -p.x);
+  const a = home + (p.z >= 0 ? 1 : -1) * (1.25 - c.t * 0.09);
+  const spot = clampInside(p.x + Math.cos(a) * 9, p.z + Math.sin(a) * 9, 1);
+  return { id: c.scorerId, pos: { x: spot.x, y: 2.7, z: spot.z }, at: { x: p.x, y: 1.25, z: p.z } };
+}
+
+/** The same moment for the high television camera: it follows the kicker instead of the dead ball. */
+function onTheKicker(state: MatchState): MatchState {
+  const c = state.celebration;
+  const p = c && c.t >= STAY_ON_GOAL_S ? state.players.find((q) => q.id === c.scorerId) : undefined;
+  return p ? { ...state, ball: { ...state.ball, x: p.x, y: 1, z: p.z, vx: 0, vy: 0, vz: 0, mode: 'dead', holderId: null } } : state;
+}
+const CELEBRATION_WIDEN = 0.5;
+/** Where the camera stands for a set shot, measured from the mark: far enough back for the run-up. */
+const SET_SHOT_BACK = 14;
+const SET_SHOT_HEIGHT = 3.8;
+
 export class BroadcastCamera {
   camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'broadcast';
@@ -47,6 +75,12 @@ export class BroadcastCamera {
   private desired = new THREE.Vector3();
   private lookAt = new THREE.Vector3();
   private celebrationT = 0;
+  private celebrationCut = -1;
+  /** The set-shot picture is composed on the kicker and the goals, not on the contest round the ball. */
+  private behindTheKicker(state: MatchState): boolean {
+    return this.mode === 'setShot' && (!!state.freeKick?.isSetShot || this.setShotCut !== null);
+  }
+  private setShotCut: FreeKick | null = null;
   private chaseDir = new THREE.Vector2(1, 0);
   private openness = 0.12;
   private heldDistance = 0;
@@ -78,6 +112,8 @@ export class BroadcastCamera {
   setMode(mode: CameraMode): void {
     if (this.mode !== mode) {
       this.celebrationT = 0;
+      this.celebrationCut = -1;
+      this.setShotCut = null;
       this.mode = mode;
     }
   }
@@ -152,24 +188,59 @@ export class BroadcastCamera {
 
     if (this.mode === 'celebration') {
       this.celebrationT += dt;
+      const party = celebrationShot(state);
+      if (party) {
+        // Television cuts from the goal to the man who kicked it, then moves slowly round him.
+        const cut = this.celebrationCut !== party.id;
+        this.celebrationCut = party.id;
+        this.desired.set(party.pos.x, party.pos.y, party.pos.z);
+        this.lookAt.set(party.at.x, party.at.y, party.at.z);
+        this.heldDistance = 0;
+        if (cut) {
+          this.camera.position.copy(this.desired);
+          this.renderedAim.copy(this.lookAt);
+          this.camera.fov = 40;
+          this.camera.updateProjectionMatrix();
+        }
+      }
       const side = b.x > 0 ? 1 : -1;
       const gx = side * FIELD.goalLineX;
       const ang = this.celebrationT * 0.5;
-      this.desired.set(
+      if (!party) this.desired.set(
         gx - side * 26 + Math.sin(ang) * 18,
         14 + Math.sin(this.celebrationT * 0.8) * 2,
         Math.cos(ang) * 26
       );
-      this.lookAt.lerp(new THREE.Vector3(gx - side * 10, 3, 0), Math.min(1, dt * 2.4));
+      if (!party) this.lookAt.lerp(new THREE.Vector3(gx - side * 10, 3, 0), Math.min(1, dt * 2.4));
     } else if (this.mode === 'setShot') {
       const goalX = attackGoalX(state.freeKick?.team ?? 0);
       const dir = Math.sign(goalX - b.x) || 1;
-      this.desired.set(
-        b.x - dir * 16,
-        9.5,
-        b.z * 0.7 + 12
-      );
-      this.lookAt.lerp(new THREE.Vector3(goalX, 2, 0), Math.min(1, dt * 1.6));
+      const fk = state.freeKick;
+      if (fk?.isSetShot) {
+        // Behind the kicker and a little to one side, looking past him at the goals.
+        const len = Math.hypot(goalX - fk.markX, fk.markZ) || 1;
+        const ux = (goalX - fk.markX) / len;
+        const uz = -fk.markZ / len;
+        const side = fk.markZ >= 0 ? 1 : -1;
+        this.desired.set(fk.markX - ux * SET_SHOT_BACK - uz * 2.5 * side, SET_SHOT_HEIGHT, fk.markZ - uz * SET_SHOT_BACK + ux * 2.5 * side);
+        this.lookAt.set(fk.markX + ux * 14, 2.4, fk.markZ + uz * 14);
+        this.heldDistance = 0;
+        if (this.setShotCut !== fk) { // a cut, then a still picture: he walks back and runs in through it
+          this.setShotCut = fk;
+          this.camera.position.copy(this.desired);
+          this.renderedAim.copy(this.lookAt);
+          this.camera.fov = 46;
+          this.camera.updateProjectionMatrix();
+        }
+      } else if (this.setShotCut) {
+        // It is on its way: stay where he kicked it from and watch it go.
+        this.desired.copy(this.camera.position);
+        this.lookAt.lerp(new THREE.Vector3(b.x, b.y * 0.7 + 1, b.z), Math.min(1, dt * 6));
+        this.heldDistance = 0;
+      } else {
+        this.desired.set(b.x - dir * 16, 9.5, b.z * 0.7 + 12);
+        this.lookAt.lerp(new THREE.Vector3(goalX, 2, 0), Math.min(1, dt * 1.6));
+      }
     } else if (this.view === 'wing') {
       // classic high wing: far out, follows the ball with lead
       const leadX = (b.vx ?? 0) * 0.85;
@@ -216,14 +287,14 @@ export class BroadcastCamera {
       { x: b.x, y: 0.15, z: b.z, weight: 1 },
     ];
     const context = contestContext(state);
-    if (this.mode !== 'celebration') {
+    if (this.mode !== 'celebration' && !this.behindTheKicker(state)) {
       // Include immediate participants and the anticipated landing ground, not
       // merely the ball centre. Never fit the entire roster or remote selection.
       subjects.push({ x: context.anchor.x, y: 0.15, z: context.anchor.z, weight: 1 });
       for (const p of context.players) subjects.push({ x: p.x, y: 1, z: p.z, weight: 0.8 });
     }
     // Do not tilt up into the stands just to centre a high ball.
-    if (this.mode !== 'celebration') this.desired.y = Math.max(this.desired.y, b.y + 12);
+    if (this.mode !== 'celebration' && !this.behindTheKicker(state)) this.desired.y = Math.max(this.desired.y, b.y + 12);
     const nearby = controlled && Math.hypot(controlled.x - b.x, controlled.z - b.z) < 22;
     this.diagnostics.playerExcluded = !!controlled && !nearby;
     if (nearby && controlled) subjects.push(controlled);
@@ -232,7 +303,7 @@ export class BroadcastCamera {
       this.camera.fov += (lens - this.camera.fov) * (1 - Math.exp(-dt * 1.6));
       this.camera.updateProjectionMatrix();
     }
-    if (this.mode !== 'celebration') {
+    if (this.mode !== 'celebration' && !this.behindTheKicker(state)) {
       const plan = enforceFraming(this.desired, this.lookAt, this.camera.fov, this.camera.aspect, subjects, 0.60);
       if (plan) { this.desired.copy(plan.position); this.lookAt.copy(plan.lookAt); }
     }
@@ -252,7 +323,7 @@ export class BroadcastCamera {
     // Recover the same immediate context as the planner after easing;
     // otherwise a moving landing point can leave the rendered frame.
     // Ordinary travel uses the wider predictive planning region above.
-    if (this.mode !== 'celebration') {
+    if (this.mode !== 'celebration' && !this.behindTheKicker(state)) {
       const emergency = enforceFraming(this.camera.position, this.renderedAim,
         this.camera.fov, this.camera.aspect, subjects, SAFE_MARGIN);
       if (emergency) {
@@ -300,7 +371,9 @@ export class BroadcastCamera {
         fov: this.camera.fov > 5 ? this.camera.fov : 24,
       });
     }
-    const pose = stepSpectatorCamera(this.spectatorCam, state, dt, pref, this.camera.aspect, play);
+    const watched = onTheKicker(state);
+    if (watched !== state) play = { widen: CELEBRATION_WIDEN };
+    const pose = stepSpectatorCamera(this.spectatorCam, watched, dt, pref, this.camera.aspect, play);
     this.camera.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
     this.renderedAim.set(pose.aim.x, pose.aim.y, pose.aim.z);
     if (Math.abs(pose.fov - this.camera.fov) > 0.01) {
