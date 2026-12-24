@@ -24,6 +24,7 @@
 #define MARK_LEAD 0.8f          /* s: how early a marker drops off a man running at goal */
 #define RUN_MOST (AI_SPEED * 1.1f)  /* quick counties and roles run a little over AI_SPEED */
 #define CPU_CARRY_SPEED 7.6f
+#define HANDPASS_HEIGHT 1.1f    /* m: he slaps it in front of his chest */
 #define HANDPASS_SPEED 9.0f     /* m/s off the fist, plus a little with distance */
 #define CUT_OFF_TIME 0.5f
 #define CARRY_HAND_STEPS 2      /* running, he has it on the hurley well before the four-step limit */
@@ -617,7 +618,8 @@ static void perform_release(GameState *game, int team, int index)
     game->step_time = 0.0f;
     game->ball.x = player->x + player->release_dx * 0.6f;
     game->ball.z = player->z + player->release_dz * 0.6f;
-    game->ball.height = action == GAME_ACT_GROUND_KICK ? GAME_BALL_REST + 0.05f : 0.6f;
+    game->ball.height = action == GAME_ACT_GROUND_KICK ? GAME_BALL_REST + 0.05f :
+                        action == GAME_ACT_HANDPASS ? HANDPASS_HEIGHT : 0.6f;
     /* sideline kicks are struck from outside the line: start the flight on the line */
     game->ball.z = clampf(game->ball.z, 0.05f, GAME_PITCH_WIDTH - 0.05f);
     game->ball.x = clampf(game->ball.x, 0.05f, GAME_PITCH_LENGTH - 0.05f);
@@ -3403,7 +3405,7 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
         float speed = HANDPASS_SPEED + hand_d * 0.45f;
         hurling_observe_decision(game, carrier, "handpass", "hand-pass to open support", TACTICAL_OWNER_CARRIER);
         cpu_release_toward_team_player(game, team, game->ball_player, hand_x, hand_z, speed,
-                                       lift_for(hand_d, speed, 0.6f, 1.25f), GAME_EVENT_HANDPASSED, hand);
+                                       lift_for(hand_d, speed, HANDPASS_HEIGHT, 1.25f), GAME_EVENT_HANDPASSED, hand);
         return 1;
     }
     if (foot >= 0 && can_kick && (!pressed || t > 0.8f)) {

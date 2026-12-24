@@ -1777,7 +1777,7 @@ static void test_puckouts_and_close_points_come_off(void)
 {
     /* swing timings the game reads from its real clips; the built-in ones are quicker placeholders */
     static const struct { int action; float contact, duration; } REAL[] = {
-        { GAME_ACT_KICK, 0.5667f, 1.2f }, { GAME_ACT_KICKOUT, 1.2f, 1.7f }, { GAME_ACT_HANDPASS, 0.2333f, 0.8f },
+        { GAME_ACT_KICK, 0.5667f, 1.2f }, { GAME_ACT_KICKOUT, 1.2f, 1.7f }, { GAME_ACT_HANDPASS, 0.3f, 0.8f },
         { GAME_ACT_PICKUP, 0.0f, 1.0f }, { GAME_ACT_CATCH, 0.0f, 1.1f } };
     enum { REAL_COUNT = sizeof REAL / sizeof REAL[0] };
     float old_contact[REAL_COUNT], old_duration[REAL_COUNT];

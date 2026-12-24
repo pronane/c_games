@@ -60,7 +60,7 @@ ACTION_SEED_HURLING = {
     "free_kick":   {"clip": "strike_ground", "start_s": 0.00, "end_s": 0.90, "rate": 1.00, "contact": "hurley_bas"},
     "kickout":     {"clip": "puckout",        "start_s": 0.00, "end_s": 1.70, "rate": 1.00, "contact": "hurley_bas"},
     "ground_kick": {"clip": "strike_ground", "start_s": 0.00, "end_s": 0.90, "rate": 1.00, "contact": "hurley_bas"},
-    "handpass":    {"clip": "handpass",       "start_s": 0.00, "end_s": 0.80, "rate": 1.00, "contact": "hand"},
+    "handpass":    {"clip": "handpass",       "start_s": 0.00, "end_s": 0.80, "rate": 1.00, "contact": "hand", "contact_clip_s": 9 / 30},
     "solo":        {"clip": "solo_run",       "start_s": 0.00, "end_s": 0.70, "rate": 0.946, "contact": "none"},
     "pickup":      {"clip": "pickup_flick",   "start_s": 0.00, "end_s": 1.00, "rate": 1.00, "contact": "none"},
     "tackle":      {"clip": "block_hook",     "start_s": 0.00, "end_s": 0.80, "rate": 1.00, "contact": "none"},
@@ -391,6 +391,7 @@ def analyze(glb_path, grip_path=None, profile="gaelic"):
     actions = {}
     for act, seed in ACTION_SEED_BY_PROFILE.get(profile, ACTION_SEED).items():
         entry = dict(seed)
+        authored = entry.pop("contact_clip_s", None)
         cm = clips.get(seed["clip"])
         if cm:
             kind = {"foot": "foot_speed_peak", "hand": "hand_height_peak",
@@ -405,6 +406,9 @@ def analyze(glb_path, grip_path=None, profile="gaelic"):
                 entry["contact_frame"] = ev["frame"]
                 entry["contact_time_s"] = ev["time_s"]
                 entry["contact_bone"] = ev["bone"]
+                if authored is not None:    # the slap, not the highest point the hand reaches
+                    entry["contact_frame"] = int(round(authored * cm["fps"]))
+                    entry["contact_time_s"] = round(entry["contact_frame"] / cm["fps"], 4)
         actions[act] = entry
     def _role(*names):
         for n in names:
