@@ -920,6 +920,29 @@ static void test_charges_keeper_and_extra_time_subs(void)
         assert(game.restart_pending && game.players[0][6].charges == i + 1);
         assert(game.players[0][6].yellow == i);
     }
+    {   /* the same tackle from the side on a keeper in his rectangle, and on another man out the field */
+        int keeper, shoulders[2] = { 0, 0 };
+        unsigned seed;
+        for (keeper = 0; keeper < 2; keeper++) for (seed = 1; seed <= 300; seed++) {
+            GameInput input = {0};
+            GamePlayer *c, *d;
+            game_init(&game);
+            game.tactical_ai = 1;
+            game.rng = seed * 2654435761u;
+            game.selected_player = 6;
+            d = &game.players[0][6];
+            c = &game.players[1][keeper ? 0 : 5];
+            game.ball_team = game.prev_ball_team = 1; game.ball_player = game.prev_ball_player = keeper ? 0 : 5;
+            c->x = c->last_x = keeper ? GAME_PITCH_LENGTH - 2.0f : 70.0f; c->z = 42.5f; c->last_z = 42.6f;       /* moving across */
+            c->facing_x = 0.0f; c->facing_z = -1.0f;
+            d->x = d->last_x = c->x - 1.0f; d->z = d->last_z = 42.5f; d->facing_x = 1.0f; d->facing_z = 0.0f;
+            game.ball.x = c->x; game.ball.z = c->z; game.ball.height = 1.05f;
+            input.tackle = 1;
+            game_update_two(&game, &input, NULL, 1.0f / 60.0f);
+            shoulders[keeper] += game.duel_kind == GAME_DUEL_SHOULDER;
+        }
+        assert(shoulders[0] > 5 && shoulders[1] == 0);
+    }
     game_init(&game);
     for (i = 0; i < GAME_MAX_SUBS; i++) assert(game_substitute(&game, 0, i + 1, GAME_SUB_NORMAL));
     assert(!game_substitute(&game, 0, 9, GAME_SUB_NORMAL));
