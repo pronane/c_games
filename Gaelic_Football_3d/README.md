@@ -104,6 +104,13 @@ like the CPU is glued to your back. It does not change the renderer to another e
 - **Kick-outs.** While the kick-out is on, the d-pad (or **7 / 8 / 9**) picks **short**,
   **long** or **wing**. Teammates show for it. **U**, or the d-pad when the other keeper
   has it, sets your press: drop, zonal or press. The CPU kick-out answers that press.
+- **Going up for it.** Computer players jump to meet a high ball: they go up about 0.4 s before it comes into
+  reach, take it at full stretch (no higher than 2.8 m) and bring it down into the chest. A rival in the air
+  beside them breaks it half the time. The drawing (`leapBody()` in `src/main.c`, over the shared
+  `jump_arc.h`) dips, drives off the foot that is under him, follows a real parabola and gives at the knees.
+- **On the ground.** A carrier held by two men or more is often brought down on top of the ball, and a loose
+  ball with men on both sides is fought for: up to two from each side get down over it until somebody comes up
+  with it, it squirts out, or the referee blows. A man who goes down has to get up again.
 - **High ball.** A landing marker sits on the drop. Jump timing is graded early / perfect /
   late. A clean take is the catch; a mistimed jump on a dropping ball spills it sideways.
 - **Stamina, aim, curl.** Sprinting drains a bar on the HUD and, once it is low, cuts your

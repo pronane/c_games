@@ -32,7 +32,7 @@ NET_EXTRA :=
 LIBS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
-$(TARGET): src/main.c ../shared/sports_core/sim_hash_dump.h src/meshy_clips.h src/tactical_map.h src/tactical_camera.h $(SIM_LIB) $(NET_OBJS) $(SIM_HDRS) src/stadium.c src/sfx.c src/pad.c src/contact_ik.c src/contact_ik.h
+$(TARGET): src/main.c ../shared/sports_core/sim_hash_dump.h src/meshy_clips.h src/tactical_map.h src/tactical_camera.h $(SIM_LIB) $(NET_OBJS) $(SIM_HDRS) ../shared/arena_motion/run_gait.h ../shared/arena_motion/jump_arc.h src/stadium.c src/sfx.c src/pad.c src/contact_ik.c src/contact_ik.h
 	$(CC) $(CFLAGS) $(SIM_INC) src/main.c src/contact_ik.c $(NET_OBJS) $(SIM_LIB) -o $@ $(LDFLAGS) $(LIBS)
 
 build/sim:
@@ -197,10 +197,14 @@ played-match-probe: $(SIM_LIB)
 run-gait-tests:
 	mkdir -p build && $(CC) -std=c99 -O2 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/run_gait_tests.c -lm -o build/run_gait_tests && ./build/run_gait_tests
 
+# A leap leaves the ground, follows gravity, peaks when the hands need it and lands on planted feet.
+jump-arc-tests:
+	mkdir -p build && $(CC) -std=c99 -O2 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/jump_arc_tests.c -lm -o build/jump_arc_tests && ./build/jump_arc_tests
+
 ai-intent-contract-tests:
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ai_intent_ml_tests.c ../shared/sports_core/ai_intent_ml.c ../shared/sports_core/ai_intent.c -lm -o ai_intent_ml_tests && ./ai_intent_ml_tests
 
-test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests human-control-tests ai-match-ab carry-motion-tests possession-probe played-match-probe run-gait-tests ai-intent-contract-tests tactical-quota-probe-tests tactical-ownership-full-update-tests tactical-map-camera-tests
+test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard-tests human-control-tests ai-match-ab carry-motion-tests possession-probe played-match-probe run-gait-tests jump-arc-tests ai-intent-contract-tests tactical-quota-probe-tests tactical-ownership-full-update-tests tactical-map-camera-tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -Isrc src/ball_presentation.c tests/ball_presentation_tests.c -lm -o ball_presentation_tests && ./ball_presentation_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa ../shared/gaa/tests/gaa_creation_suite_tests.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_match_settings.c -lm -o gaa_creation_suite_tests && ./gaa_creation_suite_tests
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/gaa -I../shared/sports_core ../shared/gaa/tests/gaa_tests.c ../shared/gaa/gaa_common.c ../shared/gaa/gaa_kernel.c ../shared/gaa/gaa_season.c ../shared/gaa/gaa_match_settings.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o gaa_tests && ./gaa_tests

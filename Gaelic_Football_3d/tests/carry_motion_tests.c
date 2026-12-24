@@ -261,6 +261,118 @@ static void nobody_teleports_at_restarts(void)
     check(close_in == 0, "opponents are the full distance away when it is taken");
 }
 
+/* A computer player goes up to meet a high ball: hands up first, and no higher than a man can reach. */
+static void high_balls_are_met_in_the_air(void)
+{
+    static GameState g;
+    static const int last[2] = { 1, 0 };
+    int seed, caught = 0, broken = 0, side[2] = { 0, 0 };
+    float highest = 0.0f, soonest = 9.0f, farthest = 0.0f;
+    for (seed = 0; seed < 60; seed++) {
+        int t, up_t[2][GAME_TEAM_SIZE], k, taken = 0;
+        open_play(&g);
+        g.tactical_ai = 1;
+        g.rng = ((unsigned)seed + 1u) * 2654435761u;      /* spread out: near seeds give near first rolls */
+        memset(up_t, 0, sizeof up_t);
+        put(&g, 0, 8, 68.8f, 42.5f, 0.0f);      /* two midfielders under a dropping ball */
+        put(&g, 1, 8, 71.2f, 42.5f, 0.0f);
+        g.ball.x = 70.0f;
+        g.ball.z = 34.0f + 0.05f * (float)(seed % 9);
+        g.ball.height = 9.0f;
+        g.ball.velocity_x = 0.0f;
+        g.ball.velocity_z = 6.6f;
+        g.ball.velocity_y = 1.0f;
+        g.ball.in_flight = 1;
+        g.last_release_team = last[seed & 1];
+        g.last_release_player = 5;
+        for (t = 0; t < 150 && !taken; t++) {
+            float h = g.ball.height, bx = g.ball.x, bz = g.ball.z;
+            int air[2] = { up_t[0][8], up_t[1][8] };
+            game_update_two(&g, NULL, NULL, DT);
+            for (k = 0; k < 2; k++) up_t[k][8] = g.players[k][8].jump_time > 0.0f ? up_t[k][8] + 1 : 0;
+            for (k = 0; k < 2; k++) {
+                int got = g.ball_team == k && g.ball_player == 8 && air[k];
+                int spilt = air[k] && !up_t[k][8] && g.event == GAME_EVENT_BREAKING_BALL;
+                if (!got && !spilt) continue;
+                taken = 1;
+                caught += got;
+                broken += spilt;
+                if (got) side[k]++;
+                highest = fmaxf(highest, h);
+                soonest = fminf(soonest, (float)air[k] * DT);
+                farthest = fmaxf(farthest, hypotf(g.players[k][8].x - bx, g.players[k][8].z - bz));
+                break;
+            }
+        }
+    }
+    printf("high balls: %d caught (%d v %d), %d broken; highest %.2f m, soonest %.2f s after going up, %.2f m away\n",
+           caught, side[0], side[1], broken, highest, soonest, farthest);
+    check(caught + broken >= 54, "nearly every one is settled in the air");
+    check(side[0] >= 5 && side[1] >= 5, "either man can win it");
+    check(broken >= 12, "a contested ball often breaks");
+    check(highest < 3.2f, "nobody takes a ball he could not reach");
+    check(soonest >= 0.12f, "his hands are up before he has it");
+    check(farthest < 1.4f, "it comes to his hands, not across to him");
+}
+
+/* A ball on the ground with men on both sides is fought for: it stays put, nobody walks off with it, and it
+ * always ends. A man brought down has to get up again before he does anything else. */
+static void ground_balls_are_fought_for(void)
+{
+    int seed, t, k, fights = 0, came_out[4] = { 0 }, stolen = 0, moved = 0, crowd = 0, down = 0;
+    float longest = 0.0f, total = 0.0f, shortest_fall = 9.0f;
+    for (seed = 0; seed < 60; seed++) {
+        static GameState g;
+        float left = 0.0f, lasted = 0.0f, x = 0.0f, z = 0.0f, fall[2 * GAME_TEAM_SIZE] = { 0 };
+        int most = 0;
+        game_init(&g);
+        game_set_teams(&g, 0, 1, 9);
+        g.rng = ((unsigned)seed + 1u) * 2654435761u;
+        g.tactical_ai = g.ai_support = g.enforce_three_v_three = g.keeper_sweeper = 1;
+        game_start_half(&g, 1);
+        for (t = 0; t < 7200; t++) {
+            game_update_two(&g, NULL, NULL, DT);
+            for (k = 0; k < 2 * GAME_TEAM_SIZE; k++) {
+                const GamePlayer *p = &g.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+                if (p->action == GAME_ACT_FALL && p->action_time < game_action_duration(GAME_ACT_FALL)) fall[k] += DT;
+                else {
+                    if (fall[k] > 0.0f && !g.restart_pending) { down++; shortest_fall = fminf(shortest_fall, fall[k]); }
+                    fall[k] = 0.0f;
+                }
+            }
+            if (g.scramble_time > 0.0f) {
+                int in = 0;
+                if (left <= 0.0f) { fights++; lasted = 0.0f; most = 0; x = g.ball.x; z = g.ball.z; }
+                lasted += DT;
+                if (g.ball_team >= 0 || g.pickup_team >= 0) stolen++;
+                if (hypotf(g.ball.x - x, g.ball.z - z) > 0.05f) moved++;
+                for (k = 0; k < 2 * GAME_TEAM_SIZE; k++) {
+                    const GamePlayer *p = &g.players[k / GAME_TEAM_SIZE][k % GAME_TEAM_SIZE];
+                    in += !p->off && hypotf(p->x - x, p->z - z) < 1.5f;
+                }
+                if (in > most) most = in;
+            } else if (left > 0.0f) {
+                came_out[g.scramble_winner ? g.scramble_winner - 1 : g.restart_pending ? 3 : 2]++;
+                crowd += most;
+                total += lasted;
+                longest = fmaxf(longest, lasted);
+            }
+            left = g.scramble_time;
+        }
+    }
+    k = came_out[0] + came_out[1] + came_out[2] + came_out[3];
+    printf("ground fights: %d in 60 two-minute matches, mean %.1f s, longest %.1f s, %.1f men in; "
+           "won %d v %d, broke out %d, whistle %d; %d men went down, up again in %.1f s at the soonest\n",
+           fights, total / (float)(k > 0 ? k : 1), longest, (float)crowd / (float)(k > 0 ? k : 1),
+           came_out[0], came_out[1], came_out[2], came_out[3], down, shortest_fall);
+    check(fights >= 30, "the matches have fights on the ground");
+    check(longest < 2.6f, "a fight is over in bounded time");
+    check(stolen == 0 && moved == 0, "nobody walks off with it while it is being fought for");
+    check(crowd >= 5 * k / 2, "there are men round it");
+    check(came_out[0] > 0 && came_out[1] > 0 && came_out[2] > 0, "it can go either way, or break out");
+    check(down > 0 && shortest_fall > 2.0f, "a man brought down has to get up");
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -272,6 +384,8 @@ int main(void)
     cpu_only_home_player_can_pick_up();
     runners_have_inertia();
     nobody_teleports_at_restarts();
+    high_balls_are_met_in_the_air();
+    ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }
     printf("carry_motion_tests: all ok\n");
     return 0;
