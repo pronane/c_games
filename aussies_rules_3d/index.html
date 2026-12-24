@@ -39,7 +39,7 @@
       <div id="callout"></div>
       <div id="subcallout"></div>
 
-      <div id="replayBanner" class="hidden">INSTANT REPLAY · 0.50x · Space to skip</div>
+      <div id="replayBanner" class="hidden">INSTANT REPLAY · Space to skip</div>
 
       <div id="lowerThird" class="hidden">
         <span id="ltBadge">GOAL</span>
@@ -130,6 +130,13 @@
             <option value="rookie">Rookie</option>
             <option value="club">Club</option>
             <option value="afl" selected>AFL</option>
+          </select>
+        </label>
+        <label>Game speed
+          <select id="sel-speed" title="How fast the match is played. Results do not depend on it.">
+            <option value="normal">Real time</option>
+            <option value="fast" selected>Fast — 1.25x</option>
+            <option value="faster">Very fast — 1.5x</option>
           </select>
         </label>
         <label>Quarter length

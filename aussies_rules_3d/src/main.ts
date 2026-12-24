@@ -11,6 +11,7 @@ import { BallTrace } from './render/ballTrace';
 import { ballCloseupPose } from './render/ballCloseup';
 import BALL_RENDER from './render/ballRender.json';
 import { ReleaseVisual } from './render/releaseVisual';
+import { gameSpeed } from './sim/gameSpeed';
 import { WatchedMatch } from './render/watchedMatch';
 import { Officials } from './render/officials';
 import {
@@ -941,9 +942,10 @@ class Game {
     const CYCLE: Array<'broadcast' | 'aerial' | 'wing'> = ['broadcast', 'aerial', 'wing'];
     this.broadcast.view = CYCLE[Math.floor(this.menuCamT / 9) % CYCLE.length];
     const b = sim.state.ball;
-    syncPlayerViews(this.demoViews, sim.state, dt, false, -1, true, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality]);
+    syncPlayerViews(this.demoViews, sim.state, dt, false, -1, true, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality], 0, this.demoAccum);
     this.watched.drawBall(this.ballMesh, this.ballReadability, sim.state, this.demoViews, dt);
-    this.officials?.draw(dt, this.ballMesh, this.world.camera, LOD_DISTANCES[this.lodQuality]);
+    this.carryBallOn(sim.state.ball, this.demoAccum);
+    this.officials?.draw(dt, this.ballMesh, this.world.camera, LOD_DISTANCES[this.lodQuality], this.demoAccum);
     const drawn = this.ballMesh.position;
     this.ballShadow.position.set(drawn.x, 0.022, drawn.z);
     const air = Math.max(0, drawn.y - 0.11);
@@ -1015,9 +1017,10 @@ class Game {
     }
     const st = sim.state;
     const b = st.ball;
-    syncPlayerViews(this.demoViews, st, dt, false, -1, false, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality]);
+    syncPlayerViews(this.demoViews, st, dt, false, -1, false, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality], 0, this.demoAccum);
     this.watched.drawBall(this.ballMesh, this.ballReadability, sim.state, this.demoViews, dt);
-    this.officials?.draw(dt, this.ballMesh, this.world.camera, LOD_DISTANCES[this.lodQuality]);
+    this.carryBallOn(sim.state.ball, this.demoAccum);
+    this.officials?.draw(dt, this.ballMesh, this.world.camera, LOD_DISTANCES[this.lodQuality], this.demoAccum);
     const drawn = this.ballMesh.position;
     this.ballShadow.position.set(drawn.x, 0.022, drawn.z);
     const air = Math.max(0, drawn.y - 0.11);
@@ -1201,6 +1204,19 @@ class Game {
     }
   }
 
+  /** Chosen on the settings screen; captures and timing runs keep to real time. */
+  private get speed(): number {
+    return AB_MATCH || LIVE_TIMING ? 1 : gameSpeed((document.getElementById('sel-speed') as HTMLSelectElement | null)?.value);
+  }
+
+  /** Draw a loose ball as far on as the players are drawn. */
+  private carryBallOn(b: { mode: string; vx: number; vy: number; vz: number }, ahead: number): void {
+    if (b.mode !== 'loose') return;
+    this.ballMesh.position.x += b.vx * ahead;
+    this.ballMesh.position.y = Math.max(0.1, this.ballMesh.position.y + b.vy * ahead);
+    this.ballMesh.position.z += b.vz * ahead;
+  }
+
   /** Back to live play: nobody carries on with a move from the replay. */
   private endReplay(): void {
     this.replayDirector.stop();
@@ -1262,7 +1278,7 @@ class Game {
     this.lastTime = now;
 
     if (this.phase === 'playing' && this.sim) {
-      if (!AB_MANUAL) this.stepMatch(dt, timing);
+      if (!AB_MANUAL) this.stepMatch(dt * this.speed, timing);
     } else {
       // menu-like phase: controller/keyboard navigation for the visible screen
       const menuFrame = this.input.poll(0);
@@ -1272,8 +1288,8 @@ class Game {
       this.updateMenuInput(menuFrame);
     }
     if (this.phase === 'menu' && !AB_MANUAL) {
-      if (this.spectatorDemoActive()) this.stepSpectator(dt);
-      else this.stepAttract(dt);
+      if (this.spectatorDemoActive()) this.stepSpectator(dt * this.speed);
+      else this.stepAttract(dt * this.speed);
     }
 
     this.ballReadability.update(this.ballMesh, this.world.camera,
@@ -1424,7 +1440,7 @@ class Game {
           this.broadcast.applyReplayPose(pose.pos, pose.target, pose.fovy);
           this.world.update(replaySpeedDt, rep.frame.ball);
           this.hud.setBroadcastOverlay({
-            replayLabel: `INSTANT REPLAY 0.50x [${rep.cutName}] · Space to skip`,
+            replayLabel: `INSTANT REPLAY [${rep.cutName}] · Space to skip`,
             lowerThird: this.broadcastDirector.lowerThird,
             quarterSummary: this.broadcastDirector.quarterSummary,
           });
@@ -1547,6 +1563,7 @@ class Game {
       this.world.camera,
       LOD_DISTANCES[this.lodQuality],
       humanKickCharging,
+      this.accum,
     );
     if (timing) timing.pose = performance.now() - poseStart;
     if (AB_MATCH && controlled) {
@@ -1608,7 +1625,8 @@ class Game {
       const loosePos = this.releaseVisual.isActive ? this.releaseVisual.step(dt, b) : null;
       this.ballReadability.updateTransform(this.ballMesh, b, dt, null, null, loosePos);
     }
-    this.officials?.draw(dt, this.ballMesh, this.world.camera, LOD_DISTANCES[this.lodQuality]);
+    this.carryBallOn(b, this.accum);
+    this.officials?.draw(dt, this.ballMesh, this.world.camera, LOD_DISTANCES[this.lodQuality], this.accum);
     this.ballShadow.position.set(this.ballMesh.position.x, 0.022, this.ballMesh.position.z);
     const air = Math.max(0, this.ballMesh.position.y - 0.11);
     this.ballShadow.material.opacity = Math.max(0.06, 0.5 - air * 0.045);
