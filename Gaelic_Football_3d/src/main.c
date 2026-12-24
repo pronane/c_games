@@ -1834,7 +1834,8 @@ static int ballOnTheGrass(int team, int idx)
 {
     return game.restart_pending && game.ball_team == team && game.ball_player == idx &&
            game.players[team][idx].action == GAME_ACT_NONE && haveModel &&
-           (game.restart_type == GAME_RESTART_KICKOUT || game.restart_type == GAME_RESTART_PENALTY);
+           (game.restart_type == GAME_RESTART_KICKOUT || game.restart_type == GAME_RESTART_PENALTY ||
+            game.restart_type == GAME_RESTART_FORTY_FIVE);
 }
 static float cradleWeight(const AnimState *s)
 {
@@ -4702,6 +4703,8 @@ static BcEventKind directorKind(GameEvent ev)
     case GAME_EVENT_PENALTY:
     case GAME_EVENT_THROW_IN:
     case GAME_EVENT_SQUARE_BALL:
+    case GAME_EVENT_HAND_GOAL:
+    case GAME_EVENT_MARK_EXPIRED:
     case GAME_EVENT_TACKLE_BEHIND:
     case GAME_EVENT_TACKLE_SHOULDER:
     case GAME_EVENT_FOUR_STEPS:
@@ -6513,6 +6516,8 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_KICKOUT_MARK: commentarySay(ev, "Caught clean from the kick-out - that's a mark for %s.", T); sfxPlay(SND_WHISTLE, 0.6f); break;
     case GAME_EVENT_DISSENT: commentarySay(ev, "Dissent! The free is brought forward fifty metres."); sfxPlay(SND_WHISTLE_DOUBLE, 0.8f); sfxPlay(SND_OOH, 0.6f); break;
     case GAME_EVENT_BACK_PASS: commentarySay(ev, "Back-pass to the keeper - that's a free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
+    case GAME_EVENT_HAND_GOAL: commentarySay(ev, "It's in the net, but from the hand - no goal. Free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
+    case GAME_EVENT_MARK_EXPIRED: commentarySay(ev, "Fifteen seconds gone on the mark - free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_SQUARE_BALL: commentarySay(ev, "Square ball - attacker inside the small rectangle, free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_KEEPER_SAVE: commentarySay(ev, "What a save by the %s goalkeeper!", T); sfxPlay(SND_ROAR, 0.55f); crowdSurge(0.5f, 2.0f); break;
     case GAME_EVENT_POST_HIT: commentarySay(ev, "Off the woodwork! Back out into play."); sfxPlay(SND_OOH, 0.65f); break;
@@ -6529,7 +6534,7 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_SIDELINE: commentarySay(ev, "Out over the sideline, %s ball.", T); break;
     case GAME_EVENT_THROW_IN: commentarySay(ev, "The referee throws it in and we're under way!"); sfxPlay(SND_WHISTLE, 0.9f); crowdSurge(0.5f, 2.0f); break;
     case GAME_EVENT_SOLO_AND_GO: commentarySay(ev, "Quick free taken - solo and go by %s.", T); break;
-    case GAME_EVENT_THREE_V_THREE: commentarySay(ev, "Three-versus-three breached - free to %s.", T); sfxPlay(SND_WHISTLE, 0.7f); break;
+    case GAME_EVENT_THREE_V_THREE: commentarySay(ev, "Not enough men in each half - free to %s.", T); sfxPlay(SND_WHISTLE, 0.7f); break;
     case GAME_EVENT_THROW_IN_FOUL: commentarySay(ev, "Early entry at the throw-in - free to %s.", T); sfxPlay(SND_WHISTLE, 0.7f); break;
     case GAME_EVENT_SUBSTITUTION: commentarySay(ev, "Fresh legs on for %s!", T); break;
     case GAME_EVENT_BLOOD_SUB: commentarySay(ev, "Temporary blood replacement for %s.", T); break;
@@ -6642,7 +6647,7 @@ static void newMatch(void)
     game_set_tactical_shape(&game, 1, (awayCounty == 2 || awayCounty == 3) ? GAME_TACTIC_ZONAL_12 :
                             awayCounty == 1 ? GAME_TACTIC_HIGH_PRESS : GAME_TACTIC_TRADITIONAL);
     game.use_role_profiles = 1;           /* #584/#585 per-role attributes */
-    game.two_v_two_throw_in = 1;          /* #585 2v2 midfield throw-in */
+    game.two_v_two_throw_in = 0;          /* Rule 2.1: one from each side, the second men on the sidelines */
     game.keeper_sweeper = 1;              /* #585 sweeper keeper inside 20m */
     game.shoulder_barge = 1;              /* #585 shoulder barge & stumble physics */
     game.advantage_enabled = 1;           /* #586 referee advantage window + call-back */
@@ -8750,7 +8755,7 @@ static void advanceMatchClock(float dt)
             /* #825 match length: 35 min/half = today's clock; extra time stays
              * 10-minute periods whatever the half length. */
             if (game.half <= 2) periodSecs *= matchSettings.match_minutes / 35.0f;
-            if (!game.shootout_active && clockT >= periodSecs) {
+            if (!game.shootout_active && clockT >= periodSecs && !game_play_to_finish(&game)) {
                 clockT = 0;
                 if (game.half == 1) {
                     game_start_half(&game, 2);

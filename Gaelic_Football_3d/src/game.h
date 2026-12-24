@@ -27,6 +27,7 @@
 #define GAME_TEAM_COUNT GAA_TEAM_COUNT /* selectable county profiles, not match sides */
 #define GAME_MATCH_SIDE_COUNT 2
 #define GAME_MAX_SUBS GAA_MAX_SUBS
+#define GAME_EXTRA_TIME_SUBS 3
 #define GAME_SUB_NORMAL 0
 #define GAME_SUB_BLOOD 1
 #define GAME_SUB_BLACK_CARD 2
@@ -87,6 +88,8 @@ typedef enum GameEvent {
     GAME_EVENT_SHOOTOUT,        /* still level after extra time: 11m penalty shootout */
     GAME_EVENT_SHOOTOUT_WIN,    /* shootout winner decided */
     GAME_EVENT_THROW_IN_FOUL,   /* early entry across 45m throw-in zone */
+    GAME_EVENT_HAND_GOAL,       /* Rule 4.13: put in the net from the hand, free out */
+    GAME_EVENT_MARK_EXPIRED,    /* Rule 4.16: more than 15 s over a mark, free the other way */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -326,9 +329,13 @@ typedef struct GameState {
     float restart_walk_facing;                      /* which way he will face, +1 or -1 along the pitch */
     float restart_wait;     /* seconds since the whistle */
     int restart_clear;      /* 1 once everyone else is far enough away */
-    int kick_clean;         /* ball kicked and untouched since: eligible for 2 pts */
+    int kick_clean;         /* kicked, and no team-mate has touched it since: eligible for 2 pts (Rule 3.1) */
     float kick_origin_x, kick_origin_z;
     int kick_no_two;        /* 45s are worth one point */
+    int kick_touched;       /* somebody got a hand to it on the way: no mark, though it may still be worth two */
+    int release_by_hand;    /* played away with the hand and not touched since: no goal (Rule 4.13) */
+    int set_play_taker;     /* he may not play it again until somebody else has (Rule 4.21); -1 nobody */
+    float cross_z[2];       /* where each side's ball carrier last crossed halfway (Rule 4.35) */
     int prev_ball_team, prev_ball_player;
     float protect_time;     /* solo & go: 4m protection */
     int penalty_active, keeper_guess;
@@ -370,6 +377,7 @@ typedef struct GameState {
     /* GAA Rule 4.18 square ball tracker: attacking team flagged when ball entered, -1 none. */
     int square_ball_team;
     int square_ball_set_play;
+    unsigned square_ball_men;   /* attackers who were in the small rectangle too early, one bit a man */
     /* #310 migration rollback switch: 1 = shared/sports_core contracts, 0 = legacy inline path. */
     int use_shared_contracts;
     /* #584 / #585 FIFA-25 feel, symmetrical input & tactical modes (0 off in deterministic baseline). */
@@ -400,6 +408,7 @@ typedef struct GameState {
     int auto_subs_enabled;
     int throw_in_enforce;
     int throw_in_active;
+    int throw_in_men[2][2];     /* who contests it, and who waits on the sideline */
     int extra_time_enabled;
     int shootout_active;
     int shootout_round;
@@ -519,6 +528,8 @@ void game_measure_spacing(const GameState *game, GameSpacingTelemetry *out);
 /* Side taking the pending restart, also while its taker is still on his way to the ball; -1 if none. */
 int game_restart_team(const GameState *game);
 /* Running speed that still lets a player stop on a spot `distance` metres away. */
+/* The hooter has gone: must the kick in the air or the free already given still be played out? */
+int game_play_to_finish(const GameState *game);
 float game_arrive_speed(const GameState *game, float speed, float distance);
 uint32_t game_state_hash(const GameState *game);
 /* #948 ownership guard: expose ai_handled / busy for tactical adapter single-writer checks.

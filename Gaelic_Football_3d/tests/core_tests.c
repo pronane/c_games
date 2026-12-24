@@ -2078,7 +2078,8 @@ static void test_two_point_arc_boundary_and_deflection(void)
     assert(game.event == GAME_EVENT_POINT);
     assert(game.team_points[0] == 1 && game.team_two_pointers[0] == 0);
 
-    /* Breaking ball in flight clears kick_clean (FRC Rule 3.1: untouched in flight) */
+    /* Rule 3.1 (2026): a team-mate's touch costs the second point, a defender's does not */
+    for (int own = 0; own < 2; own++) {
     game_init(&game);
     park_defence(&game);
     game.players[0][game.selected_player].x = 120.0f;
@@ -2091,9 +2092,12 @@ static void test_two_point_arc_boundary_and_deflection(void)
     game.ball.in_flight = 1;
     game.kick_clean = 1;
     game.kick_origin_x = 80.0f; game.kick_origin_z = GAME_PITCH_WIDTH * 0.5f;
+    game.last_release_team = own ? 0 : 1;
+    game.last_release_player = 4;
     game_update(&game, input, 0.05f);
     assert(game.event == GAME_EVENT_BREAKING_BALL);
-    assert(game.kick_clean == 0);
+    assert(game.kick_clean == !own && game.kick_touched);
+    }
 }
 
 static void test_high_point_above_15m_scores_point_not_wide(void)
@@ -2140,11 +2144,12 @@ static void test_square_ball_in_small_rectangle(void)
     game.last_release_team = 0;
     game.last_release_player = 4;
     game.square_ball_set_play = 0;
+    game.square_ball_men = 1u << game.selected_player;      /* he was there when the ball was last played */
     input.high_field = 1;
     game_update(&game, input, 0.05f);
     assert(game.event == GAME_EVENT_SQUARE_BALL);
     assert(game.ball_team == 1 && game.restart_pending);
-    assert(fabsf(game.ball.x - (GAME_PITCH_LENGTH - 13.0f)) < 0.01f);
+    assert(game_in_small_rectangle(1, game.ball.x, game.ball.z));      /* the free is where the foul was */
 }
 
 static void test_gaelic_keeper_open_play_save_and_rebound(void)
@@ -2189,7 +2194,7 @@ static void test_gaelic_goalpost_and_crossbar_rebound(void)
     game_update(&game, input, 0.05f);
     assert(game.event == GAME_EVENT_POST_HIT);
     assert(game.ball.velocity_x < 0.0f);
-    assert(game.kick_clean == 0);
+    assert(game.kick_touched);
     assert(game.team_goals[0] == 0 && game.team_points[0] == 0);
 }
 
@@ -2594,8 +2599,8 @@ static void test_penalty_keeper_rush_mindgames(void)
         game_update_two(&game, &home_in, &away_in, 1.0f / 60.0f);
     assert(game.penalty_keeper_rush == 1);
     assert(game.keeper_guess == -1);
-    assert(game.players[1][0].x < GAME_PITCH_LENGTH - 1.5f);
-    assert(game.players[1][0].x >= GAME_PITCH_LENGTH - 3.25f);
+    /* Rules 2.4, 4.15: he may move along his line but not off it before the kick. */
+    assert(fabsf(game.players[1][0].x - GAME_PITCH_LENGTH) < 0.6f);
 }
 
 static void test_short_kickout_corner_back_lanes(void)
@@ -2755,6 +2760,116 @@ static void test_gaelic_extra_time_and_11m_shootout(void)
     assert(game.shootout_active == 0);
     assert(game.shootout_winner == 0);
     assert(game.event == GAME_EVENT_SHOOTOUT_WIN);
+}
+
+/* The rules that changed for 2026, or that the game had wrong, against the March 2026 Official Guide, Part 2. */
+static void loose(GameState *g, float x, float z, float h, float vx, float vy)
+{
+    game_init(g);
+    park_defence(g);
+    g->ball_team = g->ball_player = -1;
+    g->ball.x = x; g->ball.z = z; g->ball.height = h;
+    g->ball.velocity_x = vx; g->ball.velocity_y = vy; g->ball.velocity_z = 0.0f;
+    g->ball.in_flight = 1;
+    g->last_release_team = 0; g->last_release_player = 11; g->last_touch_team = 0;
+}
+
+static void test_rules_2026(void)
+{
+    static GameState g;
+    GameInput in = { 0 };
+    const float mid = GAME_PITCH_WIDTH * 0.5f, end = GAME_PITCH_LENGTH;
+    int i;
+
+    /* 2.1: one from each side in the middle, the second men on opposite sidelines who swap at half-time */
+    for (i = 1; i <= 2; i++) {
+        game_init(&g);
+        game_start_half(&g, i);
+        assert(fabsf(g.players[0][7].z - mid) < 0.1f && fabsf(g.players[1][7].z - mid) < 0.1f);
+        assert(g.players[0][7].x < end * 0.5f && g.players[1][7].x > end * 0.5f);
+        assert((g.players[0][8].z < 2.0f) == (i == 1) && (g.players[1][8].z > GAME_PITCH_WIDTH - 2.0f) == (i == 1));
+    }
+    /* 4.13: a hand-pass into the net is no goal, a free out; over the bar it is a point; a kick is a goal */
+    loose(&g, end - 0.3f, mid, 1.2f, 20.0f, 0.0f);
+    g.release_by_hand = 1; g.kick_origin_x = end - 9.0f; g.kick_origin_z = mid;
+    game_update(&g, in, 0.05f);
+    assert(g.event == GAME_EVENT_HAND_GOAL && g.team_goals[0] == 0 && g.restart_pending && game_restart_team(&g) == 1);
+    loose(&g, end - 0.3f, mid, 4.0f, 20.0f, 0.0f);
+    g.release_by_hand = 1;
+    game_update(&g, in, 0.05f);
+    assert(g.event == GAME_EVENT_POINT);
+    loose(&g, end - 0.3f, mid, 1.2f, 20.0f, 0.0f);
+    game_update(&g, in, 0.05f);
+    assert(g.event == GAME_EVENT_GOAL);
+    /* 3.1: a kick from a mark outside the arc is worth two; 4.9: running in after the kick is allowed */
+    loose(&g, end - 5.2f, mid, 2.0f, 30.0f, 0.0f);
+    g.players[0][g.selected_player].x = end - 2.0f; g.players[0][g.selected_player].z = mid;
+    g.players[0][g.selected_player].jump_time = 0.4f;
+    in.high_field = 1;
+    game_update(&g, in, 0.05f);
+    assert(g.event != GAME_EVENT_SQUARE_BALL);
+    in.high_field = 0;
+    /* 2.2 (i), (ii): technical fouls by a defender near his own goal */
+    for (i = 0; i < 3; i++) {
+        static const float x[3] = { 9.0f, 9.0f, 3.0f }, dz[3] = { 5.0f, 25.0f, 2.0f };
+        game_init(&g);
+        g.ball_team = g.prev_ball_team = 0; g.ball_player = g.prev_ball_player = 2; game_select_player(&g, 2);
+        g.players[0][2].x = x[i]; g.players[0][2].z = mid + dz[i];
+        g.last_was_bounce = 1;
+        in.bounce = 1;
+        game_update(&g, in, 1.0f / 60.0f);
+        in.bounce = 0;
+        assert(g.restart_pending && game_restart_team(&g) == 1);
+        if (i == 2) assert(g.restart_type == GAME_RESTART_PENALTY);
+        else assert(g.restart_type == GAME_RESTART_FREE && fabsf(g.ball.x - 13.0f) < 0.01f &&
+                    fabsf(g.ball.z - (i ? mid + dz[i] : mid)) < 0.6f);
+    }
+    /* 2.8: a 45 is kicked off the ground, and a good one goes over */
+    loose(&g, 1.0f, mid + 12.0f, 1.2f, -12.0f, 0.0f);
+    g.tactical_ai = 1;
+    g.last_touch_team = 0;
+    game_update_two(&g, NULL, NULL, 0.1f);
+    assert(g.event == GAME_EVENT_FORTY_FIVE && g.restart_type == GAME_RESTART_FORTY_FIVE && game_restart_team(&g) == 1);
+    assert(fabsf(g.ball.x - 45.0f) < 0.01f);
+    for (i = 0; i < 60 * 12 && g.restart_pending; i++) {
+        game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+        if (g.restart_pending && g.ball_team == 1 && g.players[1][g.ball_player].action != GAME_ACT_NONE)
+            assert(g.players[1][g.ball_player].action == GAME_ACT_GROUND_KICK);
+    }
+    assert(!g.restart_pending && g.ball.height < 0.5f && g.kick_no_two);
+    /* 4.16: fifteen seconds over a mark, then it is the other side's */
+    loose(&g, 124.0f, mid, 2.0f, 10.0f, 0.0f);
+    g.players[0][g.selected_player].x = 125.0f; g.players[0][g.selected_player].z = mid;
+    g.kick_clean = 1; g.kick_origin_x = 90.0f; g.kick_origin_z = mid; g.last_release_player = 4;
+    in.high_field = 1;
+    game_update(&g, in, 0.05f);
+    in.high_field = 0;
+    assert(g.event == GAME_EVENT_ADVANCED_MARK);
+    for (i = 0; i < 60 * 14; i++) game_update(&g, in, 1.0f / 60.0f);
+    assert(game_restart_team(&g) == 0);
+    for (i = 0; i < 90 && g.event != GAME_EVENT_MARK_EXPIRED; i++) game_update(&g, in, 1.0f / 60.0f);
+    assert(g.event == GAME_EVENT_MARK_EXPIRED && game_restart_team(&g) == 1);
+    /* 2.14: the goalkeeper makes the fourth man back; upfield he has to be replaced */
+    for (i = 0; i < 2; i++) {
+        int p, t;
+        game_init(&g);
+        g.enforce_three_v_three = 1;
+        g.restart_pending = 0;
+        for (p = 1; p < GAME_TEAM_SIZE; p++) g.players[0][p].x = p <= 3 ? 40.0f : 90.0f;
+        if (i) g.players[0][0].x = 90.0f;
+        for (t = 0; t < 30 && g.event != GAME_EVENT_THREE_V_THREE; t++) {
+            if (i) g.players[0][0].x = 90.0f;
+            game_update(&g, in, 1.0f / 30.0f);
+        }
+        assert((g.event == GAME_EVENT_THREE_V_THREE) == i);
+    }
+    /* 2.3: five changes, and three more in extra time */
+    game_init(&g);
+    for (i = 1; i <= 6; i++) assert(game_substitute(&g, 0, i, 0) == (i <= 5));
+    game_start_extra_time(&g, 1);
+    for (i = 1; i <= 4; i++) assert(game_substitute(&g, 0, i, 0) == (i <= 3));
+    game_start_extra_time(&g, 2);
+    assert(!game_substitute(&g, 0, 5, 0));
 }
 
 /* A shoot-out used to go on for ever: a low penalty counted as missed as soon as it was rolling, and
@@ -3106,6 +3221,7 @@ int main(void)
     test_gaelic_substitutions_bench_blood_and_black_card();
     test_gaelic_extra_time_and_11m_shootout();
     test_shootout_between_computer_sides_ends();
+    test_rules_2026();
     test_gaelic_throw_in_early_entry_infringement();
     test_gaelic_zonal_screen_and_keeper_overload();
     test_gaelic_two_point_arc_shot_and_fisted_point();
