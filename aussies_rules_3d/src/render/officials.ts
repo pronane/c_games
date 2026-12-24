@@ -26,7 +26,7 @@ export interface Official { body: PlayerState; role: Role; side: 1 | -1; signal:
 
 const FIRST_ID = 9000;
 /** Field umpires keep this far from the ball, one each side of play. */
-const FIELD_GAP = 9;
+const FIELD_GAP = 6.5;
 /** He stands this far from the spot the ball is thrown up from. */
 const BALL_UP_REACH = 0.75;
 /** Once the ball has left his hands he gets out from between the ruckmen. */
@@ -47,7 +47,7 @@ function body(id: number, team: 0 | 1, x: number, z: number, facing: number): Pl
 /** Who is where, and what each is doing. No three.js, so it can be tested on its own. */
 export class OfficialsPlan {
   readonly all: Official[] = [];
-  private restart: { by: Official; move: typeof BALL_UP | typeof THROW_IN; thrown: boolean } | null = null;
+  private restart: { by: Official; move: typeof BALL_UP | typeof THROW_IN; thrown: boolean; x: number; z: number } | null = null;
 
   private phase = '';
   /** Seconds since the last ball-up or throw-in was thrown. */
@@ -84,10 +84,10 @@ export class OfficialsPlan {
     const waiting = state.phase === 'ballUp' || state.phase === 'centreBallUp' || state.phase === 'throwIn';
     this.sinceThrow = waiting ? 0 : this.sinceThrow + dt;
     if (!waiting) this.restart = null;
-    else if (!this.restart || this.phase !== state.phase) {
+    else if (!this.restart || this.phase !== state.phase || this.restart.x !== state.restartX || this.restart.z !== state.restartZ) {
       const throwIn = state.phase === 'throwIn';
       const by = this.nearest(throwIn ? 'boundary' : 'field', state.restartX, state.restartZ);
-      this.restart = { by, move: throwIn ? THROW_IN : BALL_UP, thrown: false };
+      this.restart = { by, move: throwIn ? THROW_IN : BALL_UP, thrown: false, x: state.restartX, z: state.restartZ };
       if (state.phase === 'centreBallUp') this.lineUp(state);
     }
     this.phase = state.phase;
@@ -136,7 +136,9 @@ export class OfficialsPlan {
     const { restartX: x, restartZ: z } = state;
     if (throwIn) {
       const side = z >= 0 ? 1 : -1;
-      return { x, z: side * (lineAt(x) + 0.3) };
+      // Off a behind post it is thrown in from there, well inside the oval on this ground.
+      const line = lineAt(x) - Math.abs(state.ball.z) > 6 ? Math.abs(state.ball.z) : lineAt(x);
+      return { x, z: side * (line + 0.3) };
     }
     return { x, z: z + o.side * BALL_UP_REACH };
   }
@@ -190,9 +192,12 @@ export class OfficialsPlan {
       else this.turn(p, b.x, b.z, dt);
       return;
     }
-    stepLocomotion(p, dx, dz, o.role === 'goal' ? 3 : 8.2, dt);
+    stepLocomotion(p, dx, dz, o.role === 'goal' ? 3 : hurry ? 9.4 : 8.2, dt);
     p.x += p.vx * dt;
     p.z += p.vz * dt;
+    // He runs round the outside of the line, not across the corner of the field.
+    const line = lineAt(p.x);
+    if (o.role === 'boundary' && Math.abs(p.z) > line - 3) p.z = o.side * Math.max(Math.abs(p.z), line - 0.5);
   }
 
   private turn(p: PlayerState, x: number, z: number, dt: number): void {

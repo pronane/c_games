@@ -16,7 +16,7 @@ None of its small ones is in the game yet.
 | Law | What it says, in short | Status | Code | Tests |
 |---|---|---|---|---|
 | 5.5.2 | 18 a side on the field | Yes | `RulesEngine.buildTeams` | `engine`, `restartPaths` |
-| 7.2, AFL 2026 | Five on the bench, 75 rotations | Part: the rule is enforced, but nobody is rotated during a match | `RulesEngine.interchange` | `lawsBoundary` |
+| 7.2, AFL 2026 | Five on the bench, 75 rotations | Yes: tired players are changed after goals and at the breaks, not while the ball is live | `RulesEngine.interchange`, `planChanges` | `interchange`, `lawsBoundary` |
 | 10.3 | Four quarters of 20 minutes, clock stopped for scores | Yes | `AFL_SETTINGS`, `RulesEngine.step` | `engine` |
 | 10.5, 16.5 | A kick on its way, or a mark or free kick given before the siren, still counts | Yes | `RulesEngine.kickStillToSettle` | `restartPaths` |
 | 12.1(d) | Teams change ends each quarter | **No** | teams always attack the same end | - |

@@ -20,6 +20,7 @@ import { TeamPlan } from './teamPlan';
 import { CARRIER_DOWN_S, TACKLER_DOWN_S, TackleFalls } from './tackleFall';
 import { RuckContest, type RuckInput } from './ruckContest';
 import { TackleProbe } from './tackleProbe';
+import { BREAK_REST, planChanges, restOnBench, tire } from './interchange';
 import { HUDDLE_GAP, celebratingTogether, celebrationMove, startCelebration } from './celebration';
 import { RUN_UP_METRES, manOnTheMark, pickManOnTheMark, runUp } from './setShot';
 import { RulesEngine } from '../rules/engine';
@@ -64,7 +65,7 @@ const LOST_HIM_METRES = 16;
 /** How far the player's kicks stray beside a computer player's: help on the easier settings, none on the hardest. */
 const PLAYER_KICK_SPREAD: Record<Difficulty, number> = { rookie: 0.6, club: 0.8, afl: 1 };
 /** A pass is weighted to a team-mate with time to run onto it; a shot has to split two posts. */
-const FIELD_KICK_SPREAD = 0.75;
+const FIELD_KICK_SPREAD = 0.57;
 /** A step over the mark, or this far off the line behind it, is playing on. */
 const PLAY_ON_OVER = 1;
 const PLAY_ON_WIDE = 2.5;
@@ -77,7 +78,7 @@ const SPOIL_RADIUS = 2.4;
 /** Chance an evenly matched opponent in the contest spoils a mark. */
 const SPOIL_CHANCE = 0.8;
 /** Added to that when the man under the ball is within range of goal. */
-const DEEP_SPOIL = 0.3;
+const DEEP_SPOIL = 0.4;
 /** The lowest a kick can be marked, metres. */
 const CHEST_MARK_Y = 1.0;
 // Keep bodies from stacking, but stay below the tackle range (1.55 m) so the
@@ -357,6 +358,7 @@ export class MatchSim {
     if (s.phase !== wasPhase) {
       if (s.phase === 'centreBallUp' || s.phase === 'kickIn' || s.phase === 'quarterBreak') this.falls.clear();
       this.liveTime = 0;
+      if (s.phase === 'centreBallUp') this.makeChanges(wasPhase === 'quarterBreak');
       this.pickControlled();
     } else {
       this.liveTime += dt;
@@ -416,6 +418,7 @@ export class MatchSim {
     for (const p of s.players) {
       if (p.onBench) {
         p.disposalWindup = null;
+        p.stamina = restOnBench(p, dt);
         continue;
       }
       if (p.disposalWindup) {
@@ -605,6 +608,15 @@ export class MatchSim {
     return this.eventsOut;
   }
 
+  /** Both benches are used while everyone is walking back for a centre ball-up. */
+  private makeChanges(atBreak: boolean): void {
+    const s = this.engine.state;
+    if (atBreak) for (const p of s.players) p.stamina = Math.min(1, p.stamina + BREAK_REST);
+    for (const team of [0, 1] as const) {
+      for (const { off, on } of planChanges(s, team, atBreak, this.controlledId)) this.engine.interchange(team, off, on);
+    }
+  }
+
   // ------------------------------------------------------------ set shots
 
   /** A kick at goal is being lined up, as opposed to a mark near goal that will be played on. */
@@ -706,7 +718,7 @@ export class MatchSim {
     const speed = Math.hypot(p.vx, p.vz);
     p.distanceRun += speed * dt;
     if (p.tackleCooldown > 0) p.tackleCooldown = Math.max(0, p.tackleCooldown - dt);
-    p.stamina = Math.max(0.35, p.stamina - speed * dt * 0.0022);
+    p.stamina = tire(p, speed, dt);
     p.y = 0;
   }
 

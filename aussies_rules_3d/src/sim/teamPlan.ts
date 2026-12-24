@@ -1,6 +1,6 @@
 import { predictDrop } from './ball';
 import { attackGoalX, clampInside, defendGoalX, inFrontOfGoals } from '../rules/field';
-import type { MatchState } from '../rules/types';
+import { slotOf, type MatchState } from '../rules/types';
 
 export type Difficulty = 'rookie' | 'club' | 'afl';
 
@@ -406,7 +406,7 @@ export class TeamPlan {
       for (const p of players) {
         if (assigned.has(p.id)) continue;
         if (p.role === 'fullback' || p.role === 'keyDefender') {
-          const slot = p.id % 100;
+          const slot = slotOf(p);
           const coverX =
             p.role === 'fullback'
               ? defendGoal + dir * (attack ? 24 : 15)
