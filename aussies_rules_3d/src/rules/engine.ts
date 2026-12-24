@@ -17,6 +17,7 @@ import {
   PlayerState,
   PlayerStats,
   TeamId,
+  slotOf,
   totalPoints,
 } from './types';
 import type { TacticalPhysicsObserver } from './types';
@@ -123,9 +124,9 @@ interface PossessionMeta {
 /** Time with the ball that counts as a fair chance to get rid of it. */
 const PRIOR_OPPORTUNITY_S = 0.65;
 /** How long a goal is celebrated before the ball goes back to the middle. */
-export const GOAL_CELEBRATION_S = 4.2;
+export const GOAL_CELEBRATION_S = 3.8;
 /** From a tackle that locks the ball in to the ball-up. */
-const TACKLE_BALL_UP_S = 1.7;
+const TACKLE_BALL_UP_S = 1.9;
 /** The umpire's throw at a ball-up or throw-in, upwards: it comes down to the ruckmen after about 1.2 s. */
 const THROW_UP_SPEED = 6.5;
 const THROW_IN_FLIGHT_S = 1.27;
@@ -212,6 +213,7 @@ export class RulesEngine {
           stats: entry.stats,
           distanceRun: 0,
           stamina: 1,
+          slot: i,
           sprintRamp: 0,
           tackleCooldown: 0,
           x: 0,
@@ -314,7 +316,7 @@ export class RulesEngine {
     // The away rng draws above are still consumed so later calls stay in order.
     for (const home of this.state.players) {
       if (home.team !== 0 || home.onBench) continue;
-      const away = this.state.players.find((p) => p.team === 1 && p.number === home.number + 20);
+      const away = this.state.players.find((p) => p.team === 1 && !p.onBench && slotOf(p) === slotOf(home));
       if (!away) continue;
       away.x = -home.x;
       away.z = -home.z;
@@ -917,7 +919,7 @@ export class RulesEngine {
   private celebrate(wasGoal: boolean, defendingTeam: TeamId): void {
     const s = this.state;
     s.phase = 'scoreCelebration';
-    this.phaseTimer = wasGoal ? 2.6 : 1.4;
+    this.phaseTimer = wasGoal ? 2.6 : 1.1;
     this.celebrationIsGoal = wasGoal;
     this.celebrationDefendingTeam = defendingTeam;
     s.clock.running = false;
@@ -1034,6 +1036,10 @@ export class RulesEngine {
     on.vy = 0;
     on.vz = 0;
     on.facing = off.facing;
+    // He takes over the job as well as the spot.
+    [on.slot, off.slot] = [slotOf(off), slotOf(on)];
+    [on.role, off.role] = [off.role, on.role];
+    on.down = false;
     off.onBench = true;
     off.vx = 0;
     off.vy = 0;

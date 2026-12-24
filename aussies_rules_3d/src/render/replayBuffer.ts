@@ -18,6 +18,7 @@ export interface ReplayPlayerSnapshot {
   vz: number;
   facing: number;
   onBench: boolean;
+  slot?: number;
   /** The kick, mark, tackle or fall he was drawn in. */
   move?: ShownMove | null;
 }
@@ -90,6 +91,7 @@ export function snapshotMatchState(state: MatchState, drawn?: DrawnExtras): Repl
       vz: p.vz,
       facing: p.facing,
       onBench: p.onBench,
+      slot: p.slot,
       move: drawn?.move(p.id) ?? null,
     })),
     officials: drawn?.officials,

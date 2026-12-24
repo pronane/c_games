@@ -108,9 +108,9 @@ interface ModeParams { y: number; width: number; wAnchor: number }
 const MODE_PARAMS: Record<SpectatorContextName, ModeParams> = {
   // Heights are close together and the widths moderate, so a change of context is a slow drift
   // of the lens and not a zoom.
-  'tactical-wide': { y: 31, width: 38, wAnchor: 0.44 },
+  'tactical-wide': { y: 31, width: 35, wAnchor: 0.44 },
   'broadcast-follow': { y: 30, width: 30, wAnchor: 0.3 },
-  'close-contest': { y: 30, width: 27, wAnchor: 0.22 },
+  'close-contest': { y: 30, width: 28, wAnchor: 0.22 },
   'goal-restart': { y: 30, width: 31, wAnchor: 0.3 },
   'replay-cutaway': { y: 30, width: 32, wAnchor: 0.35 },
 };
@@ -313,8 +313,9 @@ export function stepSpectatorCamera(
   // Tighten slowly: a lens that hunts in and out is worse than a wide one.
   const want2 = Math.max(lensFor(s.pos, s.aim), fitSpectatorFov(s.pos, s.aim, pts, aspect, 0.62, play.strict ? 0.72 : 0.6));
   // A small slack before tightening, so the lens rests between moves instead of always creeping.
+  const slack = play.strict ? 0.965 : 0.91;
   if (want2 > s.fov) s.fov += (want2 - s.fov) * (1 - Math.exp(-5 * dt));
-  else if (want2 < s.fov * 0.965) s.fov += (want2 / 0.965 - s.fov) * (1 - Math.exp(-(play.strict ? 0.7 : 1.1) * dt));
+  else if (want2 < s.fov * slack) s.fov += (want2 / slack - s.fov) * (1 - Math.exp(-0.7 * dt));
   // Only the ball is a hard limit; the contest is brought in by the easing above.
   s.fov = Math.max(s.fov, fitSpectatorFov(s.pos, s.aim, play.strict ? pts : pts.slice(0, 1), aspect, play.strict ? 0.77 : 0.78, 0.76));
   return s;

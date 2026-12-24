@@ -12,7 +12,7 @@ import { lineAt } from '../rules/field';
 import * as THREE from 'three';
 import { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
-import { MatchState, PlayerState, TeamId } from '../rules/types';
+import { MatchState, PlayerState, TeamId, slotOf } from '../rules/types';
 import { MotionBinding, type MotionAssets } from './motionBinding';
 import { basePartName, collectLodKits, lodDistance, pickLodLevel, setLodLevel, LOD_DISTANCES, type LodKit, type LodLevel } from './lod';
 import { ensureJerseyUvs } from './jerseyUvs';
@@ -670,8 +670,8 @@ function drawCelebration(view: PlayerView, p: PlayerState, state: MatchState): v
 const sideOf = (state: MatchState, id: number): TeamId | null => state.players.find((p) => p.id === id)?.team ?? null;
 
 /** Where an interchange player waits: in a row outside the far boundary line, his side's end of the benches. */
-export function benchSpot(id: number, team: TeamId): { x: number; z: number; facing: number } {
-  const x = (team === 0 ? -1 : 1) * (14 + (id % 5) * 1.35);
+export function benchSpot(slot: number, team: TeamId): { x: number; z: number; facing: number } {
+  const x = (team === 0 ? -1 : 1) * (14 + (slot % 5) * 1.35);
   return { x, z: -(lineAt(x) + 1.2), facing: Math.PI / 2 };
 }
 
@@ -679,15 +679,15 @@ const SQUAD_ON_FIELD = 18;
 
 /** The five on the bench, watching, and on their toes when their side kicks a goal. */
 function drawOnTheBench(
-  view: PlayerView, p: { id: number; team: TeamId }, dt: number, scored: TeamId | null,
+  view: PlayerView, p: { id: number; team: TeamId; slot?: number }, dt: number, scored: TeamId | null,
   camera: THREE.Camera | undefined, lod: [number, number],
 ): void {
   for (const o of [view.ring, view.targetRing, view.flashRing, view.chevron]) o.visible = false;
   // The lowest graphics setting leaves them out, as it does the crowd.
   // Nor is a man of the eighteen here: in practice he is simply not needed.
-  view.root.visible = !!view.motion && !!camera && lod !== LOD_DISTANCES.performance && p.id % 100 >= SQUAD_ON_FIELD;
+  view.root.visible = !!view.motion && !!camera && lod !== LOD_DISTANCES.performance && slotOf(p) >= SQUAD_ON_FIELD;
   if (!view.root.visible || !view.motion || !camera) return;
-  const at = benchSpot(p.id, p.team);
+  const at = benchSpot(slotOf(p), p.team);
   const cheering = scored === p.team;
   if (cheering && view.celebrated === 0) {
     view.motion.playMove(p.id % 2 ? 'afl_applaud' : 'afl_goal_roar', ((p.id * 3) % 10) / 40);
@@ -893,7 +893,7 @@ export function syncReplayPlayerViews(
     const view = views.get(p.id);
     if (!view) continue;
     if (p.onBench) {
-      drawOnTheBench(view, { id: p.id, team: p.id >= 100 ? 1 : 0 }, dt, null, camera, lodDistances);
+      drawOnTheBench(view, { id: p.id, team: p.id >= 100 ? 1 : 0, slot: p.slot }, dt, null, camera, lodDistances);
       continue;
     }
     view.root.visible = true;

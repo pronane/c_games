@@ -20,7 +20,7 @@ and [docs/fwd-laws-audit.md](docs/fwd-laws-audit.md).
 | 4 quarters | `MatchSettings.quarters = 4` | `engine.spec` |
 | 20 minutes playing time per quarter + time on | `quarterSeconds = 1200`, clock runs only while the ball is live, stoppage time is added as "time on" | `engine.spec` |
 | 18 players per team on the ground | 18 named players per team + 5 interchange | `engine.spec` |
-| 5-player interchange (2026), 75 rotations | `interchange = 5`, `rotationCap = 75`, enforced via `RulesEngine.interchange` (manual/API; AI auto-rotation not wired in `MatchSim`) | `engine.spec`, `lawsBoundary.spec` |
+| 5-player interchange (2026), 75 rotations | `interchange = 5`, `rotationCap = 75`, tired players changed after goals and at the breaks | `interchange.spec`, `lawsBoundary.spec` |
 | Siren ends each quarter, but a kick in the air, or a mark or free kick already given in range, is settled first | `kickStillToSettle` / `endQuarter` | `restartPaths.spec` |
 
 ## Scoring (Law 16)

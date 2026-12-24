@@ -6,12 +6,12 @@ import type { FreeKick, PlayerState, TeamId } from '../rules/types';
 import { attackGoalX, clampInside } from '../rules/field';
 
 /** How far back from the mark he starts his run. */
-export const RUN_UP_METRES = 7;
+export const RUN_UP_METRES = 6.5;
 /** He lets it go about this far short of the mark. */
 const KICK_SHORT_METRES = 2.6;
 /** Give up on the routine and kick: the umpire's eight seconds are nearly gone. */
 const HURRY_S = 5.6;
-const WALK = 0.7;
+const WALK = 0.85;
 const RUN = 0.8;
 
 interface Line { x: number; z: number; dirX: number; dirZ: number }

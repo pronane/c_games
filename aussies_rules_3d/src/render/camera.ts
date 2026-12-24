@@ -371,7 +371,8 @@ export class BroadcastCamera {
         fov: this.camera.fov > 5 ? this.camera.fov : 24,
       });
     }
-    const watched = onTheKicker(state);
+    // A player's own camera has its shot of the kicker already, and otherwise never leaves the ball.
+    const watched = play.strict ? state : onTheKicker(state);
     if (watched !== state) play = { widen: CELEBRATION_WIDEN };
     const pose = stepSpectatorCamera(this.spectatorCam, watched, dt, pref, this.camera.aspect, play);
     this.camera.position.set(pose.pos.x, pose.pos.y, pose.pos.z);

@@ -3,11 +3,11 @@
  * defenders stand and look, and everyone else walks back to the middle. The clock is stopped, so none of
  * it touches play; the players are put in their places for the ball-up afterwards.
  */
-import type { Celebration, MatchState, PlayerState } from '../rules/types';
+import { slotOf, type Celebration, type MatchState, type PlayerState } from '../rules/types';
 import { clampInside } from '../rules/field';
 
 /** He runs off this long, then stops for them to catch him. */
-const RUN_OFF_S = 1.1;
+const RUN_OFF_S = 1.0;
 const MATES = 5;
 /** Further away than this they do not get there in time. */
 const MATE_METRES = 45;
@@ -15,7 +15,7 @@ const BEATEN = 3;
 /** How close they get round him, metres. */
 const HUDDLE_RADIUS = 1.05;
 /** Bodies in the huddle may be this close; everywhere else players keep apart. */
-export const HUDDLE_GAP = 0.8;
+export const HUDDLE_GAP = 0.95;
 
 const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -67,7 +67,7 @@ export function celebrationMove(p: PlayerState, s: MatchState, c: Celebration): 
     return { ...towards(p, x, z, Math.min(1, 0.2 + d / 6)), sprint: d > 9 };
   }
   if (c.beaten.includes(p.id) && c.t < 3) return towards(p, s.ball.x, s.ball.z, 0.06);
-  const slot = p.id % 100;
+  const slot = slotOf(p);
   return towards(p, ((slot % 6) - 2.5) * 14, ((slot % 3) - 1) * 24, 0.28);
 }
 

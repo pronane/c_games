@@ -43,6 +43,9 @@ export const AI_DISPOSAL_WINDUP_S = {
   handball: 0.22,
 } as const;
 
+/** His place in the side; see `PlayerState.slot`. */
+export const slotOf = (p: { id: number; slot?: number }): number => p.slot ?? p.id % 100;
+
 export interface PlayerState {
   id: number;
   team: TeamId;
@@ -53,6 +56,8 @@ export interface PlayerState {
   /** Metres run since last break — used for fatigue and interchange. */
   distanceRun: number;
   stamina: number; // 0..1
+  /** Where he plays: 0..17 on the field, 18 and up on the bench. Changes hands at an interchange. */
+  slot?: number;
   /** 0..1 sprint build-up — ramps while sprinting, decays otherwise. */
   sprintRamp: number;
   /** Seconds until this player may legally attempt another tackle. */

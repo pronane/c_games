@@ -3,9 +3,9 @@
  * utility-scored support leads, goal-side marking and difficulty-scaled tactics.
  */
 import type { Difficulty, TeamJob } from './teamPlan';
-import { MatchState, PlayerState, TeamId } from '../rules/types';
+import { MatchState, PlayerState, TeamId, slotOf } from '../rules/types';
 import type { TacticalDecisionObservation, TacticalDecisionObserver } from '../rules/types';
-import { attackGoalX, clampInside, defendGoalX, inFrontOfGoals, insideAttackArc } from '../rules/field';
+import { attackGoalX, clampInside, defendGoalX, inFrontOfGoals, insideAttackArc, metresInside } from '../rules/field';
 import { decideGoalLineDefence } from './goalLine';
 import { MAX_SHOT_METRES, goalChance, goalWindow, kickSpread } from './shot';
 // #831 shared learned tactical scorer (TS port of shared/sports_core/ai_intent_ml.c).
@@ -60,7 +60,7 @@ const DIFF: Record<Difficulty, { reaction: number; accuracy: number; pressure: n
 
 /** Pause over a set shot, a mark or free kick up the ground, and an open-play gather. */
 const SET_SHOT_ROUTINE_S = 2.4;
-const MARK_SETTLE_S = 0.8;
+const MARK_SETTLE_S = 0.7;
 /** With nobody this close (metres) he plays on from a mark after a glance up. */
 const PLAY_ON_SPACE = 4;
 const PLAY_ON_GLANCE_S = 0.45;
@@ -70,6 +70,9 @@ const MAX_PASS_METRES = 52;
 /** Goal chance worth a set or hurried shot, and worth stopping an open run for. */
 const SHOT_CHANCE_TAKE = 0.42;
 const SHOT_CHANCE_OPEN = 0.5;
+/** No more than this many of one side this close to the ball. */
+const CROWD_A_SIDE = 3;
+const CROWD_METRES = 6;
 /** A set shot is struck up to this far behind the mark. */
 const SET_SHOT_SHORT = 3;
 
@@ -81,7 +84,7 @@ export function homePosition(
   phase: string
 ): { x: number; z: number } {
   const dir = p.team === 0 ? 1 : -1; // team 0 attacks +x
-  const slot = p.id % 100;
+  const slot = slotOf(p);
 
   if (phase === 'centreBallUp') {
     const centreSlot = (() => {
@@ -271,7 +274,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    const handballRate = ctx.difficulty === 'afl' ? 0.105 : ctx.difficulty === 'club' ? 0.09 : 0.04;
+    const handballRate = ctx.difficulty === 'afl' ? 0.097 : ctx.difficulty === 'club' ? 0.09 : 0.04;
     if (pressured && ctx.rng() < handballRate * diff.reaction) {
       const mate = bestHandballTarget(p, ctx);
       if (mate) {
@@ -347,6 +350,18 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       reason: aerial ? 'authoritative aerial contest job' : 'authoritative predicted-ball chase',
       owner: 'chaser', targetStatus: 'observed', target: chaseTarget,
       assignmentStatus: 'not_applicable',
+    });
+  }
+
+  // ------------------------------------------------ out of the crowd
+  // Three of a side round the ball is enough: the next man gets out to where he can be used.
+  if (s.phase === 'live' && distBall < CROWD_METRES && teammatesCloserToBall(p, ctx) >= CROWD_A_SIDE) {
+    const d = distBall || 1;
+    intent.moveX = -toBallX / d;
+    intent.moveZ = -toBallZ / d;
+    return observeDecision(ctx, p, intent, {
+      intent: 'spread', reason: 'authoritative: enough of his side are at the ball already', owner: 'formation',
+      targetStatus: 'direction_only', aim: { x: intent.moveX, z: intent.moveZ }, assignmentStatus: 'not_applicable',
     });
   }
 
@@ -536,11 +551,15 @@ export function kickPowerFor(metres: number): number {
   return Math.max(0.05, Math.min(1, (metres - 9) / 62));
 }
 
+/** He does not aim a pass closer to the boundary than this, metres: over the line is a free kick. */
+const BOUNDARY_SENSE = 8;
+const LINE_RISK_METRES = 16;
+
 /** Where a receiver will be when a kick from `p` comes down. */
 function leadPoint(p: PlayerState, q: PlayerState): { x: number; z: number } {
   const flight = 0.56 + 2.45 * kickPowerFor(Math.hypot(q.x - p.x, q.z - p.z));
   // Leads slow and turn, so trust three quarters of the run.
-  return clampInside(inFrontOfGoals(q.x + q.vx * flight * 0.75, 2), q.z + q.vz * flight * 0.75, 3);
+  return clampInside(inFrontOfGoals(q.x + q.vx * flight * 0.75, 2), q.z + q.vz * flight * 0.75, BOUNDARY_SENSE);
 }
 
 /** Best forward/switch target to kick to: leads, space, support-lane bonus, and scoring value. */
@@ -596,7 +615,9 @@ export function bestKickTarget(
         Math.max(0, dist - 22) * 0.14 -
         pressure * pressureWeight +
         laneBonus +
-        switchPenalty +
+        switchPenalty -
+        // Missed, a kick to a man on the boundary rolls out and is a free kick to the others.
+        Math.max(0, LINE_RISK_METRES - metresInside(q.x, q.z)) * 0.3 +
         ctx.rng() * (ctx.difficulty === 'rookie' ? 4.0 : 1.8);
     }
     if (!best || score > best.score) {
