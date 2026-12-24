@@ -45,8 +45,8 @@
    "clip": "handpass",
    "contact": "hand",
    "contact_bone": "L_hand",
-   "contact_frame": 7,
-   "contact_time_s": 0.2333,
+   "contact_frame": 9,
+   "contact_time_s": 0.3,
    "end_s": 0.8,
    "rate": 1.0,
    "start_s": 0.0
@@ -1330,7 +1330,7 @@
    "stride_m": 0.5372
   }
  },
- "content_sha256": "a18dc88a23d9deff377afb455dda2da35d1f0b90e338b5b3e38df5ec6113308e",
+ "content_sha256": "1b55c062f4a37ccf2049504b6c1290d8751ca0eee0989132fa227982d5dd72d4",
  "provenance": {
   "profile": "hurling",
   "source_glb": "hurler_away.glb",
