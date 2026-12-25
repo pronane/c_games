@@ -4914,8 +4914,9 @@ static void drawSpectatorHUD(int sw, int sh)
         Rectangle card = { x + 2 * k + pad, y + 8 * k, 13 * k, 18 * k };
         float w = 3 * pad + card.width + hudWidth(men, size * 0.72f);
         DrawRectangleRec((Rectangle){ x + 2 * k, y, w, h }, (Color){ 12, 16, 26, 225 });
-        DrawRectangleRec(card, binned[t] ? BLACK : (Color){ 214, 40, 40, 255 });
-        DrawRectangleLinesEx(card, 1.5f * k, RAYWHITE);
+        DrawRectangleRec(card, RAYWHITE);
+        DrawRectangleRec((Rectangle){ card.x + 1.5f * k, card.y + 1.5f * k, card.width - 3.0f * k, card.height - 3.0f * k },
+                         binned[t] ? BLACK : (Color){ 214, 40, 40, 255 });
         hudText(men, card.x + card.width + pad, y + 9 * k, size * 0.72f, GOLD);
         x += w + 2 * k;
     }

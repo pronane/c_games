@@ -5776,8 +5776,9 @@ static float drawScoreBug(int sh)
         float ry = y + (h + 2.0f * k) * (float)t, bx = x + w + 2.0f * k;
         Rectangle card = { bx + pad, ry + 7.0f * k, 12.0f * k, 17.0f * k };
         DrawRectangleRec((Rectangle){ bx, ry, 3.0f * pad + card.width + hudWidth(men, 18.0f * k), h }, (Color){ 13, 18, 30, 228 });
-        DrawRectangleRec(card, binned[t] ? BLACK : (Color){ 214, 40, 40, 255 });
-        DrawRectangleLinesEx(card, 1.5f * k, RAYWHITE);
+        DrawRectangleRec(card, RAYWHITE);
+        DrawRectangleRec((Rectangle){ card.x + 1.5f * k, card.y + 1.5f * k, card.width - 3.0f * k, card.height - 3.0f * k },
+                         binned[t] ? BLACK : (Color){ 214, 40, 40, 255 });
         hudText(men, card.x + card.width + pad, ry + 6.5f * k, 18.0f * k, GOLD);
     }
     return k;
