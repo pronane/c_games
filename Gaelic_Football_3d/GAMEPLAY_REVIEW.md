@@ -1,4 +1,24 @@
-# Gaelic Football v3.2: gameplay review and gap analysis
+# Gaelic Football v3.4: gameplay review and gap analysis
+
+**Brought up to date 25 December 2026, against main.** Sections 1, 2 and 4 describe v3.2, when the review was written, and are
+kept for the reasons behind the design. What the game does now is in `README.md`; its numbers are in `REAL_MATCH_STATS.md`.
+
+| Item in section 3 | Now |
+|---|---|
+| R1 CPU tackling | Done: he waits about 0.7 s, about half of clean tackles are ridden, and one from behind is a free |
+| R2 Jockey | Done (L2 or Ctrl) |
+| R3 Solo rhythm | Done: ring and steps, with an optional assist |
+| R4 The mark | Done, by the 2026 rule |
+| R5 Kick-out choice and press | Done |
+| R6 High-ball contest | Done: landing marker, jump timing, contested leaps |
+| R7 Late receiver lock and cancel | Done |
+| R8 Stamina | Done, with substitutions in the rules code |
+| R9 CPU attacking runs | Done; men also work the ball round the arc and counter-attack |
+| R10 Aim cone and curve | Done |
+| R11 Two-v-two throw-in | Replaced: the 2026 rules have one man each |
+| R12 Sweeping goalkeeper | In the engine as a setting, off by default; short kick-outs are done |
+| R13 Camera polish | Part: wider television view and a map. No "ball cam / player cam" choice |
+| R14 Free-taker aim assist setting | Not found as a setting of its own |
 
 This review compares the game against EA FC/FIFA, PES/eFootball, Sensible Soccer/Kick Off, Rocket League, AFL 26 and the PS2 *Gaelic Games: Football* (2005). It is based on the actual code (`src/game.c` engine, `src/main.c` client), as of v3.2.
 Sizes: **S** is under half a day, **M** is 1–3 days, **L** is a week or more.

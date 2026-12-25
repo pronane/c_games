@@ -83,7 +83,7 @@ like the CPU is glued to your back. It does not change the renderer to another e
 - **Marks and frees.** A mark near goal is pointed. A free from the right of the posts is taken by a left-footed
   man, from the left by a right-footed one. He stands off the ball, looks at the posts, runs on to it and swings
   through with his head down.
-- **Checked against real matches.** `make match-stats` prints our matches beside the GAA's own figures for 2026.
+- **Checked against real matches.** `make match-stats` prints our matches beside the GAA's own figures for 2026; `REAL_MATCH_STATS.md` has the table and sources.
 - **CPU tackling.** A defender waits about 0.7 s inside range before he commits (0.2 s in the
   match AI, where the carrier keeps moving). About half of the clean tackles are ridden: the
   carrier is knocked off his stride but keeps the ball. A tackle
