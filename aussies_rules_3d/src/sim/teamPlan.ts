@@ -70,9 +70,16 @@ const KEEP_HIS_MAN_METRES = 12;
 const DANGER_WEIGHT = 0.25;
 
 /** Where else a receiver may lead, up and across the ground from the spot he is wanted at. */
-const LEAD_OPTIONS = [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [7, 7], [7, -7], [-7, 7], [-7, -7]] as const;
+const LEAD_OPTIONS = [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [7, 7], [7, -7], [-7, 7], [-7, -7],
+  [15, 0], [0, 15], [0, -15], [11, 11], [11, -11], [-11, 11], [-11, -11]] as const;
 /** More room than this is no extra use to him. */
 const OPEN_ENOUGH_METRES = 12;
+/** A pass with nobody this close to its line is as good as clear. */
+const LANE_ENOUGH_METRES = 5;
+const LANE_WEIGHT = 3;
+
+/** With the ball back in defence the forwards come this far up the ground to it, within reach of a kick. */
+const LEAD_REACH_METRES = 42;
 
 /** With the ball this far off a defender starts to drop away from his man, to see both. */
 const LOOSE_FROM_METRES = 45;
@@ -162,14 +169,29 @@ export class TeamPlan {
       return best;
     };
 
-    /** The opening nearest where the plan wants a receiver, so he leads away from his man and not to a fixed spot. */
+    /** How close the nearest opponent is to the line of a pass to here. Most kicks to a man are low enough to cut off. */
+    const laneTo = (x: number, z: number, team: 0 | 1): number => {
+      const dx = x - anchor.x;
+      const dz = z - anchor.z;
+      const long = dx * dx + dz * dz || 1;
+      let best = LANE_ENOUGH_METRES;
+      for (const o of activePlayers) {
+        if (o.team === team) continue;
+        const along = Math.min(1, Math.max(0, ((o.x - anchor.x) * dx + (o.z - anchor.z) * dz) / long));
+        best = Math.min(best, Math.hypot(o.x - anchor.x - dx * along, o.z - anchor.z - dz * along));
+      }
+      return best;
+    };
+
+    /** The opening nearest where the plan wants a receiver that the ball can reach, so he leads away from his man and not to a fixed spot. */
     const opening = (spot: { x: number; z: number }, team: 0 | 1): { x: number; z: number } => {
       if (difficulty === 'rookie') return spot;
       let best = spot;
       let bestScore = -Infinity;
       for (const [dx, dz] of LEAD_OPTIONS) {
         const at = clampInside(inFrontOfGoals(spot.x + attackDir(team, state.ends) * dx, 6), spot.z + dz, 9);
-        const score = Math.min(OPEN_ENOUGH_METRES, spaceAt(at.x, at.z, team)) - Math.hypot(at.x - spot.x, at.z - spot.z) * 0.2;
+        const score = Math.min(OPEN_ENOUGH_METRES, spaceAt(at.x, at.z, team)) + laneTo(at.x, at.z, team) * LANE_WEIGHT
+          - Math.hypot(at.x - spot.x, at.z - spot.z) * 0.1;
         if (score > bestScore) { bestScore = score; best = at; }
       }
       return best;
@@ -350,8 +372,8 @@ export class TeamPlan {
               ? Math.min(attackGoal - minGoalDist, rawX)
               : Math.max(attackGoal + minGoalDist, rawX);
           const leadTargets = [
-            clampInside(clampForwardX(Math.max(anchor.x * dir, 26) * dir + dir * 26, 16), side * 18, 9),
-            clampInside(clampForwardX(Math.max(anchor.x * dir, 30) * dir + dir * 32, 14), -side * 22, 9),
+            clampInside(clampForwardX(dir * Math.min(Math.max(anchor.x * dir, 26) + 26, anchor.x * dir + LEAD_REACH_METRES), 16), side * 18, 9),
+            clampInside(clampForwardX(dir * Math.min(Math.max(anchor.x * dir, 30) + 32, anchor.x * dir + LEAD_REACH_METRES + 6), 14), -side * 22, 9),
           ];
           leadTargets.slice(0, leadQuota).forEach((wanted, idx) => {
             const spot = opening(wanted, team);
