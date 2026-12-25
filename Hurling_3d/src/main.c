@@ -4875,11 +4875,11 @@ static void drawSpectatorHUD(int sw, int sh)
 {
     char line[2][24], clk[24];
     float k = sh / 720.0f, x = 24.0f * k, y = 20.0f * k, h = 34.0f * k, size = 24.0f * k, pad = 11.0f * k;
-    int mins, sinbins = 0, i, t;
+    int mins, binned[2] = { 0, 0 }, away[2] = { 0, 0 }, i, t;
+    char side[2][4] = { { 0 }, { 0 } };
     const char *halfLbl;
     for (t = 0; t < 2; t++)
-        for (i = 0; i < GAME_TEAM_SIZE; i++)
-            if (game.players[t][i].off == 1) sinbins++;
+        for (i = 0; i < GAME_TEAM_SIZE; i++) { binned[t] += game.players[t][i].off == 1; away[t] += game.players[t][i].off != 0; }
     drawCarrierTag(sw, sh);
     /* one slim strip: kit colour, three letters, score, twice, then the clock */
     hudText("", 0, 0, size, BLANK);
@@ -4890,6 +4890,7 @@ static void drawSpectatorHUD(int sw, int sh)
         int n = 0;
         float w;
         for (const char *c = full; *c && n < 3; c++) if (*c != ' ') abbr[n++] = (char)(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
+        memcpy(side[t], abbr, sizeof abbr);
         snprintf(line[t], sizeof line[t], "%d-%02d", game.team_goals[t], game.team_points[t]);
         w = 6 * k + pad + 48 * k + 60 * k + pad;
         DrawRectangle((int)x, (int)y, (int)w, (int)h, (Color){ 12, 16, 26, 225 });
@@ -4908,7 +4909,16 @@ static void drawSpectatorHUD(int sw, int sh)
         hudText(clk, x + pad, y + 7 * k, size * 0.86f, (Color){ 16, 20, 30, 255 });
         x += w;
     }
-    if (sinbins > 0) hudText(TextFormat("SIN BIN %d", sinbins), x + pad, y + 9 * k, size * 0.72f, GOLD);
+    for (t = 0; t < 2; t++) if (away[t]) {      /* a man down: whose, and the card that did it */
+        const char *men = TextFormat("%s %d MEN", side[t], GAME_TEAM_SIZE - away[t]);
+        Rectangle card = { x + 2 * k + pad, y + 8 * k, 13 * k, 18 * k };
+        float w = 3 * pad + card.width + hudWidth(men, size * 0.72f);
+        DrawRectangleRec((Rectangle){ x + 2 * k, y, w, h }, (Color){ 12, 16, 26, 225 });
+        DrawRectangleRec(card, binned[t] ? BLACK : (Color){ 214, 40, 40, 255 });
+        DrawRectangleLinesEx(card, 1.5f * k, RAYWHITE);
+        hudText(men, card.x + card.width + pad, y + 9 * k, size * 0.72f, GOLD);
+        x += w + 2 * k;
+    }
 
     if (hMapMode == 0) drawSpectatorMap(sw, sh, 1);
 

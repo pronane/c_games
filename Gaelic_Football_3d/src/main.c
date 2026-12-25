@@ -5725,13 +5725,13 @@ static float drawScoreBug(int sh)
     const float k = fmaxf(0.62f, (float)sh / 720.0f), x = 22.0f * k, y = 18.0f * k, h = 31.0f * k, size = 24.0f * k, pad = 10.0f * k;
     float nameW = 0.0f, scoreW = 0.0f, w;
     char score[2][16], total[2][8], clk[16];
-    int t, i, mins, sinbins = 0;
+    int t, i, mins, binned[2] = { 0, 0 }, away[2] = { 0, 0 };
     for (t = 0; t < 2; t++) {
         snprintf(score[t], sizeof score[t], "%d-%02d", game.team_goals[t], game.team_points[t]);
         snprintf(total[t], sizeof total[t], "%d", game_total_score(&game, t));
         nameW = fmaxf(nameW, hudWidth(game_team_name(t ? game.away_team : game.home_team), size));
         scoreW = fmaxf(scoreW, hudWidth(score[t], size));
-        for (i = 0; i < GAME_TEAM_SIZE; i++) sinbins += game.players[t][i].off == 1;
+        for (i = 0; i < GAME_TEAM_SIZE; i++) { binned[t] += game.players[t][i].off == 1; away[t] += game.players[t][i].off != 0; }
     }
     w = 7.0f * k + pad + nameW + 1.6f * pad + scoreW + pad;
     for (t = 0; t < 2; t++) {
@@ -5771,7 +5771,15 @@ static float drawScoreBug(int sh)
         hudText(ms, cx - 0.5f * hudWidth(ms, 13.0f * k), y + 40.0f * k, 13.0f * k, (Color){ 158, 205, 255, 255 });
         w += 50.0f * k;
     }
-    if (sinbins > 0) hudText(TextFormat("SIN BIN %d", sinbins), x + w + pad, y + 5.0f * k, 18.0f * k, GOLD);
+    for (t = 0; t < 2; t++) if (away[t]) {      /* a man down: beside his own side's row, with the card that did it */
+        const char *men = TextFormat("%d MEN", GAME_TEAM_SIZE - away[t]);
+        float ry = y + (h + 2.0f * k) * (float)t, bx = x + w + 2.0f * k;
+        Rectangle card = { bx + pad, ry + 7.0f * k, 12.0f * k, 17.0f * k };
+        DrawRectangleRec((Rectangle){ bx, ry, 3.0f * pad + card.width + hudWidth(men, 18.0f * k), h }, (Color){ 13, 18, 30, 228 });
+        DrawRectangleRec(card, binned[t] ? BLACK : (Color){ 214, 40, 40, 255 });
+        DrawRectangleLinesEx(card, 1.5f * k, RAYWHITE);
+        hudText(men, card.x + card.width + pad, ry + 6.5f * k, 18.0f * k, GOLD);
+    }
     return k;
 }
 
