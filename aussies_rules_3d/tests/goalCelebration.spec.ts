@@ -141,6 +141,9 @@ describe('a set shot', () => {
     expect(pace).toBeGreaterThan(3.5); // he runs through it
     expect(Math.hypot(goalX - man.x, man.z)).toBeGreaterThan(Math.hypot(goalX - x, z) - 0.5); // not over the mark
     expect(onTheMark).toBeLessThan(2.5);
+    // He kicks over the man on the mark from a few metres back, not from on top of him.
+    const nearest = Math.min(...sim.state.players.filter((p) => p.team !== team && !p.onBench).map((p) => Math.hypot(p.x - man.x, p.z - man.z)));
+    expect(nearest).toBeGreaterThan(3);
   });
 
   it('the player walks back by himself, runs in while the kick is held, and never strays over the mark', () => {
