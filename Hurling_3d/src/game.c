@@ -21,6 +21,12 @@
 #define RUN_BRAKE 10.0f         /* m/s^2: braking, and bending a run */
 #define RESTART_RUN_SPEED 8.0f  /* m/s: getting to a free without hanging about */
 #define RUN_ARRIVE_BRAKE 5.0f   /* m/s^2: easing into a position */
+#define ALL_OUT_WITHIN 12.0f    /* m from the ball: everyone here runs as hard as he can */
+#define LOOSE_BALL_WIDER 8.0f   /* m added to both when nobody has it: more of them can get there */
+#define EASY_BEYOND 35.0f       /* m from the ball: from here out he only jogs */
+#define EASY_PACE 2.8f          /* m/s */
+#define WATCH_WITHIN 5.0f       /* m from where the ball will land */
+#define WATCH_PACE 4.5f         /* m/s: faster than this he looks where he is going */
 #define MARK_LEAD 0.8f          /* s: how early a marker drops off a man running at goal */
 #define RUN_MOST (AI_SPEED * 1.1f)  /* quick counties and roles run a little over AI_SPEED */
 #define CPU_CARRY_SPEED 7.6f
@@ -2323,6 +2329,20 @@ float game_arrive_speed(const GameState *game, float speed, float distance)
     return fminf(speed, 0.6f + sqrtf(2.0f * RUN_ARRIVE_BRAKE * fmaxf(distance - 0.6f, 0.0f)));
 }
 
+/* How fast a man off the ball needs to run. Real hurlers cover 98 to 125 m a minute, only about one metre in six of
+ * it above 17 km/h (REAL_MATCH_STATS.md): the men by the ball, or where it is coming down, go flat out and the rest
+ * of the field jogs. */
+static float off_ball_pace(const GameState *game, const GamePlayer *m)
+{
+    float land_x = game->ball.x, land_z = game->ball.z, away, loose = game->ball_team < 0 ? LOOSE_BALL_WIDER : 0.0f;
+    /* Both sides run for a puck-out, from the swing until it is won. */
+    if (game->kickout_in_progress || (game->ball_team >= 0 && game->players[game->ball_team][game->ball_player].action == GAME_ACT_KICKOUT))
+        return RUN_MOST;
+    if (game->ball_team < 0 && game->ball.height > 2.0f) ball_landing_position(game, &land_x, &land_z);
+    away = fminf(hypotf(m->x - game->ball.x, m->z - game->ball.z), hypotf(m->x - land_x, m->z - land_z));
+    return RUN_MOST - (RUN_MOST - EASY_PACE) * clampf((away - loose - ALL_OUT_WITHIN) / (EASY_BEYOND - ALL_OUT_WITHIN), 0.0f, 1.0f);
+}
+
 /* #1045: nobody goes from standing to a sprint, or turns about, between two frames. The planners say
  * where a player would be if he could; this holds the change in his velocity to what legs can do.
  * One pass after every planner, so two writers in a tick cannot add their steps. Left alone: humans,
@@ -2335,7 +2355,7 @@ static void apply_running_inertia(GameState *game, float delta_time)
         for (player = 0; player < GAME_TEAM_SIZE; ++player) {
             GamePlayer *m = &game->players[team][player];
             int capped = 0;
-            float want_x, want_z, want, dvx, dvz, dv, most, vx, vz, v;
+            float want_x, want_z, want, pace, dvx, dvz, dv, most, vx, vz, v;
             if (m->off || player_busy(m) || human_controls(game, team, player)) continue;
             if (game->ball_team == team && game->ball_player == player) continue;
             if (game->pickup_team == team && game->pickup_player == player) continue;
@@ -2345,7 +2365,8 @@ static void apply_running_inertia(GameState *game, float delta_time)
             want_z = (m->z - m->last_z) / delta_time;
             want = sqrtf(want_x * want_x + want_z * want_z);
             if (want > 2.5f * AI_SPEED) continue;       /* placed there, not running */
-            if (want > RUN_MOST) { want_x *= RUN_MOST / want; want_z *= RUN_MOST / want; want = RUN_MOST; capped = 1; }
+            pace = game->restart_pending ? RUN_MOST : off_ball_pace(game, m);
+            if (want > pace) { want_x *= pace / want; want_z *= pace / want; want = pace; capped = 1; }
             /* Positions far from the origin round the velocity, and feeding that back would drift. */
             vx = m->vel_x;
             vz = m->vel_z;
@@ -2369,6 +2390,24 @@ static void apply_running_inertia(GameState *game, float delta_time)
             m->z = clampf(m->last_z + vz * delta_time, 1.0f, GAME_PITCH_WIDTH - 1.0f);
             if (v > 1.2f) { m->facing_x = vx / v; m->facing_z = vz / v; }
             m->movement = clampf(v / AI_SPEED, 0.0f, 1.0f);
+        }
+}
+
+/* A man standing or jogging where the ball is coming down has turned to watch it in, so he is not caught blind. */
+static void watch_the_ball_in(GameState *game)
+{
+    float land_x, land_z;
+    int team, player;
+    if (!game->tactical_ai || game->ball_team >= 0 || game->restart_pending) return;
+    ball_landing_position(game, &land_x, &land_z);
+    for (team = 0; team < 2; ++team)
+        for (player = 0; player < GAME_TEAM_SIZE; ++player) {
+            GamePlayer *m = &game->players[team][player];
+            float dx = game->ball.x - m->x, dz = game->ball.z - m->z, d = hypotf(dx, dz);
+            if (m->off || player_busy(m) || human_controls(game, team, player) || d < 1.0f) continue;
+            if (hypotf(land_x - m->x, land_z - m->z) > WATCH_WITHIN || hypotf(m->vel_x, m->vel_z) > WATCH_PACE) continue;
+            m->facing_x = dx / d;
+            m->facing_z = dz / d;
         }
 }
 
@@ -5345,6 +5384,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
     }
 
     apply_running_inertia(game, delta_time);
+    watch_the_ball_in(game);
     carry_shoves(game, delta_time);
     keep_bodies_apart(game, delta_time);
     any_pickup = home.pickup || (away_in && away.pickup);

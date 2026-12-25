@@ -1380,6 +1380,34 @@ static void test_jockey_holds_goal_side(void)
     assert(game.players[0][game.selected_player].x < game.players[1][9].x);
 }
 
+/* Only the men near the ball, or where it is coming down, run hard. The far side of the field jogs. */
+static void test_far_men_do_not_sprint(void)
+{
+    GameState game;
+    int tick, team, i, far_n = 0, far_fast = 0, near_n = 0, near_fast = 0, seed;
+    for (seed = 1; seed <= 4; ++seed) {
+        game_init(&game);
+        game.rng = 0x5151u + (uint32_t)seed;
+        game.tactical_ai = 1;
+        for (tick = 0; tick < 60 * 90; ++tick) {
+            game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+            if (tick < 300 || game.restart_pending || game.ball_team < 0) continue;     /* somebody has it, in play */
+            for (team = 0; team < 2; ++team)
+                for (i = 1; i < GAME_TEAM_SIZE; ++i) {
+                    const GamePlayer *m = &game.players[team][i];
+                    float away = hypotf(m->x - game.ball.x, m->z - game.ball.z), v = hypotf(m->vel_x, m->vel_z);
+                    if (m->off || (game.ball_team == team && game.ball_player == i)) continue;
+                    if (away > 50.0f) { far_n++; far_fast += v > 5.0f; }
+                    else if (away < 12.0f) { near_n++; near_fast += v > 5.0f; }
+                }
+        }
+    }
+    printf("off the ball: past 50 m from it %.1f%% of men run hard, within 12 m %.1f%%\n", 100.0 * far_fast / far_n, 100.0 * near_fast / near_n);
+    assert(far_n > 5000 && near_n > 5000);
+    assert(far_fast * 10 < far_n);
+    assert(near_fast * 3 > near_n);
+}
+
 static void test_stamina_limits_a_long_sprint(void)
 {
     GameState game;
@@ -2622,6 +2650,7 @@ int main(void)
     test_cpu_takes_goal_opportunity();
     test_cpu_can_take_a_point_attempt();
     test_runners_have_inertia();
+    test_far_men_do_not_sprint();
     test_tackle_wins_possession();
     test_cpu_tackles_home_carrier_after_closing_down();
     test_kick_curve_changes_ball_lateral_path();
