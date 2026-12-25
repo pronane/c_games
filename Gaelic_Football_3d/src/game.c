@@ -7,6 +7,7 @@
 #include "ball_physics.h"
 #include "ai_adapter.h"
 
+#include "../../shared/sports_core/portable_math.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -3200,13 +3201,13 @@ static int defenders_back(const GameState *game, int att, float radius)
 /* Angle round the arc from straight in front of the posts, + towards +z. */
 static float arc_angle(int att, float x, float z)
 {
-    return atan2f(z - GAME_PITCH_WIDTH * 0.5f, fmaxf(fabsf(goal_x_of(att) - x), 0.5f));
+    return am_atan2f(z - GAME_PITCH_WIDTH * 0.5f, fmaxf(fabsf(goal_x_of(att) - x), 0.5f));
 }
 
 static void arc_point(int att, float angle, float radius, float *x, float *z)
 {
-    *x = goal_x_of(att) - (att == 0 ? 1.0f : -1.0f) * cosf(angle) * radius;
-    *z = clampf(GAME_PITCH_WIDTH * 0.5f + sinf(angle) * radius, 3.0f, GAME_PITCH_WIDTH - 3.0f);
+    *x = goal_x_of(att) - (att == 0 ? 1.0f : -1.0f) * am_cosf(angle) * radius;
+    *z = clampf(GAME_PITCH_WIDTH * 0.5f + am_sinf(angle) * radius, 3.0f, GAME_PITCH_WIDTH - 3.0f);
 }
 
 static void update_arc_spell(GameState *game, float delta_time)

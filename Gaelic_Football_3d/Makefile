@@ -227,6 +227,7 @@ test: core-tests fixed-step-tests difficulty-tests pad-tests gov-tests gov-guard
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/ball_physics_tests.c ../shared/sports_core/ball_physics.c -lm -o ball_physics_tests && ./ball_physics_tests --check ../shared/sports_core/contracts/ball_physics_vectors.json && ./ball_physics_tests --params ../shared/sports_core/params
 	python3 ../shared/sports_core/tests/test_ball_physics_vectors.py
 	python3 ../shared/sports_core/tests/check_no_rule_leakage.py
+	python3 ../shared/sports_core/tests/check_portable_sim_math.py
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/contest_impulse_tests.c ../shared/sports_core/contest_impulse.c -lm -o contest_impulse_tests && ./contest_impulse_tests --check ../shared/sports_core/contracts/contest_impulse_vectors.json && ./contest_impulse_tests --params ../shared/sports_core/params/contest_gaelic.txt
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/goal_defence_tests.c ../shared/sports_core/goal_defence.c ../shared/sports_core/gaelic_keeper.c ../shared/sports_core/aussie_goal_line.c ../shared/sports_core/sports_sim_adapter.c ../shared/sports_core/ball_physics.c -lm -o goal_defence_tests && ./goal_defence_tests
 	$(CC) -std=c99 -Wall -Wextra -Isrc -I../shared/gaa tests/motion_tests.c src/motion_match.c ../shared/arena_motion/arena_motion.c ../shared/arena_motion/learned_match.c -lm -o motion_tests && ./motion_tests
