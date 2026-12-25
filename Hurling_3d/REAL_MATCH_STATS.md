@@ -1,0 +1,77 @@
+# Real hurling in numbers, and how our matches compare
+
+Asked for by the owner on 24 Dec 2026: use research on recent seasons to build statistics, and how plays work, that feed the game.
+
+Measure ours with `make match-stats`. It is a report, not a gate.
+
+**How to compare.** A real match is 70 minutes. Ours is two five-minute halves on a sped-up clock, so totals differ on purpose. Compare the shares and rates, not the totals.
+
+## The table
+
+Real figures are senior inter-county, 2026 season, 92 games [1], unless marked. Ours are computer-v-computer matches of ten minutes: 150 before, 100 now.
+
+| | Real | Ours before | Ours now | |
+|---|---|---|---|---|
+| Puck-outs that go long | 55.4% | 9.9% | 57.2% | fixed |
+| Puck-outs that go short | 36.4% | 46.8% | 35.0% | fixed |
+| Own puck-outs kept, all | 70.7% | 81.4% | 70.8% | fixed |
+| Own long puck-outs kept | 50.4% | 46.5% | 56.4% | close |
+| Scored after keeping a long one | 44.0% | 39.1% | 40.5% | close |
+| Scored after keeping a short one | 24.2% | 42.0% | 43.5% | **far too easy** |
+| Shots that score | 60.2% | 61.7% | 60.6% | right |
+| Open-play shots that score | 54.9% | 59.7% | 58.5% | close |
+| Frees: possessions that win one | about 18% | 2.3% | 2.2% | **far too few** |
+| Shots from placed balls | 26.5% | 0.8% | 0.7% | **far too few** |
+| Passes struck with the hurley | 63% | 12.6% | 13.8% | **far too few** |
+| Passes in a possession | 1.87 | 2.73 | 2.37 | nearer |
+| Possessions that end in a shot | about 53% | 72.2% | 69.8% | too many |
+| Goals as a share of scores | about 7% | 10.5% | 11.4% | a little high |
+| Metres a minute, by line [2] | 98 to 125 | 242 to 290 | 242 to 288 | **over twice as far** |
+| Top speed [2] | about 31 km/h | 39.6 km/h | 39.5 km/h | **too fast** |
+
+"About" marks a figure worked out from the report's own averages: possessions 145 a game for both teams, 77 shots, 25.9 frees, 3.06 goals. Short, medium and long are not given in metres in the report. We read short as inside the 45 m line and long as past the 65 m line.
+
+## How plays work
+
+- **Where scores start.** 52.5% from a turnover, 47.5% from a puck-out [1]. A team's own puck-outs give 31 to 35% of its scores, the other side's 13 to 15% [1].
+- **Long against short.** A long puck-out is a coin toss, but the winner scores 44% of the time. A short one is kept, but scores 24% of the time, because there is a whole side to play through [1]. An earlier study found the same: 0.59 points for each long puck-out, 0.41 mid-range, 0.24 short [3].
+- **Pressed or not.** Limerick, pressed high, went short to a back to play through the lines, then long to a tall half-forward when space opened. A team-mate switched wings to pull the marker out of his way [4].
+- **The breaking ball decides it.** In the first half of the 2024 final Clare won 13 of Cork's 14 long puck-outs, 11 of 12 on the break. Cork scored nothing from puck-outs in that half [5].
+- **A sweeper kills direct ball.** In the 2025 final Tipperary played a spare man in front of goal behind tight full-backs. In the second half Cork had 36 possessions, lost 29 and scored 0-2; Tipperary took 3-8 straight from those turnovers [6].
+- **How the ball is lost.** Misplaced struck passes and tackles make up almost half, 50-50 balls 11.8%, sidelines 7.5% [1]. Just over half of all possessions end in a turnover [1].
+- **Long deliveries get riskier the further back they start.** Kept 33% from behind the 45, 42% from 45 to 55 m, 58% from 55 to 65 m, 73% between the 65s (5,297 passes, 2017 to 2019) [3].
+- **Shooting.** 72 to 78% score from the best central zone at the top level, 54 to 64% from the next one out [1]. In 2020 six of ten counties took over 40% of their shots from outside the 65 [3].
+- **Winners.** 42 shots to 34, two goals to one, half their possessions lost against 57.5% [1].
+- **Late goals.** 60% come after half-time and over a third in the last quarter [1].
+- **Running.** Half-backs and midfield cover most, about 9.1 km. Full-backs and full-forwards about 7.1 km. About one metre in six is above 17 km/h [2].
+
+## How it has changed
+
+| | |
+|---|---|
+| 2010 final | 48 hand passes tried, 36 struck passes [7] |
+| 2020 final | 85 hand passes tried, 104 struck passes [7] |
+| 2020 championship | 2.4 goals a game [7] |
+| 2023 championship | 3.55 goals a game [7] |
+| 2026, 92 games | 100 hand passes, 169 struck passes, 3.06 goals [1] |
+
+Rucks fell from 18.5 a game in January 2026 to 6.3 in July [1], so summer hurling is the one to copy.
+
+## What to change next, in order
+
+1. **Frees.** About one a match here; the real rate would be about seven. Aggressive fouls are 87% of them. Needs the owner: more frees means more stoppages and more points from placed balls.
+2. **Struck passes.** Real teams strike 63% of passes, ours 14%. Needs the owner: he asked for passes under 12 m by hand, so this means more 20 to 40 m passes, which are lost more often.
+3. **Pace.** Everyone sprints. Slowing the men away from the ball touches everything else, so it goes last.
+4. **Building from a short puck-out** scores almost twice as often as it should.
+
+## Sources
+
+1. GAA Games Intelligence Unit, 2026 Hurling Season Analysis: https://www.gaa.ie/api/images/image/upload/t_q-best/prd/q9e6wx6oqfsl0m7yel8z.pdf
+2. The Between-Competition Running Demands of Elite Hurling Match-Play (50 players, 34 games, 2017 to 2020): https://pmc.ncbi.nlm.nih.gov/articles/PMC8621312/
+3. Irish Examiner on studies by S. Flynn (2017 to 2019) and by O'Brien, Martin and Bradley (77 games, 2018 to 2020): https://www.irishexaminer.com/sport/gaa/arid-40318484.html
+4. Irish Times, Munster final 2025: https://www.irishtimes.com/sport/gaelic-games/2025/06/03/munster-final-tactical-analysis-cork-must-be-sharper-with-puckouts-against-limerick/
+5. Irish Times, All-Ireland final 2024: https://www.irishtimes.com/sport/gaelic-games/2024/07/23/tactical-analysis-clare-got-their-numbers-right-but-its-hard-to-measure-sheer-magic/
+6. Irish Times, All-Ireland final 2025: https://www.irishtimes.com/sport/gaelic-games/2025/07/22/how-tipperary-capitalised-on-corks-chronic-lack-of-flexibility-to-take-all-ireland-title/
+7. Irish Times, scoring rates, May 2024: https://www.irishtimes.com/sport/gaelic-games/2024/05/18/buckle-up-dont-blink-how-hurling-scoring-rates-continue-to-rise/
+
+Read through a summary of each page, not every page of each source. Three more academic papers could not be opened.

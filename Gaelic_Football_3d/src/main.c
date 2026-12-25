@@ -372,6 +372,8 @@ typedef struct {
     float plantX[2], plantZ[2];
     int plantOn[2];
     float plantWeight[2];
+    float freeX, freeZ;            /* where he is drawn from the ball while he takes a free: back, then on to it */
+    int freeOn;
     float gait;                    /* running cycle, 0..1, left foot lands at 0 (#1045) */
     float gaitWeight;              /* how much of the drawn legs is the gait */
     int squared, unwinding;        /* GAA-1101: facing the ball while he moves another way */
@@ -1066,7 +1068,7 @@ static float fightingForIt(const GamePlayer *p)
 static int kickTakeFor(int team, int idx, const GamePlayer *p, int *left)
 {
     static int review = -1;
-    int foot = idx % 4 == 3, take = KICK_RUN;
+    int foot = game_left_footed(idx), take = KICK_RUN;
     float dir = team == 0 ? 1.0f : -1.0f, ahead = team == 0 ? GAME_PITCH_LENGTH - p->x : p->x, side, wide;
     if (review < 0) review = getenv("GF_KICK_REVIEW") != NULL || getenv("GF_KICK_ONE") != NULL;
     *left = 0;
@@ -1084,12 +1086,84 @@ static int kickTakeFor(int team, int idx, const GamePlayer *p, int *left)
     return take;
 }
 
+/* ---- Taking a free out of the hands (drawing only). He stands off the ball at an angle with it at his chest,
+ * looks at the posts, runs on to it and swings through: a right-footed man from his left, a left-footed one from
+ * his right. The whole of the captured kick is played at its own pace, timed back from the moment of contact. */
+#define FREE_BACK 2.5f              /* metres off the ball */
+#define FREE_BACK_PLAYED 1.1f       /* when a person is kicking nobody knows when he will */
+#define FREE_ANGLE 0.50f            /* radians to the side of straight back */
+#define FREE_RUN_UP 1.02f           /* seconds from the first step to the ball */
 static int ballOnTheGrass(int team, int idx);
+static float yawOf(float dx, float dz);
+static int freeFromHands(int team, int idx)
+{
+    const GamePlayer *p = &game.players[team][idx];
+    if (!useMeshy || !haveModel || idx == 0 || clipIdx[KICK_CLIPS[KICK_LONG].clip] < 0) return 0;
+    if (p->action == GAME_ACT_FREE_KICK) return 1;
+    return p->action == GAME_ACT_NONE && game.restart_pending && game.restart_type == GAME_RESTART_FREE &&
+           game.ball_team == team && game.ball_player == idx && !ballOnTheGrass(team, idx) &&
+           !(game.mark_play_on && game.mark_clock > 13.4f);     /* arm still up for the mark */
+}
+/* Seconds until his boot meets the ball; less than nothing once it has. */
+static float freeCountdown(int team, int idx)
+{
+    const GamePlayer *p = &game.players[team][idx];
+    float contact = game_action_contact(GAME_ACT_FREE_KICK);
+    if (p->action == GAME_ACT_FREE_KICK) return contact - p->action_time;
+    return game.human_team[team] ? 9.0f : fmaxf(game_free_wait(&game) - game.restart_time, 0.0f) + contact;
+}
+static int freeLeftFoot(int idx) { return game_left_footed(idx) && clipIdx[KICK_CLIPS[KICK_LONG].left] >= 0; }
+/* The way he is looking: at the posts, opened a little towards the side he comes from. */
+static float freeYaw(int team, int idx)
+{
+    const GamePlayer *p = &game.players[team][idx];
+    float gx = (team == 0 ? GAME_PITCH_LENGTH : 0.0f) - p->x, gz = HW - p->z;
+    if (p->action == GAME_ACT_FREE_KICK && fabsf(p->release_dx) + fabsf(p->release_dz) > 0.2f) { gx = p->release_dx; gz = p->release_dz; }
+    return yawOf(gx, gz) + (freeLeftFoot(idx) ? 0.16f : -0.16f) * Clamp(freeCountdown(team, idx) / 0.4f, 0.0f, 1.0f);
+}
+static void freeStance(AnimState *s, int team, int idx, float dt)
+{
+    float left = 0.0f, back = 0.0f, wx = 0.0f, wz = 0.0f, dx, dz, d, most;
+    s->freeOn = freeFromHands(team, idx);
+    if (s->freeOn) {
+        const GamePlayer *p = &game.players[team][idx];
+        float gx = (team == 0 ? GAME_PITCH_LENGTH : 0.0f) - p->x, gz = HW - p->z, l = fmaxf(sqrtf(gx * gx + gz * gz), 0.1f);
+        float a = freeLeftFoot(idx) ? FREE_ANGLE : -FREE_ANGLE, ux, uz;
+        int person = game.human_team[team];
+        left = freeCountdown(team, idx);
+        back = left > 0.0f ? (person ? FREE_BACK_PLAYED : FREE_BACK) *
+                             powf(Clamp(left / (person ? game_action_contact(GAME_ACT_FREE_KICK) : FREE_RUN_UP), 0.0f, 1.0f), 1.25f) : 0.0f;
+        gx /= l; gz /= l;
+        ux = gx * cosf(a) - gz * sinf(a);
+        uz = gx * sinf(a) + gz * cosf(a);
+        wx = -ux * back;
+        wz = -uz * back;
+        if (left < 0.0f) { float on = 0.45f * am_smoothstep(-left / 0.35f); wx = gx * on; wz = gz * on; }    /* carried on by the kick */
+        if (left < FREE_RUN_UP && hypotf(s->freeX, s->freeZ) > back * 0.6f) { s->freeX = wx; s->freeZ = wz; return; }
+    }
+    /* he walks back to his mark, and drifts back into play afterwards */
+    dx = wx - s->freeX; dz = wz - s->freeZ;
+    d = sqrtf(dx * dx + dz * dz);
+    most = (s->freeOn ? 2.1f : 1.6f) * dt;
+    if (d <= most || dt <= 0.0f) { s->freeX = wx; s->freeZ = wz; }
+    else { s->freeX += dx / d * most; s->freeZ += dz / d * most; }
+}
 static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, float dt, int *clip, float *t)
 {
     int carrying = game.ball_team == team && game.ball_player == idx && !ballOnTheGrass(team, idx);
     int keeper = idx == 0;
     s->useBounce = 0;
+    if (s->freeOn) {
+        const KickTake *k = &KICK_CLIPS[KICK_LONG];
+        float left = freeCountdown(team, idx);
+        if (left < FREE_RUN_UP || s->speed < 0.5f) {
+            *clip = freeLeftFoot(idx) ? k->left : k->clip;
+            if (left >= FREE_RUN_UP) *t = 0.16f + 0.12f * sinf((float)GetTime() * 1.7f);    /* ball at his chest, settling himself */
+            else if (left > 0.0f) *t = k->contact - left;
+            else *t = fminf(k->contact - left * 1.05f, 2.15f);
+            return;
+        }
+    }
     if (p->action == GAME_ACT_BOUNCE && clipBounce >= 0 && (useMeshy || s->speed < 1.15f)) {
         /* Dedicated GAA bounce clip (running mz_bounce or stationary bounce take). */
         float n = (float)(ANIM_FRAMES(anims[clipBounce]) - 1) / ANIM_FPS;
@@ -2938,6 +3012,22 @@ static void runGait(AnimState *s, int clip)
     }
 }
 
+/* A free: eyes on the posts, then head down over the ball until it is gone, then up after it. */
+static void freeHead(AnimState *s, int team, int idx)
+{
+    float left = freeCountdown(team, idx), most, up, env = 1.0f - am_smoothstep((-left - 0.47f) / 0.10f);
+    Quaternion level;
+    Vector3 look;
+    if (boneHead < 0 || clipIdx[C_IDLE] < 0 || env <= 0.0f) return;
+    level = clipPose(C_IDLE, 0.0f)[boneHead].rotation;
+    look = Vector3RotateByQuaternion((Vector3){ 0, 0, 1 }, QuaternionMultiply(s->pose[boneHead].rotation, QuaternionInvert(level)));
+    up = asinf(Clamp(look.y, -1.0f, 1.0f));
+    most = left > 0.0f ? Lerp(-0.50f, 0.06f, am_smoothstep((left - 0.35f) / 0.35f)) : Lerp(-0.50f, 0.14f, am_smoothstep((-left - 0.06f) / 0.24f));
+    if (up > most)
+        rotateSubtreeAboutBone(s->pose, boneNeck >= 0 ? boneNeck : boneHead,
+                               QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, fminf(up - most, 1.1f) * env));
+}
+
 /* #1046: bring the captured running kick down to the grass and shape the trunk to the kick. The
  * clip hops high and folds forward after the strike; TV reference has the standing foot on or just
  * off the ground and the trunk leaning back, further the longer the kick. */
@@ -2949,6 +3039,7 @@ static void shapeKick(AnimState *s)
     Vector3 chest;
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneSpine < 0 || boneSpine1 < 0 || boneFootL < 0 || boneFootR < 0) return;
     p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (s->freeOn && s->poseClip >= C_MZ_0) { freeHead(s, idx / GAME_TEAM_SIZE, idx % GAME_TEAM_SIZE); return; }
     if (p->action != GAME_ACT_KICK) return;
     t = p->action_time;
     low = fminf(s->pose[boneFootL].translation.y, s->pose[boneFootR].translation.y);
@@ -3401,6 +3492,7 @@ static Vector3 actionVisualOffsetFor(const AnimState *s, int clip, float yaw, in
     idx = (int)(s - as);
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return (Vector3){ 0, 0, 0 };
     if (action == GAME_ACT_NONE) return (Vector3){ 0, 0, 0 };
+    if (s->freeOn && action == GAME_ACT_FREE_KICK) return (Vector3){ 0, 0, 0 };     /* freeStance() moves him */
     if (action == GAME_ACT_FALL) return (Vector3){ 0, 0, 0 };       /* he gets up where he fell, on top of the ball */
     path = actionPathForClip(clip);
     if (!path) return (Vector3){ 0, 0, 0 };
@@ -3527,7 +3619,7 @@ static int kickingFootForState(const GamePlayer *p, const AnimState *s)
                    ? actionFoot[p->action] : (boneFootR >= 0 ? boneFootR : boneFootL);
     if (!s || !s->poseValid || boneFootL < 0 || boneFootR < 0) return fallback;
     if (p && p->action == GAME_ACT_SOLO && s->soloFoot && s->gaitWeight > 0.5f) return s->soloFoot - 1;
-    if (p && p->action == GAME_ACT_KICK && s->poseClip != C_KICK_RUN && s->poseClip >= C_MZ_0 && kickStandingSide(s->poseClip) >= 0)
+    if (p && (p->action == GAME_ACT_KICK || (p->action == GAME_ACT_FREE_KICK && s->freeOn)) && s->poseClip != C_KICK_RUN && s->poseClip >= C_MZ_0 && kickStandingSide(s->poseClip) >= 0)
         return kickStandingSide(s->poseClip) ? boneFootL : boneFootR;
     if (s->poseClip == C_SOLO_LEFT) return boneFootL;
     if (s->poseClip == C_SOLO) return boneFootR;
@@ -3638,6 +3730,8 @@ static Vector3 carriedBall(int team, int idx)
     if (p->action == GAME_ACT_KICKOUT || p->action == GAME_ACT_GROUND_KICK ||
         (p->action == GAME_ACT_FREE_KICK && ACTION_CLIPS[GAME_ACT_FREE_KICK].clip == C_KICK_PLACE))
         return placedBall(s, p, p->action);
+    base.x += s->freeX;
+    base.z += s->freeZ;
     return Vector3Add(base, actionVisualOffset(s, s->poseClip, poseYaw(s, p)));
 }
 static Vector3 carriedBallRaw(int team, int idx)
@@ -6276,6 +6370,9 @@ static void drawWorld(float dt)
             AnimState *s = &as[team * GAME_TEAM_SIZE + i];
             float px, pz;
             interpPlayerPos(team, i, &px, &pz);
+            freeStance(s, team, i, dt);
+            px += s->freeX;
+            pz += s->freeZ;
             float dx = px - s->lastX, dz = pz - s->lastZ;
             float sp = dt > 0 ? sqrtf(dx * dx + dz * dz) / dt : 0;
             float face, err, maxw;
@@ -6287,6 +6384,7 @@ static void drawWorld(float dt)
             if (hiddenOff(team, i) || (benchSkip & 2)) { s->handRelaxEnvelope=0; continue; }
             face = yawOf(p->facing_x, p->facing_z);
             if (p->off && s->speed > 0.6f && (dx * dx + dz * dz) > 1e-6f) face = yawOf(dx, dz);
+            if (s->freeOn) face = freeYaw(team, i);
             if (p->action == GAME_ACT_DIVE) face += (float)game.keeper_guess * PI / 2 * (team == 0 ? 1.0f : -1.0f);
             if (!s->yawInit) { s->bodyYaw = s->faceYaw = s->drawFace = face; s->yawInit = 1; }
             face = watchfulFace(s, p, team, i, px, pz, face, dt);
@@ -6319,7 +6417,7 @@ static void drawWorld(float dt)
             int clip; float t;
             desiredClip(team, i, p, s, dt, &clip, &t);
             { double matchT0 = benchMode ? GetTime() : 0.0;
-              matchAction(s, p, game.ball_team == team && game.ball_player == i, &clip, &t);
+              if (!s->freeOn) matchAction(s, p, game.ball_team == team && game.ball_player == i, &clip, &t);
               if (benchMode) tMatch += GetTime() - matchT0; }
             if (p->action == GAME_ACT_NONE && p->jump_time <= 0.0f &&
                 !(game.mark_play_on && game.restart_pending && game.ball_team == team && game.ball_player == i))

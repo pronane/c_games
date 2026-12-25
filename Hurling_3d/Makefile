@@ -135,6 +135,10 @@ $(SIM_LIB): $(SIM_OBJS)
 sim-lib: $(SIM_LIB)
 
 # #1050: what carriers do over ten seeded AI matches, held to the targets proposed on the issue.
+# Report only: AI matches measured the way the GAA measures real ones (REAL_MATCH_STATS.md)
+match-stats: $(SIM_LIB)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -ffp-contract=off -Isrc -Itools -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c tools/match_stats.c $(SIM_LIB) -lm -o build/match_stats && ./build/match_stats
+
 possession-probe: $(SIM_LIB)
 	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -ffp-contract=off -Isrc -I../shared/gaa -I../shared/sports_core -I../shared/arena_motion -I../shared/netplay/c tools/possession_probe.c $(SIM_LIB) -lm -o build/possession_probe && ./build/possession_probe --check
 
@@ -245,4 +249,4 @@ shots: $(TARGET)
 clean:
 	rm -rf build/sim $(SIM_LIB) hurling_3d hurling_3d.exe core_tests core_tests.exe motion_sidecar_tests motion_sidecar_tests.exe sidecar_sim_invariance_tests sidecar_sim_invariance_tests.exe matcher_sim_tests matcher_sim_tests.exe ai_sim_tests ai_sim_tests.exe ai_match_ab ai_match_ab.exe ai_outcome_collect ai_outcome_collect.exe fixed_step_tests fixed_step_tests.exe broadcast_director_tests broadcast_director_tests.exe replay_presentation_tests replay_presentation_tests.exe lower_third_tests lower_third_tests.exe set_piece_tests set_piece_tests.exe period_break_tests period_break_tests.exe presentation_cost presentation_cost.exe gaa_tests gaa_tests.exe difficulty_tests difficulty_tests.exe pad_common_tests pad_common_tests.exe frame_governor_tests frame_governor_tests.exe governor_sim_guard_tests governor_sim_guard_tests.exe grip_contact_tests grip_contact_tests.exe motion_headless motion_headless.exe v2_*.png $(FULL_MATCH_BIN) human_control_tests human_control_tests.exe
 
-.PHONY: sim-lib run shots test core-tests matcher-tests ai-tests human-control-tests sidecar-tests fixed-step-tests test-motion-model test-full-match full-match-capture-tests broadcast-presentation-tests club-profile-tests my-club-tests asset-provenance-tests clean tactical-map-camera-tests
+.PHONY: sim-lib run shots test core-tests matcher-tests ai-tests human-control-tests sidecar-tests fixed-step-tests test-motion-model test-full-match full-match-capture-tests broadcast-presentation-tests club-profile-tests my-club-tests asset-provenance-tests match-stats clean tactical-map-camera-tests
