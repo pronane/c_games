@@ -9,10 +9,9 @@
  *   aerial    — high chase, behind and above the ball
  *   tactical  — near top-down view of the whole shape
  *
- * The broadcast shot frames dynamically: it widens for spread play, long
- * kicks and restarts, and tightens for contests — the openness model from the
- * gaelic_football_3d broadcast work. Mouse-wheel zoom nudges it and recentres
- * after 3 s idle.
+ * Every view moves its lens to widen for long kicks and tighten for contests, and
+ * never jumps while the ball is in play: position, aim and lens are all speed-limited.
+ * Mouse-wheel zoom nudges it and recentres after 3 s idle.
  */
 import * as THREE from 'three';
 import { FIELD, FreeKick, MatchState } from '../rules/types';
@@ -21,6 +20,7 @@ import { attackGoalX, clampInside } from '../rules/field';
 import { enforceFraming, SAFE_MARGIN, type FitSubject } from './framing';
 import {
   createSpectatorCamState, stepSpectatorCamera, CONTROLLED_REACH, SPECTATOR_LANE,
+  fitSpectatorFov, lensRise, comingDrop,
   type PlayView, type SpectatorCamState, type SpectatorPref,
   type SpectatorVec3,
 } from './spectatorCamera';
@@ -68,6 +68,25 @@ const CELEBRATION_WIDEN = 0.5;
 const SET_SHOT_BACK = 14;
 const SET_SHOT_HEIGHT = 3.8;
 
+/** The views the player can pick besides the television one. `width` is metres of ground across at the ball. */
+const FOLLOW: Record<Exclude<ViewName, 'broadcast'>, { back: number; y: number; ahead: number; width: number }> = {
+  wing: { back: 0, y: 27, ahead: 0, width: 50 },
+  behind: { back: 15.5, y: 8.5, ahead: 6, width: 27 },
+  aerial: { back: 26, y: 30, ahead: 2, width: 46 },
+  tactical: { back: 0, y: 88, ahead: 0, width: 133 },
+};
+/** How fast the camera may swing round behind the ball, radians a second. */
+const SWING_RATE = 1.5;
+/** Limits on its travel, metres a second. A long kick leaves the boot at about 27. */
+const FOLLOW_SPEED = 45;
+const FOLLOW_AIM_SPEED = 140;
+/** The chase views stay this close to the boundary, in front of the stands, metres. */
+const CHASE_OUTSIDE = 3;
+/** Ball moved this far in one frame: it has been put somewhere else, so cut, metres. */
+const CUT_METRES = 20;
+/** Nothing closer to the lens than this may hold it open, metres. */
+const FIT_DEPTH = 6;
+
 export class BroadcastCamera {
   camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'broadcast';
@@ -81,8 +100,8 @@ export class BroadcastCamera {
     return this.mode === 'setShot' && (!!state.freeKick?.isSetShot || this.setShotCut !== null);
   }
   private setShotCut: FreeKick | null = null;
-  private chaseDir = new THREE.Vector2(1, 0);
-  private openness = 0.12;
+  /** Which way the chase views look, radians, and where the ball was last frame. Null: cut on the next one. */
+  private follow: { swing: number; x: number; z: number; view: ViewName } | null = null;
   private heldDistance = 0;
   private fitHold = 0;
   private shotKey = '';
@@ -106,7 +125,7 @@ export class BroadcastCamera {
     this.heldDistance = 0;
     this.fitHold = 0;
     this.shotKey = '';
-    this.chaseDir.set(1, 0);
+    this.follow = null;
   }
 
   setMode(mode: CameraMode): void {
@@ -152,39 +171,11 @@ export class BroadcastCamera {
       return;
     }
     this.spectatorCam = null;
-    const ballSpeed = Math.hypot(b.vx ?? 0, b.vz ?? 0);
-    if (ballSpeed > 2) {
-      this.chaseDir.set(b.vx, b.vz).normalize();
+    if (this.mode === 'broadcast' && this.view !== 'broadcast') {
+      this.updateFollow(dt, state, this.view, controlled);
+      return;
     }
-    const dirX = this.chaseDir.x;
-    const dirZ = this.chaseDir.y;
-
-    // --- dynamic framing: how spread / aerial / restart-ish is the play?
-    this.zoomIdleT += dt;
-    if (this.zoomIdleT > 3) this.zoomOffset *= Math.exp(-dt * 1.5);
-    {
-      const d2: number[] = [];
-      for (const p of state.players) {
-        if (p.onBench) continue;
-        d2.push((p.x - b.x) ** 2 + (p.z - b.z) ** 2);
-      }
-      d2.sort((a, c) => a - c);
-      let sum = 0;
-      const n = Math.min(6, d2.length);
-      for (let i = 0; i < n; i++) sum += Math.sqrt(d2[i]);
-      const spread = Math.min(1, n > 0 ? sum / n / 26 : 0);
-      const flight =
-        Math.min(1, Math.max(0, (ballSpeed - 5) / 20)) * 0.4 + (b.y > 2.6 ? 0.18 : 0);
-      const ph = state.phase;
-      const restart =
-        ph === 'kickIn' || ph === 'centreBallUp' || ph === 'ballUp' || ph === 'throwIn'
-          ? 0.42
-          : ph === 'freeKick'
-            ? 0.18
-            : 0;
-      const target = THREE.MathUtils.clamp(spread * 0.45 + flight + restart + this.zoomOffset, 0, 1.15);
-      this.openness += (target - this.openness) * Math.min(1, dt * 1.9);
-    }
+    this.follow = null;
 
     if (this.mode === 'celebration') {
       this.celebrationT += dt;
@@ -212,7 +203,7 @@ export class BroadcastCamera {
         Math.cos(ang) * 26
       );
       if (!party) this.lookAt.lerp(new THREE.Vector3(gx - side * 10, 3, 0), Math.min(1, dt * 2.4));
-    } else if (this.mode === 'setShot') {
+    } else {
       const goalX = attackGoalX(state.freeKick?.team ?? 0, state.ends);
       const dir = Math.sign(goalX - b.x) || 1;
       const fk = state.freeKick;
@@ -241,43 +232,6 @@ export class BroadcastCamera {
         this.desired.set(b.x - dir * 16, 9.5, b.z * 0.7 + 12);
         this.lookAt.lerp(new THREE.Vector3(goalX, 2, 0), Math.min(1, dt * 1.6));
       }
-    } else if (this.view === 'wing') {
-      // classic high wing: far out, follows the ball with lead
-      const leadX = (b.vx ?? 0) * 0.85;
-      const leadZ = (b.vz ?? 0) * 0.85;
-      const zoom = THREE.MathUtils.clamp(52 - Math.abs(b.z) * 0.14, 38, 56);
-      this.desired.set(
-        b.x * 0.82 + leadX * 0.7 - 6,
-        26 + Math.abs(b.z) * 0.06,
-        Math.max(60, zoom + 34) * (this.camera.position.z >= 0 ? 1 : -1)
-      );
-      this.desired.z = Math.abs(this.desired.z);
-      this.lookAt.lerp(
-        new THREE.Vector3(b.x + leadX, 1.5, b.z + leadZ),
-        Math.min(1, dt * 2.6)
-      );
-    } else if (this.view === 'behind') {
-      // low chase behind the flight of the ball
-      this.desired.set(
-        b.x - dirX * 15.5,
-        8.5,
-        b.z - dirZ * 15.5
-      );
-      this.lookAt.lerp(new THREE.Vector3(b.x + dirX * 14, 1.3, b.z + dirZ * 14), Math.min(1, dt * 3.2));
-    } else if (this.view === 'aerial') {
-      // high chase — reads the whole contest
-      this.desired.set(
-        b.x - dirX * (26 + this.openness * 8),
-        30 + this.openness * 11,
-        b.z - dirZ * (26 + this.openness * 8)
-      );
-      this.lookAt.lerp(new THREE.Vector3(b.x, 0.5, b.z), Math.min(1, dt * 2.6));
-    } else {
-      // tactical, near top-down — the whole shape at once
-      const cx = b.x * 0.55;
-      const cz = b.z * 0.55;
-      this.desired.set(cx, 88, cz + 3);
-      this.lookAt.lerp(new THREE.Vector3(cx, 0, cz), Math.min(1, dt * 3.4));
     }
 
     // Plan a conservative fit BEFORE easing. The live ball has priority;
@@ -334,12 +288,93 @@ export class BroadcastCamera {
     }
     this.camera.lookAt(this.renderedAim);
     this.camera.updateMatrixWorld(true);
+    this.recordVisible(state);
+  }
+
+  /**
+   * Wing, chase, aerial and tactical. The ball is always in the picture; the landing spot, the men in
+   * the contest and the player on the stick are eased into it by the lens. Nothing here moves the
+   * camera to make them fit: that threw it up to 58 m in one frame as a kick rose past head height.
+   */
+  private updateFollow(dtIn: number, state: MatchState, view: Exclude<ViewName, 'broadcast'>, controlled: { x: number; y: number; z: number } | null): void {
+    const dt = THREE.MathUtils.clamp(dtIn, 0, 0.25);
+    const b = state.ball;
+    const shot = FOLLOW[view];
+    this.zoomIdleT += dt;
+    if (this.zoomIdleT > 3) this.zoomOffset *= Math.exp(-dt * 1.5);
+    const cut = !this.follow || this.follow.view !== view || Math.hypot(b.x - this.follow.x, b.z - this.follow.z) > CUT_METRES;
+    const speed = Math.hypot(b.vx, b.vz);
+    let swing = this.follow?.swing ?? (speed > 2 ? Math.atan2(b.vz, b.vx) : b.x > 0 ? Math.PI : 0);
+    if (speed > 2) {
+      const turn = Math.atan2(Math.sin(Math.atan2(b.vz, b.vx) - swing), Math.cos(Math.atan2(b.vz, b.vx) - swing));
+      swing += THREE.MathUtils.clamp(turn * Math.min(1, dt * 3), -SWING_RATE * dt, SWING_RATE * dt);
+    }
+    this.follow = { swing, x: b.x, z: b.z, view };
+    const ux = Math.cos(swing);
+    const uz = Math.sin(swing);
+    // Do not tilt up into the stands just to centre a high ball.
+    const y = view === 'tactical' ? shot.y + b.y : Math.max(shot.y, b.y + 12);
+    if (view === 'wing') {
+      const wing = SPECTATOR_LANE;
+      this.desired.set(THREE.MathUtils.clamp(b.x * 0.85, -wing.x, wing.x), y, THREE.MathUtils.clamp(86 + b.z * 0.06, wing.zMin, wing.zMax));
+      this.lookAt.set(b.x, 1 + b.y * 0.45, b.z - 6 * THREE.MathUtils.clamp((b.z - 45) / 25, 0, 1));
+    } else if (view === 'tactical') {
+      this.desired.set(b.x * 0.55, y, b.z * 0.55 + 3);
+      this.lookAt.set(b.x * 0.55, 0, b.z * 0.55);
+    } else {
+      const spot = clampInside(b.x - ux * shot.back, b.z - uz * shot.back, -CHASE_OUTSIDE);
+      this.desired.set(spot.x, y, spot.z);
+      this.lookAt.set(b.x + ux * shot.ahead, 1 + b.y * 0.45, b.z + uz * shot.ahead);
+    }
+    const towards = (from: THREE.Vector3, to: THREE.Vector3, rate: number, most: number) => {
+      const step = to.clone().sub(from).multiplyScalar(1 - Math.exp(-rate * dt));
+      from.add(step.clampLength(0, most * dt));
+    };
+    if (cut) {
+      this.camera.position.copy(this.desired);
+      this.renderedAim.copy(this.lookAt);
+    } else {
+      towards(this.camera.position, this.desired, 3.5, FOLLOW_SPEED);
+      towards(this.renderedAim, this.lookAt, 6, FOLLOW_AIM_SPEED);
+    }
+    const pos = this.camera.position;
+    const aim = this.renderedAim;
+    const aspect = this.camera.aspect;
+    const ball = [{ x: b.x, y: Math.max(b.y, 0.15), z: b.z }, { x: b.x, y: 0.15, z: b.z }];
+    const nearby = !!controlled && Math.hypot(controlled.x - b.x, controlled.z - b.z) < CONTROLLED_REACH;
+    const looking = aim.clone().sub(pos).normalize();
+    const drop = comingDrop(state) ?? contestContext(state).anchor;
+    const wanted = [
+      { x: drop.x, y: 0.15, z: drop.z },
+      ...contestContext(state).players.map((p) => ({ x: p.x, y: 1, z: p.z })),
+      ...(nearby && controlled ? [controlled] : []),
+    ].filter((p) => new THREE.Vector3(p.x, p.y, p.z).sub(pos).dot(looking) > FIT_DEPTH);
+    const width = shot.width * (1 + this.zoomOffset);
+    const lens = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(width / aspect / 2 / pos.distanceTo(aim))), 9, 70);
+    const want = Math.max(lens, Math.min(75, fitSpectatorFov(pos, aim, wanted, aspect, 0.72, 0.72)));
+    let fov = this.camera.fov;
+    if (cut) fov = want;
+    else if (want > fov) fov = lensRise(fov, want, dt);
+    else fov += (want - fov) * (1 - Math.exp(-0.7 * dt));
+    fov = Math.max(fov, fitSpectatorFov(pos, aim, ball, aspect, 0.76, 0.76));
+    if (Math.abs(fov - this.camera.fov) > 0.001) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.lookAt(aim);
+    this.camera.updateMatrixWorld(true);
+    this.diagnostics.playerExcluded = !!controlled && !nearby;
+    this.recordVisible(state);
+  }
+
+  private recordVisible(state: MatchState): void {
+    const context = contestContext(state);
     const visible = (x: number, y: number, z: number) => {
       const p = new THREE.Vector3(x, y, z).project(this.camera);
       return Number.isFinite(p.x) && Math.abs(p.x) <= 0.9 && Math.abs(p.y) <= 0.9 && Math.abs(p.z) <= 1;
     };
     this.diagnostics.contextPlayers = context.players.length;
-    this.diagnostics.contextVisible = context.players.filter(p => visible(p.x, 1, p.z)).length;
+    this.diagnostics.contextVisible = context.players.filter((p) => visible(p.x, 1, p.z)).length;
     this.diagnostics.landingVisible = visible(context.anchor.x, 0.15, context.anchor.z);
   }
 
@@ -383,15 +418,8 @@ export class BroadcastCamera {
     }
     this.camera.lookAt(this.renderedAim);
     this.camera.updateMatrixWorld(true);
-    const context = contestContext(state);
-    const visible = (x: number, y: number, z: number) => {
-      const pt = new THREE.Vector3(x, y, z).project(this.camera);
-      return Number.isFinite(pt.x) && Math.abs(pt.x) <= 0.9 && Math.abs(pt.y) <= 0.9 && Math.abs(pt.z) <= 1;
-    };
     this.diagnostics.playerExcluded = false;
-    this.diagnostics.contextPlayers = context.players.length;
-    this.diagnostics.contextVisible = context.players.filter((pl) => visible(pl.x, 1, pl.z)).length;
-    this.diagnostics.landingVisible = visible(context.anchor.x, 0.15, context.anchor.z);
+    this.recordVisible(state);
   }
 
   /**
