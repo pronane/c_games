@@ -10,7 +10,9 @@
   5 the advertising ring keeps clear of the dugouts; dugouts sit between the touchline and the stand
   6 GLB + .seats + .json round trip
   7 crowd: seated spectator <= 120 triangles, part / arm channels in TEXCOORD_1, arms marked
-  8 board atlas: one row per sponsor, every name original"""
+  8 board atlas: one row per sponsor, every name original
+  9 v11.53: chairs have backs (as many as the crowd's seats, facing the pitch), aisles have steps and no chairs,
+    each dugout has its club trim and clear ends, the tunnel is open at the front and shares no plane with the wall"""
 from __future__ import annotations
 
 import json
@@ -61,6 +63,25 @@ def main():
             ring = np.array(M["ad_ring"].V)
             near = (ring[:, 2] < 0) & (np.abs(ring[:, 0]) < 13)
             dz = [d["front_z"] for d in info["dugouts"]]
+            backs = M["stand_seats_backs"]
+            uv = np.array(backs.UV).reshape(-1, 4, 2)
+            rec("%s: a chair back for every seat" % name, int(uv[:, 1, 0].sum()) == len(seats),
+                "%d backs, %d seats" % (uv[:, 1, 0].sum(), len(seats)))
+            V, N = np.array(backs.V).reshape(-1, 4, 3), np.array(backs.N).reshape(-1, 4, 3)[:, 0]
+            mid = V.mean(1)
+            rec("%s: the backs face the pitch and stand behind their seats" % name, ((N * -mid).sum(1) > 0).all()
+                and np.allclose(V[:, 2, 1] - V[:, 0, 1], .70))
+            trims = [np.array(M["dugout_trim_" + k].V)[:, 0] for k in ("home", "away")]
+            rec("%s: each dugout wears its own trim, the home club's on the tunnel" % name,
+                trims[0].min() < -12 and trims[0].max() < 3 and trims[1].min() > 5)
+            zt = -(hw + spec.runoff_z)
+            tv = np.array(M["tunnel"].V).reshape(-1, 4, 3)
+            flat = np.ptp(tv[:, :, 2], axis=1) < 1e-6
+            rec("%s: the tunnel shares no plane with the stand's wall and is open at the front" % name,
+                (np.abs(tv[flat][:, 0, 2] - zt) > .02).all()
+                and not ((np.ptp(tv[:, :, 0], axis=1) > 3) & flat & (np.ptp(tv[:, :, 1], axis=1) > 1) & (tv[:, 0, 2] > zt + .5)).any())
+            glass = np.array(M["dugout_glass"].V).reshape(-1, 4, 3)
+            rec("%s: no pane between the camera and the bench" % name, (np.ptp(glass[:, :, 0], axis=1) < .01).all())
             rec("%s: boards keep clear of the dugouts; dugouts behind the touchline" % name,
                 not near.any() and all(-hw - spec.runoff_z < z < -hw for z in dz))
     g = S.preset("ground", sport="gaelic")
