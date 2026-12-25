@@ -81,11 +81,13 @@ export const SPOIL_RADIUS = 2.4;
 /** Chance an evenly matched opponent in the contest spoils a mark. */
 const SPOIL_CHANCE = 0.65;
 /** Added to that when the man under the ball is within range of goal. */
-const DEEP_SPOIL = 0.2;
+const DEEP_SPOIL = 0.5;
 /** The lowest a kick can be marked, metres. */
 export const CHEST_MARK_Y = 1.0;
 /** The highest, metres. */
 export const OVERHEAD_REACH_Y = 2.65;
+/** The law allows 15 m; he bounces it with a stride in hand. */
+const BOUNCE_AT_METRES = 13.5;
 /** He can only fend a man he can see: the cosine of the angle off the way he faces. */
 const FEND_CONE = -0.1;
 const FEND_MIN_PACE = 3;
@@ -427,6 +429,7 @@ export class MatchSim {
       carrierId: carrier ? carrier.id : null,
       liveTime: this.liveTime,
       heldTime: this.heldTime,
+      runMetres: this.runSinceBounce,
       rng: this.rng,
       jobs: this.teamPlan.update(s, dt, this.difficulty),
       decisionObserver: this.decisionObserver,
@@ -560,7 +563,7 @@ export class MatchSim {
       const moved = Math.hypot(carrier.vx, carrier.vz) * dt;
       this.runSinceBounce += moved;
       if (this.runSinceBounce > 0.01) this.engine.onRunMetres(carrier.id, moved);
-      if (this.runSinceBounce > 11.2 || (human.bounce && carrier.id === this.controlledId)) {
+      if (this.runSinceBounce > BOUNCE_AT_METRES || (human.bounce && carrier.id === this.controlledId)) {
         this.runSinceBounce = 0;
         this.engine.onBounce(carrier.id);
         b.y = 0.3;

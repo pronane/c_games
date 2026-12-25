@@ -70,6 +70,9 @@ const MAX_PASS_METRES = 52;
 /** Goal chance worth a set or hurried shot, and worth stopping an open run for. */
 const SHOT_CHANCE_TAKE = 0.36;
 const SHOT_CHANCE_OPEN = 0.44;
+/** After this many metres with the ball a runner looks to get rid of it, more keenly with each step. */
+const LOOK_UP_METRES = 6;
+const LOOK_UP_RATE = 0.18;
 /** A marker this far from his spot runs flat out to it, metres. */
 const SPRINT_TO_MAN = 4;
 /** No more than this many of one side this close to the ball. */
@@ -183,6 +186,8 @@ export interface AiContext {
   liveTime: number;
   /** Seconds the carrier has had the ball in hand. */
   heldTime?: number;
+  /** Metres he has run with it since he took it or last bounced it. */
+  runMetres?: number;
   /** Seeded RNG for deterministic sims. */
   rng: () => number;
   /** Optional #1007 observer; never read by decision logic or RNG. */
@@ -282,7 +287,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    const handballRate = ctx.difficulty === 'afl' ? 0.09 : ctx.difficulty === 'club' ? 0.09 : 0.04;
+    const handballRate = ctx.difficulty === 'afl' ? 0.1 : ctx.difficulty === 'club' ? 0.09 : 0.04;
     if (pressured && ctx.rng() < handballRate * diff.reaction) {
       const mate = bestHandballTarget(p, ctx);
       if (mate) {
@@ -297,7 +302,9 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     }
 
     // In space he carries it; a man on him hurries the kick.
-    const kickRate = standing ? 1 : (pressured ? 0.028 : 0.006) + 0.006 * diff.reaction;
+    // Few run far enough to have to bounce it: the further he goes, the more he looks for a man.
+    const far = Math.min(1, Math.max(0, (ctx.runMetres ?? 0) - LOOK_UP_METRES) / 3);
+    const kickRate = standing ? 1 : (pressured ? 0.028 : 0.006) + 0.006 * diff.reaction + LOOK_UP_RATE * far;
     if ((settled || pressured) && ctx.liveTime > 0.45 && ctx.rng() < kickRate) {
       const target = bestKickTarget(p, ctx);
       intent.wantKick = true;
@@ -621,7 +628,7 @@ export function bestKickTarget(
       const switchPenalty = dx * dir < 0 && minOpp < 12 ? -8 : 0;
       const pressureWeight = ctx.difficulty === 'afl' ? 0.75 : ctx.difficulty === 'club' ? 0.55 : 0.3;
       score =
-        -dGoal * 0.12 -
+        -dGoal * 0.15 -
         // A longer kick sprays further and hangs longer for the defence.
         Math.max(0, dist - 22) * 0.14 -
         pressure * pressureWeight +
