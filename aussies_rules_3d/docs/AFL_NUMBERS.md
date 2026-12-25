@@ -16,30 +16,45 @@ Real numbers are per team per match unless stated. "Per disposal" makes our shor
 | 2025 | 208.2 | 146.6 | 88.5 | 9.4 | 11.8 | 60.2 | 19.4 | 39.3 | 51.7 | 12.3 | 8.8 | 7.0 | 42.5 |
 | 2026 | 212.6 | 154.9 | 91.7 | 9.1 | 12.4 | 57.4 | 18.7 | 35.8 | 53.1 | 12.9 | 9.5 | 8.1 | 42.6 |
 
-## Targets, and where the game stood on 24 December (fend-off build, 20 matches of 10 minutes)
+## Targets, and the game
 
-| | Real, 2024 to 2026 | Game | |
-|---|---|---|---|
-| Kicks per handball | 1.37 to 1.49 | 1.36 | close |
-| Marks per kick | 0.43 | 0.40 | close |
-| Tackles per disposal | 0.156 to 0.170 | 0.169 | good |
-| Frees per disposal | 0.050 to 0.055 | 0.051 | good |
-| Hit-outs per disposal | 0.097 to 0.111 | 0.105 | good |
-| Inside 50s per disposal | 0.144 to 0.146 | 0.149 | good |
-| Goals per disposal | 0.035 | 0.036 | good |
-| Goals per inside 50 | 0.24 | 0.24 | good |
-| Goals, share of goals and behinds | 0.58 to 0.59 | 0.60 | good |
-| **Bounces per disposal** | 0.017 to 0.022 | **0.26** | 13 times too many |
-| **Marks inside 50 per inside 50** | 0.23 | **0.33** | too many |
-| Contested marks, share of marks | 0.10 to 0.11 | 0.14 | a little high |
+40 computer-v-computer matches of 10 minutes, the same seeds each time. "Before" is main on 25 December 2026.
+
+| | Real, 2024 to 2026 | Before | Now | |
+|---|---|---|---|---|
+| Kicks per handball | 1.37 to 1.49 | 1.39 | 1.36 | close |
+| Marks per kick | 0.43 | 0.40 | 0.41 | close |
+| Tackles per disposal | 0.156 to 0.170 | 0.164 | 0.157 | good |
+| Frees per disposal | 0.050 to 0.055 | 0.053 | 0.046 | a little low |
+| Hit-outs per disposal | 0.097 to 0.111 | 0.103 | 0.103 | good |
+| Inside 50s per disposal | 0.144 to 0.146 | 0.149 | 0.153 | close |
+| Goals per disposal | 0.035 | 0.037 | 0.036 | good |
+| Goals per inside 50 | 0.24 | 0.25 | 0.23 | good |
+| Goals, share of goals and behinds | 0.58 to 0.59 | 0.63 | 0.62 | a little high |
+| **Bounces per disposal** | 0.017 to 0.022 | **0.27** | **0.037** | was 13 times too many |
+| Marks inside 50 per inside 50 | 0.23 | 0.32 | 0.27 | nearer, still high |
+| Contested marks, share of marks | 0.10 to 0.11 | 0.14 | 0.13 | a little high |
+| Disposals a live minute | about 9 | 21.0 | 21.6 | see Pace |
 
 "Contested" in the game means an opponent within 2.4 m, which is not exactly Champion Data's definition.
+Measure it with `tools/real_numbers.ts`.
+
+**What changed.** A runner looks for a man once he has gone 9 m, and bounces it at 14 m of the 15 m the law allows. He keeps
+95% of his pace as he kicks on the run (85% before). Defenders spoil deep marks more often. Set shots are truer; kicks in play
+are as before.
 
 ## Set shots
+
+The chance of a goal from the spots computer players really kick from, 20 matches or more.
 
 | | 0-15 m | 15-30 m | 30-40 m | 40-50 m | 50 m+ |
 |---|---|---|---|---|---|
 | Real, 2022 to 2024 | 87 to 91% | 75 to 77% | 58 to 59% | 45 to 47% | 27 to 30% |
+| Game before | 77% (few) | 58% | 49% | 46% | none taken |
+| Game now | 80% (few) | 63% | 55% | 51% | none taken |
+
+`tests/shot.spec.ts` holds the straight 30 m shot at 0.70, give or take 0.05. The game now sits at 0.75, the top of that range. The
+AFL figures would allow a little more, but that is an agreed number, so moving it is the owner's decision.
 
 ## Pace
 

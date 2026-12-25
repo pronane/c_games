@@ -86,8 +86,10 @@ const DEEP_SPOIL = 0.5;
 export const CHEST_MARK_Y = 1.0;
 /** The highest, metres. */
 export const OVERHEAD_REACH_Y = 2.65;
+/** Share of his pace a runner keeps while he gets rid of it. */
+const RUNNING_KICK_PACE = 0.95;
 /** The law allows 15 m; he bounces it with a stride in hand. */
-const BOUNCE_AT_METRES = 13.5;
+const BOUNCE_AT_METRES = 14.2;
 /** He can only fend a man he can see: the cosine of the angle off the way he faces. */
 const FEND_CONE = -0.1;
 const FEND_MIN_PACE = 3;
@@ -498,12 +500,12 @@ export class MatchSim {
           assignmentStatus: assistedTarget >= 0 ? 'observed' : 'not_applicable',
         });
       } else if (p.disposalWindup) {
-        // A disposal on the run keeps most of its pace; from a stand he only steps into it.
+        // A disposal on the run keeps nearly all of its pace; from a stand he only steps into it.
         const pace = Math.hypot(p.vx, p.vz);
         const onTheRun = (s.phase === 'live' || this.setShot !== null) && pace > 2.5;
         intent = {
-          moveX: onTheRun ? (p.vx / pace) * 0.85 : p.disposalWindup.aimX * 0.25,
-          moveZ: onTheRun ? (p.vz / pace) * 0.85 : p.disposalWindup.aimZ * 0.25,
+          moveX: onTheRun ? (p.vx / pace) * RUNNING_KICK_PACE : p.disposalWindup.aimX * 0.25,
+          moveZ: onTheRun ? (p.vz / pace) * RUNNING_KICK_PACE : p.disposalWindup.aimZ * 0.25,
           sprint: false,
           wantKick: false,
           wantHandball: false,

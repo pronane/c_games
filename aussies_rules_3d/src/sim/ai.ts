@@ -71,8 +71,8 @@ const MAX_PASS_METRES = 52;
 const SHOT_CHANCE_TAKE = 0.36;
 const SHOT_CHANCE_OPEN = 0.44;
 /** After this many metres with the ball a runner looks to get rid of it, more keenly with each step. */
-const LOOK_UP_METRES = 6;
-const LOOK_UP_RATE = 0.18;
+const LOOK_UP_METRES = 9;
+const LOOK_UP_RATE = 0.4;
 /** A marker this far from his spot runs flat out to it, metres. */
 const SPRINT_TO_MAN = 4;
 /** No more than this many of one side this close to the ball. */
@@ -287,7 +287,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    const handballRate = ctx.difficulty === 'afl' ? 0.1 : ctx.difficulty === 'club' ? 0.09 : 0.04;
+    const handballRate = ctx.difficulty === 'afl' ? 0.09 : ctx.difficulty === 'club' ? 0.09 : 0.04;
     if (pressured && ctx.rng() < handballRate * diff.reaction) {
       const mate = bestHandballTarget(p, ctx);
       if (mate) {
@@ -304,7 +304,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
     // In space he carries it; a man on him hurries the kick.
     // Few run far enough to have to bounce it: the further he goes, the more he looks for a man.
     const far = Math.min(1, Math.max(0, (ctx.runMetres ?? 0) - LOOK_UP_METRES) / 3);
-    const kickRate = standing ? 1 : (pressured ? 0.028 : 0.006) + 0.006 * diff.reaction + LOOK_UP_RATE * far;
+    const kickRate = standing ? 1 : (pressured ? 0.031 : 0) + 0.003 * diff.reaction + LOOK_UP_RATE * far;
     if ((settled || pressured) && ctx.liveTime > 0.45 && ctx.rng() < kickRate) {
       const target = bestKickTarget(p, ctx);
       intent.wantKick = true;
