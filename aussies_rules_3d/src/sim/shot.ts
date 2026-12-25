@@ -30,17 +30,16 @@ export function goalWindow(x: number, z: number, team: TeamId, ends: Ends): { di
 
 /**
  * Standard deviation of an AI kick's direction, radians (and of its length, as
- * a fraction, on a pass). 0.094 for an average kicker's set shot is about 68%
- * from 30 m in front and 45% from 50 m.
+ * a fraction, on a pass). Set against the AFL's set-shot accuracy by distance: see docs/AFL_NUMBERS.md.
  */
 export function kickSpread(p: PlayerState, difficulty: Difficulty, opts: { setShot: boolean; pressured: boolean }): number {
   const skill = 1.35 - 0.5 * p.stats.kicking;
   const level = difficulty === 'afl' ? 1 : difficulty === 'club' ? 1.15 : 1.35;
   // The faster he is moving, the harder it is to kick straight.
   const pace = Math.hypot(p.vx, p.vz);
-  const run = opts.setShot ? 1 : 1.62 + 0.4 * Math.min(1, Math.max(0, (pace - 3) / 5));
+  const run = opts.setShot ? 1 : 1.85 + 0.45 * Math.min(1, Math.max(0, (pace - 3) / 5));
   const pressure = !opts.setShot && opts.pressured ? 1.5 : 1;
-  return 0.094 * skill * level * run * pressure;
+  return 0.082 * skill * level * run * pressure;
 }
 
 /** Chance a shot with this spread passes between the goal posts. */

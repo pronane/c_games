@@ -81,11 +81,15 @@ export const SPOIL_RADIUS = 2.4;
 /** Chance an evenly matched opponent in the contest spoils a mark. */
 const SPOIL_CHANCE = 0.65;
 /** Added to that when the man under the ball is within range of goal. */
-const DEEP_SPOIL = 0.2;
+const DEEP_SPOIL = 0.5;
 /** The lowest a kick can be marked, metres. */
 export const CHEST_MARK_Y = 1.0;
 /** The highest, metres. */
 export const OVERHEAD_REACH_Y = 2.65;
+/** Share of his pace a runner keeps while he gets rid of it. */
+const RUNNING_KICK_PACE = 0.95;
+/** The law allows 15 m; he bounces it with a stride in hand. */
+const BOUNCE_AT_METRES = 14.2;
 /** He can only fend a man he can see: the cosine of the angle off the way he faces. */
 const FEND_CONE = -0.1;
 const FEND_MIN_PACE = 3;
@@ -427,6 +431,7 @@ export class MatchSim {
       carrierId: carrier ? carrier.id : null,
       liveTime: this.liveTime,
       heldTime: this.heldTime,
+      runMetres: this.runSinceBounce,
       rng: this.rng,
       jobs: this.teamPlan.update(s, dt, this.difficulty),
       decisionObserver: this.decisionObserver,
@@ -495,12 +500,12 @@ export class MatchSim {
           assignmentStatus: assistedTarget >= 0 ? 'observed' : 'not_applicable',
         });
       } else if (p.disposalWindup) {
-        // A disposal on the run keeps most of its pace; from a stand he only steps into it.
+        // A disposal on the run keeps nearly all of its pace; from a stand he only steps into it.
         const pace = Math.hypot(p.vx, p.vz);
         const onTheRun = (s.phase === 'live' || this.setShot !== null) && pace > 2.5;
         intent = {
-          moveX: onTheRun ? (p.vx / pace) * 0.85 : p.disposalWindup.aimX * 0.25,
-          moveZ: onTheRun ? (p.vz / pace) * 0.85 : p.disposalWindup.aimZ * 0.25,
+          moveX: onTheRun ? (p.vx / pace) * RUNNING_KICK_PACE : p.disposalWindup.aimX * 0.25,
+          moveZ: onTheRun ? (p.vz / pace) * RUNNING_KICK_PACE : p.disposalWindup.aimZ * 0.25,
           sprint: false,
           wantKick: false,
           wantHandball: false,
@@ -560,7 +565,7 @@ export class MatchSim {
       const moved = Math.hypot(carrier.vx, carrier.vz) * dt;
       this.runSinceBounce += moved;
       if (this.runSinceBounce > 0.01) this.engine.onRunMetres(carrier.id, moved);
-      if (this.runSinceBounce > 11.2 || (human.bounce && carrier.id === this.controlledId)) {
+      if (this.runSinceBounce > BOUNCE_AT_METRES || (human.bounce && carrier.id === this.controlledId)) {
         this.runSinceBounce = 0;
         this.engine.onBounce(carrier.id);
         b.y = 0.3;
