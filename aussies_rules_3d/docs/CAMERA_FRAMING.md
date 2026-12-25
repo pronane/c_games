@@ -1,5 +1,26 @@
 # Ball / controlled-player framing
 
+## When a long kick goes up (25 December 2026, #672, #491)
+
+As a kick rises past 2 m the place it will land becomes the contest, up to 61 m from where it was one tick
+earlier. #672 recorded a 57 m jump of that point and a 24 m camera step. On main at `5d543abb` the television
+view no longer moved the camera, but the fault was still there in two other forms:
+
+| 2 to 4 seeds, 200 s each | Before | After |
+|---|---|---|
+| Largest camera step in one frame: chase / aerial / tactical / wing | 58.7 / 54.8 / 53.8 / 4.1 m | 0.74 / 0.57 / 0.31 / 0.35 m |
+| Largest lens change in one frame, playing in the television view | 50 degrees | under 5 degrees |
+| Median player height in 720 lines: wing / chase / aerial | 15 / 34 / 21 px | 42 / 40 / 27 px |
+
+- Those four views share one rig. Position, aim and lens are speed-limited; only the lens makes room, and only
+  the ball is a hard limit. It cuts when the ball is put somewhere else for a restart.
+- The lens starts to open when the leg swings and never by more than about 8% of itself in one frame.
+- The chase and aerial cameras stay within 3 m of the boundary, in front of the stands. The old wing view
+  could go behind the roof.
+- `tests/landingCamera.spec.ts` checks all of it in every view against the real stadium mesh.
+
+Everything below this section is older.
+
 > **Current policy:** see `GAMEPLAY_RECOVERY.md`. The gameplay review supersedes the original always-fit-both requirement below. The camera now prioritises the live ball, plans nearby selection before easing, holds pullback distance, and uses the existing edge arrow for distant selection. The historical guarantee/test description below describes the first implementation, not current visual acceptance.
 
 Gameplay camera views and set shots retain their normal tracking and easing. A final framing correction checks ball and controlled-player centres against NDC ±0.78, recentres on a ball-weighted centroid when necessary, and pulls back enough to fit both. The solve includes each subject's perspective depth, not just their lateral spread. Attract mode frames only the ball. Celebration orbits remain cinematic and exempt.
