@@ -77,6 +77,10 @@ export interface PlayerState {
   down?: boolean;
   /** Tackles he has lunged into and missed, for the drawing side to show each one. */
   missedTackles?: number;
+  /** Tacklers he has pushed off with a straight arm. */
+  fends?: number;
+  /** The last one was with his left arm. */
+  fendLeft?: boolean;
   /** Leaps he has made at a ball-up or throw-in, for the drawing side to show each one. */
   leaps?: number;
   /** Active AI disposal wind-up countdown until contact/release (#692). */

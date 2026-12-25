@@ -11,7 +11,7 @@ export const REBINDABLE: readonly { action: GameAction; label: string }[] = [
   { action: 'moveRight', label: 'Move right' },
   { action: 'kick', label: 'Kick (hold) / set shot' },
   { action: 'handball', label: 'Handball' },
-  { action: 'tackle', label: 'Tackle / ruck leap' },
+  { action: 'tackle', label: 'Tackle / fend off / ruck leap' },
   { action: 'sprint', label: 'Sprint' },
   { action: 'switchPlayer', label: 'Switch player' },
   { action: 'bounce', label: 'Bounce' },

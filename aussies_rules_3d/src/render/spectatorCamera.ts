@@ -18,6 +18,7 @@
  */
 import { FIELD, type MatchState } from '../rules/types';
 import { attackGoalX, attackerAt, clampInside } from '../rules/field';
+import { predictDrop } from '../sim/ball';
 import { contestContext } from './contestContext';
 
 export type SpectatorContextName =
@@ -165,6 +166,38 @@ export function fitSpectatorFov(
   return clamp((2 * Math.atan(needTan) * 180) / Math.PI, 5, 105);
 }
 
+/** The lens opens by at most this share of itself each second, so a long kick is a quick zoom and never a jump. */
+const LENS_OPEN_RATE = 4.5;
+/** Open the lens towards `want`, eased and never in one frame. */
+export function lensRise(fov: number, want: number, dt: number): number {
+  return Math.min(fov + (want - fov) * (1 - Math.exp(-9 * dt)), fov * Math.exp(LENS_OPEN_RATE * dt));
+}
+
+/**
+ * Where a kick will come down, from the moment the leg swings, so the lens can start to open before the
+ * ball is up. Null when no kick is on its way. Only for looking ahead: the contest is still judged on
+ * `contestContext`.
+ */
+export function comingDrop(state: MatchState): { x: number; z: number } | null {
+  const b = state.ball;
+  if (b.mode === 'loose') return b.y > 2 || b.vy > 3 ? clampInside(predictDrop(b).x, predictDrop(b).z, 2) : null;
+  const w = b.mode === 'held' ? state.players.find((p) => p.id === b.holderId)?.disposalWindup : null;
+  if (!w || w.kind !== 'kick') return null;
+  const length = 8 + w.power * 52; // as launchKick
+  const aim = Math.hypot(w.aimX, w.aimZ) || 1;
+  return clampInside(b.x + (w.aimX / aim) * length, b.z + (w.aimZ / aim) * length, 2);
+}
+
+/** How far out a man is seen coming, metres. The contest itself is everyone within 18 m. */
+const ARRIVING = 20;
+/** The men running in who are about to join the contest, so the lens has them before they count. */
+function arriving(state: MatchState, anchor: { x: number; z: number }) {
+  return state.players.filter((p) => !p.onBench && Math.hypot(p.x - anchor.x, p.z - anchor.z) <= ARRIVING
+    && (anchor.x - p.x) * p.vx + (anchor.z - p.z) * p.vz > 0)
+    .sort((a, b) => Math.hypot(a.x - anchor.x, a.z - anchor.z) - Math.hypot(b.x - anchor.x, b.z - anchor.z))
+    .slice(0, 5);
+}
+
 /** Extras for a match with a human in it. */
 export interface PlayView {
   /** The player on the stick. Kept in the picture while he is within reach of the ball. */
@@ -261,7 +294,8 @@ export function stepSpectatorCamera(
     9, 60,
   );
 
-  if (!s.inited) {
+  const fresh = !s.inited;
+  if (fresh) {
     s.pos = { ...desPos };
     s.aim = { ...desAim };
     s.fov = lensFor(s.pos, s.aim);
@@ -306,6 +340,9 @@ export function stepSpectatorCamera(
   if (contestNear) for (const p of contestContext(state).players) {
     if (play.strict || Math.hypot(p.x - anchor.x, p.z - anchor.z) <= FRAMED_CONTEST_RADIUS) pts.push({ x: p.x, y: 1, z: p.z });
   }
+  const coming = play.strict ? comingDrop(state) : null;
+  if (coming) pts.push({ x: coming.x, y: 0.5, z: coming.z });
+  if (play.strict) for (const p of arriving(state, anchor)) pts.push({ x: p.x, y: 1, z: p.z });
   if (play.strict && b.y < 6) pts.push({ x: b.x, y: 0.15, z: b.z }); // the ground under a high ball
   const mine = play.controlled;
   if (mine && Math.hypot(mine.x - b.x, mine.z - b.z) < CONTROLLED_REACH) pts.push({ x: mine.x, y: mine.y, z: mine.z });
@@ -314,9 +351,10 @@ export function stepSpectatorCamera(
   const want2 = Math.max(lensFor(s.pos, s.aim), fitSpectatorFov(s.pos, s.aim, pts, aspect, 0.62, play.strict ? 0.72 : 0.6));
   // A small slack before tightening, so the lens rests between moves instead of always creeping.
   const slack = play.strict ? 0.965 : 0.91;
-  if (want2 > s.fov) s.fov += (want2 - s.fov) * (1 - Math.exp(-5 * dt));
+  if (play.strict && want2 > s.fov) s.fov = fresh ? want2 : lensRise(s.fov, want2, dt);
+  else if (want2 > s.fov) s.fov += (want2 - s.fov) * (1 - Math.exp(-5 * dt));
   else if (want2 < s.fov * slack) s.fov += (want2 / slack - s.fov) * (1 - Math.exp(-0.7 * dt));
   // Only the ball is a hard limit; the contest is brought in by the easing above.
-  s.fov = Math.max(s.fov, fitSpectatorFov(s.pos, s.aim, play.strict ? pts : pts.slice(0, 1), aspect, play.strict ? 0.77 : 0.78, 0.76));
+  s.fov = Math.max(s.fov, fitSpectatorFov(s.pos, s.aim, pts.slice(0, 1), aspect, play.strict ? 0.77 : 0.78, 0.76));
   return s;
 }

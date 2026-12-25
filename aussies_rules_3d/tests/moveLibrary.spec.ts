@@ -45,7 +45,7 @@ function player(speed: number) {
 describe('move library (tools/build_moves.py)', () => {
   it('ships licensed moves, with a measured contact for each one that touches something', () => {
     expect(library.clips.map((c: { id: string }) => c.id)).toEqual(
-      ['afl_running_kick', 'afl_overhead_mark', 'afl_leaping_mark', 'afl_ruck_tap', 'afl_spoil', 'afl_wrap_tackle',
+      ['afl_running_kick', 'afl_overhead_mark', 'afl_leaping_mark', 'afl_ruck_tap', 'afl_spoil', 'afl_fend_off', 'afl_fend_off_left', 'afl_wrap_tackle',
         'afl_tackled_forward', 'afl_tackled_back',
         'afl_goal_roar', 'afl_goal_fist', 'afl_goal_embrace', 'afl_goal_high_five', 'afl_hands_on_head', 'afl_applaud',
         'ump_ball_up', 'ump_throw_in', 'ump_goal', 'ump_behind', 'ump_free', 'staff_stand', 'staff_shout']);

@@ -84,11 +84,11 @@
     "aussies_rules_3d/public/assets/afl_moves.json",
     "aussies_rules_3d/tools/build_moves.py"
    ],
-   "licence_status": "Fifteen owned Meshy moves with recorded licences; the running kick inherits afl_player.glb status",
+   "licence_status": "Seventeen owned Meshy moves with recorded licences; the running kick inherits afl_player.glb status",
    "new_derived_use": "blocked",
    "rig": "52-joint squad; inherits gaelic_player.glb bindings",
-   "role": "Aussie Rules move library: running kick, two overhead marks, a ruck leap, a spoil, a tackle, two ways of being tackled, six moves for after a goal, and typed umpire and bench staff moves on the 52-joint rig (no meshes)",
-   "sha256": "bb02e7d830ef6dff65408726810d31f03634bd325fc4dc5311a2d08d04c83822",
+   "role": "Aussie Rules move library: running kick, two overhead marks, a ruck leap, a spoil, a fend-off with either arm, a tackle, two ways of being tackled, six moves for after a goal, and typed umpire and bench staff moves on the 52-joint rig (no meshes)",
+   "sha256": "cc243d266a963820c3a937ea272daef30c91d39bf201bc58187059aa925d751c",
    "status": "evidence-recorded"
   },
   "aussies_rules_3d/public/assets/afl_moves.json": {
@@ -97,7 +97,7 @@
    "new_derived_use": "blocked",
    "rig": null,
    "role": "Timings, sources and licences of the Aussie Rules move library",
-   "sha256": "51902bacbe750bc441c9e56148cb83b5e763bfd37d733c162ecb971307a0bd86",
+   "sha256": "1a2a3bd808e3fb754557685b5a17ab979af5bc1fec7484101ff61120bdfaa2da",
    "status": "evidence-recorded"
   },
   "aussies_rules_3d/public/assets/afl_owned_motion_sources.json": {
