@@ -55,7 +55,7 @@ static void match(unsigned seed, int seconds, Real *r)
     static GameState g, p;
     static Stats unused;
     int t, cur = -1, src = 0, len = 0, po = 0, po_team = 0, pass = -1, pass_team = 0, shot = 0, shot_kind = 0, zone = 0;
-    float px[2][GAME_TEAM_SIZE], pz[2][GAME_TEAM_SIZE];
+    float px[2][GAME_TEAM_SIZE], pz[2][GAME_TEAM_SIZE], ran[2][GAME_TEAM_SIZE] = { { 0 } };
     live = &unused;
     start(&g, seed);
     g.on_release = released;
@@ -105,7 +105,10 @@ static void match(unsigned seed, int seconds, Real *r)
             r->metres[l] += d; r->men[l]++;
             if (v >= 17 / 3.6f) r->hsr[l] += d;
             if (v >= 22 / 3.6f) r->sprint[l] += d;
-            if (v > r->peak[l]) r->peak[l] = v;
+            /* Top speed as a GPS vest has it, smoothed over a third of a second: a man set on his spot at a restart moves
+             * further than he could run in one tick, and that is not running. */
+            ran[k][i] += (v - ran[k][i]) * (TICK / 0.33f);
+            if (ran[k][i] > r->peak[l]) r->peak[l] = ran[k][i];
         }
     }
 }

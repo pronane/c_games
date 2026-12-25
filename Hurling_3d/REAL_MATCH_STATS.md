@@ -27,9 +27,9 @@ Real figures are senior inter-county, 2026 season, 92 games [1], unless marked. 
 | Possessions that end in a shot | about 53% | 72.2% | 70.0% | too many |
 | Goals as a share of scores | about 7% | 10.5% | 12.2% | a little high |
 | Metres a minute, by line [2] | 98 to 125 | 242 to 290 | 186 to 252 | nearer, still twice as far |
-| Top speed [2] | about 31 km/h | 39.6 km/h | 39.6 km/h | **too fast** |
+| Top speed [2] | about 31 km/h | about 32 km/h | 32.4 to 32.7 km/h | right |
 
-"About" marks a figure worked out from the report's own averages: possessions 145 a game for both teams, 77 shots, 25.9 frees, 3.06 goals. Short, medium and long are not given in metres in the report. We read short as inside the 45 m line and long as past the 65 m line.
+"About" marks a figure worked out from the report's own averages: possessions 145 a game for both teams, 77 shots, 25.9 frees, 3.06 goals. Top speed was first given here as 39.6 km/h: the report was counting men being set on their spots at restarts. Short, medium and long are not given in metres in the report. We read short as inside the 45 m line and long as past the 65 m line.
 
 ## How plays work
 
