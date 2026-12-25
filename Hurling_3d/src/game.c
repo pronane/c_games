@@ -2339,7 +2339,7 @@ static float off_ball_pace(const GameState *game, const GamePlayer *m)
     if (game->kickout_in_progress || (game->ball_team >= 0 && game->players[game->ball_team][game->ball_player].action == GAME_ACT_KICKOUT))
         return RUN_MOST;
     if (game->ball_team < 0 && game->ball.height > 2.0f) ball_landing_position(game, &land_x, &land_z);
-    away = fminf(hypotf(m->x - game->ball.x, m->z - game->ball.z), hypotf(m->x - land_x, m->z - land_z));
+    away = fminf(am_hypotf(m->x - game->ball.x, m->z - game->ball.z), am_hypotf(m->x - land_x, m->z - land_z));
     return RUN_MOST - (RUN_MOST - EASY_PACE) * clampf((away - loose - ALL_OUT_WITHIN) / (EASY_BEYOND - ALL_OUT_WITHIN), 0.0f, 1.0f);
 }
 
@@ -2403,9 +2403,9 @@ static void watch_the_ball_in(GameState *game)
     for (team = 0; team < 2; ++team)
         for (player = 0; player < GAME_TEAM_SIZE; ++player) {
             GamePlayer *m = &game->players[team][player];
-            float dx = game->ball.x - m->x, dz = game->ball.z - m->z, d = hypotf(dx, dz);
+            float dx = game->ball.x - m->x, dz = game->ball.z - m->z, d = am_hypotf(dx, dz);
             if (m->off || player_busy(m) || human_controls(game, team, player) || d < 1.0f) continue;
-            if (hypotf(land_x - m->x, land_z - m->z) > WATCH_WITHIN || hypotf(m->vel_x, m->vel_z) > WATCH_PACE) continue;
+            if (am_hypotf(land_x - m->x, land_z - m->z) > WATCH_WITHIN || am_hypotf(m->vel_x, m->vel_z) > WATCH_PACE) continue;
             m->facing_x = dx / d;
             m->facing_z = dz / d;
         }
