@@ -3169,6 +3169,7 @@ static void shape_kickout(GameState *game, float delta_time, const int *chasers)
 #define ARC_RADIUS 43.0f            /* metres from goal the ball is worked at */
 #define ARC_WIDER 1.22f             /* two-pointers on the run go astray more: 37% went over in 2026 */
 #define ARC_GIVE 2.1f               /* seconds: he moves it on before they step in on him */
+#define ARC_OPEN 11.0f              /* metres of grass between him and the posts: he does not stop to go round */
 #define ARC_JOG 4.6f                /* m/s with the ball */
 #define ARC_FROM 51.0f              /* arriving */
 #define ARC_BROKEN 36.5f            /* he is through */
@@ -4926,6 +4927,7 @@ static float kick_lane(const GameState *game, int team, float x1, float z1, floa
 #define KICK_ROOM 2.2f              /* metres he needs to get a kick away without it being smothered */
 #define KICK_WORTH 13.0f            /* with time on the ball he only kicks it for something this good */
 #define KICK_WAIT 2.6f              /* seconds past his run he will look for a hand-pass first */
+#define HAND_NEAR 7.0f              /* metres: a free man this close gets it from the hand, not a kick over his head */
 #define HANDPASS_EARLY_TIME 0.9f
 #define HANDPASS_EARLY_SCORE 9.0f   /* metres of space and progress, roughly */
 
@@ -4945,9 +4947,10 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
     int in_space = ahead > SPACE_AHEAD && pressure > SPACE_ROUND && t < SPACE_LONGEST;
     int tired_of_it = (t > game->carry_budget && !in_space) || hold_half;
     int in_no_hurry = !counter_attack(game, team, game_distance_to_goal(team, carrier->x, carrier->z));
-    int hand = -1, foot = -1, player;
+    int hand = -1, foot = -1, near = -1, player;
     float hand_score = -1000000.0f, foot_score = -1000000.0f;
     float hand_x = 0.0f, hand_z = 0.0f, hand_d = 0.0f, foot_x = 0.0f, foot_z = 0.0f, foot_d = 0.0f;
+    float near_x = 0.0f, near_z = 0.0f, near_d = HAND_NEAR;
     float hx, hz, kx, kz;
 
     if (t < (pressed ? CARRY_PRESSED_TIME : CARRY_MIN_TIME) || !(pressed || tired_of_it || t > 0.9f)) return 0;
@@ -4970,6 +4973,7 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
             score = forward * 0.35f + fminf(space, 8.0f) + fminf(lane, 4.0f) - d * 0.15f;
             if (score > hand_score) { hand_score = score; hand = player; hand_x = x; hand_z = z; hand_d = d; }
         }
+        if (d >= 2.5f && d < near_d && lane > 1.1f && space > HAND_SPACE) { near = player; near_x = x; near_z = z; near_d = d; }
         /* kick-pass: to where he will be when it drops, if he is the man who gets there */
         d = sqrtf(distance_squared(kx, kz, mate->x, mate->z));
         time = game_action_contact(GAME_ACT_KICK) + kick_flight_time(d);
@@ -4996,10 +5000,11 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
         }
     }
     /* A really good ball over the top is worth an early kick; otherwise work it by hand. */
-    if (can_kick && foot >= 0 && !pressed && t > 0.9f && foot_score > KICK_EARLY_SCORE &&
+    if (can_kick && foot >= 0 && near < 0 && !pressed && t > 0.9f && foot_score > KICK_EARLY_SCORE &&
         frand01(game) < 0.03f) hand = -1;
     else if (!pressed && !tired_of_it &&      /* a free man in a better place, and somebody coming */
              !(hand >= 0 && !in_space && t > HANDPASS_EARLY_TIME && pressure < 6.0f && hand_score > HANDPASS_EARLY_SCORE)) return 0;
+    if (hand < 0 && foot >= 0 && near >= 0) { hand = near; hand_x = near_x; hand_z = near_z; hand_d = near_d; }
     if (hand >= 0) {
         float speed = HANDPASS_SPEED + hand_d * 0.45f;
         set_ai_intent(game, carrier, GAME_AI_HANDPASS, "handpass to open support");
@@ -5058,7 +5063,7 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
         space = nearest_defender_distance(game, team, x, z);
         lane = hand ? pass_lane(game, team, hx, hz, x, z) : kick_lane(game, team, kx, kz, x, z, d) - 1.2f;
         if (space < (in ? 5.0f - 1.8f * eager : 2.6f) || lane < (in ? 2.8f - 0.6f * eager : hand ? 1.3f + d * 0.05f : 2.2f)) continue;
-        score = fminf(space, 7.0f) + fminf(lane, 4.0f) - d * 0.08f;
+        score = fminf(space, 7.0f) + fminf(lane, 4.0f) - d * 0.08f + (d <= HAND_NEAR ? 3.0f : 0.0f);
         if (in) score += 6.0f;
         else {
             if (!move_it) continue;
@@ -5319,6 +5324,8 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
         if (working_arc(game, team) && game->arc_drive <= 0.0f) {
             float gap = gap_to_goal(game, team, carrier->x, carrier->z, 2.2f);
             float eager = clampf(game->arc_time / ARC_PATIENCE, 0.0f, 1.0f);
+            int open = game->arc_time < 0.8f && pressure > 2.4f && defender_ahead(game, team, carrier) > 6.0f &&
+                       gap_to_goal(game, team, carrier->x, carrier->z, 5.0f) > ARC_OPEN;
             /* Openings come and go: he sees some of them, and more of them the longer it goes on. */
             int look_in = frand01(game) < delta_time * (0.45f + 1.7f * eager);
             /* a clear sight of the posts, running on to it */
@@ -5333,7 +5340,8 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
                 return;
             }
             /* a gap to run at */
-            if (t > 0.6f && look_in && gap > 13.0f - 6.0f * eager && pressure > 2.4f) game->arc_drive = 2.2f;
+            if (open) game->arc_drive = 2.2f;       /* nobody in front of him: straight on */
+            else if (t > 0.6f && look_in && gap > 13.0f - 6.0f * eager && pressure > 2.4f) game->arc_drive = 2.2f;
             else if (arc_pass(game, team, t, pressure, can_kick, look_in)) return;
         }
         /* 3. Deliberate 40m 2-point arc shot when blocked inside or open outside arc */
