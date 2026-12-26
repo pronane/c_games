@@ -83,8 +83,10 @@ like the CPU is glued to your back. It does not change the renderer to another e
 - **Space and near men.** A man who gets to the arc with grass in front of him goes on or shoots, and does not
   stop to give it back. A free man inside seven metres is given it by hand; kick-passes are for further away.
 - **The hand-pass is a strike.** The ball sits on one palm while the other hand swings back past the hip and
-  comes through it from underneath with the fist (`strikeHandpass`). A free from the hands is struck off the
-  instep, dropped from the hand on the kicking side, with the other arm out wide (`shapeFree`).
+  comes through it from underneath with the fist (`strikeHandpass`).
+- **Kicks from the hands**, in play and from frees, follow the GAA skill card: the ball out in front in both hands,
+  across to the hand on the kicking side, dropped on to the instep and struck in front of him with the toe pointed;
+  the other arm goes out wide and a free-taker keeps his head and chest over it (`strikeFromHands`).
 - **Marks and frees.** A mark near goal is pointed. A free from the right of the posts is taken by a left-footed
   man, from the left by a right-footed one. He stands off the ball, looks at the posts, runs on to it and swings
   through with his head down.
