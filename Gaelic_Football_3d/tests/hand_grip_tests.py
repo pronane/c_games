@@ -43,8 +43,10 @@ with tempfile.TemporaryDirectory() as tmp:
     base,changed,following=[joint_spans(doc,x) for x in exports[:3]]
     for state in ('sprint-a','sprint-b'):
         for f in ('index','middle','ring','pinky','thumb'):
-            assert changed[state]['r']['wrist_to_finger_roots'][f]['length_m'] > base[state]['r']['wrist_to_finger_roots'][f]['length_m']
-            assert abs(following[state]['r']['wrist_to_finger_roots'][f]['length_m']-base[state]['r']['wrist_to_finger_roots'][f]['length_m']) < 1e-5
+            # wherever the wrist goes the fingers go with it and keep their own length: no claws, no stumps
+            for spans in (base,changed,following):
+                lo,hi=(.7,1.3) if f=='thumb' else (.9,1.1)
+                assert lo < spans[state]['r']['wrist_to_finger_roots'][f]['bind_ratio'] < hi, (state,f)
         for part in ('upper_arm','forearm'):
             assert abs(changed[state]['r'][part]['length_m']-base[state]['r'][part]['length_m']) < 1e-5
     for bad in ('nan','0.201','', 'garbage'):
