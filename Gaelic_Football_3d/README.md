@@ -80,6 +80,11 @@ like the CPU is glued to your back. It does not change the renderer to another e
   this over ten seeded AI matches and fails if carriers go back to standing still.
 - **Kick-outs.** About a quarter go short to a free back, the rest are fought for by marked men from the half-back
   line out. The kicking side keeps about two in three.
+- **Space and near men.** A man who gets to the arc with grass in front of him goes on or shoots, and does not
+  stop to give it back. A free man inside seven metres is given it by hand; kick-passes are for further away.
+- **The hand-pass is a strike.** The ball sits on one palm while the other hand swings back past the hip and
+  comes through it from underneath with the fist (`strikeHandpass`). A free from the hands is struck off the
+  instep, dropped from the hand on the kicking side, with the other arm out wide (`shapeFree`).
 - **Marks and frees.** A mark near goal is pointed. A free from the right of the posts is taken by a left-footed
   man, from the left by a right-footed one. He stands off the ball, looks at the posts, runs on to it and swings
   through with his head down.
