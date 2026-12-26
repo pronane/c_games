@@ -1573,6 +1573,42 @@ static int validate_handpass_strike(void)
     return 1;
 }
 
+/* Dropped from the hand on the kicking side, falling all the way, and struck out in front of him by a pointed boot. */
+static int validate_kick_strike(void)
+{
+    float contact = game_action_contact(GAME_ACT_KICK);
+    for (int left = 0; left < 2; left++) {
+        AnimState *s = &as[9];
+        GamePlayer *p = &game.players[0][9];
+        const KickTake *k = &KICK_CLIPS[KICK_SHOT];
+        int clip = left ? k->left : k->clip, foot = left ? boneFootL : boneFootR, toe = left ? boneToeL : boneToeR;
+        int drops = left ? boneHandL : boneHandR, other = left ? boneHandR : boneHandL;
+        float held = 0.0f, last = 9.0f, side = left ? 1.0f : -1.0f, high = 0.0f, top = 0.0f;
+        Vector3 hips = { 0 }, at = { 0 }, boot = { 0 }, point = { 0 }, wide = { 0 };
+        if (clipIdx[clip] < 0) continue;
+        game_init(&game); game.ball_team = 0; game.ball_player = 9;
+        p->action = GAME_ACT_KICK; p->release_dx = 0.0f; p->release_dz = 1.0f; p->release_speed = 25.0f;
+        memset(s, 0, sizeof *s);
+        for (int i = 0; i <= 72; i++) {
+            float t = contact * (float)i / 48.0f;
+            p->action_time = t;
+            sampleClip(clip, k->contact + (t - contact), s->pose);
+            strikeFromHands(s, clip, contact / 48.0f);
+            strikeBall(s, clip);
+            for (int b = 0; b < model.boneCount; b++) if (!finite3(s->pose[b].translation)) return 0;
+            if (t - contact < STRIKE_DROP && i > 16) held = fmaxf(held, Vector3Distance(s->kickBall, s->pose[drops].translation));
+            if (t - contact > STRIKE_DROP + 0.01f && i <= 46) { if (s->kickBall.y > last + 0.002f) { printf("kick_strike ball rises at %d: %.3f to %.3f\n", i, last, s->kickBall.y); return 0; } last = s->kickBall.y; }
+            top = fmaxf(top, s->pose[foot].translation.y);
+            if (i == 48) { hips = s->pose[bonePelvis].translation; at = s->kickBall; boot = s->pose[foot].translation; point = s->pose[toe].translation; wide = s->pose[other].translation; high = at.y; }
+        }
+        printf("kick_strike foot=%s held_m=%.3f ball_ahead_m=%.2f ball_high_m=%.2f ball_to_ankle_m=%.2f toe_down_m=%.2f arm_out_m=%.2f follow_m=%.2f\n", left ? "left" : "right",
+               held, at.z - hips.z, high, Vector3Distance(at, boot), boot.y - point.y, -side * (wide.x - hips.x), top);
+        if (held > 0.24f || at.z - hips.z < 0.40f || high < 0.25f || high > 0.75f || Vector3Distance(at, boot) > 0.24f ||
+            boot.y - point.y < 0.05f || -side * (wide.x - hips.x) < 0.45f || top < 0.9f) return 0;
+    }
+    return 1;
+}
+
 static int validate_handpass_grip(void)
 {
     AnimState *s = &as[9];
@@ -2801,7 +2837,7 @@ int main(int argc, char **argv)
         !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
         !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
         !validate_release_contacts() || !validate_action_review_fixtures() ||
-        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_run_gait(1.f/60, 9) || !validate_run_gait(1.f/30, 9) || !validate_run_gait(1.f/60, 7) || !validate_run_gait(1.f/60, 12) || !validate_leap(1.f/60) || !validate_leap(1.f/30) || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !validate_handpass_strike() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
+        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_run_gait(1.f/60, 9) || !validate_run_gait(1.f/30, 9) || !validate_run_gait(1.f/60, 7) || !validate_run_gait(1.f/60, 12) || !validate_leap(1.f/60) || !validate_leap(1.f/30) || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !validate_handpass_strike() || !validate_kick_strike() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
