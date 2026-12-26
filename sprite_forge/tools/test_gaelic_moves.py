@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""v11.54: the Gaelic game's own moves in the motion library. No GPU, no game files.
+
+    python tools/test_gaelic_moves.py
+
+  1 every BVH in motion_library_owned/src/gaelic_game has its clip, licensed, and passes check_motion
+  2 the clip shows the technique it is there for: where the boot, the hands and the ball are when it is struck
+  3 left and right versions mirror each other
+  4 the full Gaelic pack plays them first"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+from sforge import motionlib            # noqa: E402
+from sforge.library import validate_licence  # noqa: E402
+
+OWNED = os.path.join(ROOT, "motion_library_owned")
+SRC = os.path.join(OWNED, "src", "gaelic_game")
+MOVES = sorted(f[:-4] for f in os.listdir(SRC) if f.endswith(".bvh"))
+failed = 0
+
+
+def check(what, ok, more=""):
+    global failed
+    print(("ok   " if ok else "FAIL ") + what + (f"  ({more})" if more else ""))
+    failed += not ok
+
+
+def record(move):
+    return json.load(open(os.path.join(OWNED, f"gf_{move}.json"), encoding="utf-8"))
+
+
+check("nine moves", len(MOVES) == 9, ", ".join(MOVES))
+for m in MOVES:
+    bad = validate_licence(record(m)["licence"])
+    check(f"gf_{m} has its licence", not bad, str(bad) if bad else "")
+r = subprocess.run([sys.executable, os.path.join(HERE, "check_motion.py")] + [os.path.join(OWNED, f"gf_{m}.json") for m in MOVES],
+                   capture_output=True, text=True)
+check("all pass check_motion", r.returncode == 0, r.stdout.strip().splitlines()[-1])
+
+for m in MOVES:
+    if m == "keeper_set":
+        continue
+    rec = record(m)
+    at = next(iter(rec["events"].values()))
+    ball = rec["ball_track"]
+    check(f"gf_{m}: the ball is tracked until it is struck", 0.2 < at < 0.8 and abs(ball[-1][0] - at * rec["duration"]) < 0.08,
+          f"struck at {at:.2f} of the clip")
+    if m.startswith(("punt", "free")):
+        check(f"gf_{m}: dropped from the hands to shin height", ball[0][2] > 0.8 and 0.2 < ball[-1][2] < 0.65,
+              f"{ball[0][2]:.2f} m down to {ball[-1][2]:.2f} m")
+    if m.startswith("kickout"):
+        still = np.ptp(np.array(ball)[:, 1:], axis=0).max()
+        check(f"gf_{m}: the ball stays put", still < 0.01 and ball[0][2] < 0.2, f"moves {still * 100:.1f} cm")
+grass, tee = record("kickout_grass")["ball_track"][0][2], record("kickout_tee")["ball_track"][0][2]
+check("the tee lifts it", 0.02 < tee - grass < 0.08, f"{(tee - grass) * 100:.1f} cm")
+
+
+def swing(rec, limb):
+    """Degrees the limb turns, at the shoulder or hip and at the elbow or knee, in the tenth of a second before the ball is struck."""
+    at, span = next(iter(rec["events"].values())), 0.11 / rec["duration"]       # key times are fractions of the clip
+    joint = ("elbow_" if limb.startswith("arm") else "knee_") + limb[-1]
+    got = [list(k[1].get(limb, [0, 0, 0])) + [k[1].get(joint, 0)] for k in rec["keys"] if at - span <= k[0] <= at + 0.01]
+    return float(np.linalg.norm(np.array(got[-1]) - np.array(got[0])))
+
+
+for left, right in (("free_left", "free_right"), ("punt_left", "punt_right"), ("hand_pass_left", "hand_pass_right")):
+    a, b = record(left), record(right)
+    limb = "arm_" if "pass" in left else "leg_"
+    al, ar, bl, br = (swing(x, limb + s) for x in (a, b) for s in "LR")
+    check(f"gf_{left} strikes with the left and gf_{right} with the right", al > 1.5 * ar and br > 1.5 * bl,
+          f"left {al:.0f} v {ar:.0f}, right {br:.0f} v {bl:.0f} degrees")
+    check(f"gf_{left} and gf_{right} are the same length", a["duration"] == b["duration"] and a["events"] == b["events"])
+
+pack = {m["name"]: m for m in json.load(open(os.path.join(ROOT, "game_packs", "gaelic_full.json"), encoding="utf-8"))["moves"]}
+for move, clip in {"hand_pass": "gf_hand_pass_right", "kick_from_hand_long": "gf_punt_right", "free_from_hand": "gf_free_right",
+                   "kickout_long": "gf_kickout_tee", "free_from_ground": "gf_kickout_grass", "gk_ready": "gf_keeper_set"}.items():
+    check(f"the Gaelic pack's {move} plays {clip}", pack[move]["prefer"][0] == clip and motionlib.has_move(clip))
+
+print("\n%s" % ("all passed" if not failed else f"{failed} failed"))
+sys.exit(1 if failed else 0)

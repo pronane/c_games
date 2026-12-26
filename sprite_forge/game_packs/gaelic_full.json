@@ -281,6 +281,7 @@
    "name": "hand_pass",
    "library": "pass",
    "prefer": [
+    "gf_hand_pass_right",
     "gaa_hand_pass",
     "punch_straight",
     "mz_gaelic_hand_pass"
@@ -293,7 +294,7 @@
     "hit_start": -1,
     "hit_end": -1,
     "ball_contact": -1,
-    "throw_release": 3,
+    "throw_release": 2,
     "shoot": -1,
     "reload": -1,
     "footsteps": []
@@ -1009,6 +1010,7 @@
    },
    "desc": "run-up, drops the ball, big punt.",
    "prefer": [
+    "gf_punt_right",
     "mz_gaelic_kick_from_hand_long"
    ]
   },
@@ -1345,6 +1347,7 @@
    },
    "desc": "long run-up and big kick high up the field.",
    "prefer": [
+    "gf_kickout_tee",
     "mz_gaelic_kickout_long"
    ]
   },
@@ -1387,6 +1390,7 @@
    },
    "desc": "knees bent, hands out, bouncing lightly on the toes.",
    "prefer": [
+    "gf_keeper_set",
     "mz_gaelic_gk_ready"
    ]
   },
@@ -1484,7 +1488,7 @@
    "events": {
     "hit_start": -1,
     "hit_end": -1,
-    "ball_contact": 6,
+    "ball_contact": 8,
     "throw_release": -1,
     "shoot": -1,
     "reload": -1,
@@ -1492,6 +1496,7 @@
    },
    "desc": "stands still, steps up and drops the ball onto the foot, kicking it over the bar.",
    "prefer": [
+    "gf_free_right",
     "mz_gaelic_free_from_hand"
    ]
   },
@@ -1513,6 +1518,7 @@
    },
    "desc": "places the ball, steps back, runs up and kicks it high over the bar.",
    "prefer": [
+    "gf_kickout_grass",
     "mz_gaelic_free_from_ground"
    ]
   },

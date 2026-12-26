@@ -167,7 +167,6 @@ def _run(a, p):
         print("character types: " + ", ".join(__import__("sforge.chartypes", fromlist=["list_types"]).list_types()))
         return 0
     if a.act == "pose-qa":
-        import json
         from . import pose_qa, pose_baker
         with open(a.targets, encoding="utf-8") as f:
             targets = json.load(f)

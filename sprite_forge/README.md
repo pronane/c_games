@@ -56,6 +56,20 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.54: kicks, hand-passes and a keeper's stance worked out in the Gaelic game (fed back from Gaelic)
+
+The Gaelic game now draws its hand-pass, kicks, frees, kick-outs and goalkeeper's set position from the GAA skill cards
+and coaching videos rather than from a captured take. Nine of those moves are in `motion_library_owned/` for any sport:
+`gf_hand_pass_right|left`, `gf_punt_right|left` (on the run), `gf_free_right|left` (with the run-up), `gf_kickout_grass`,
+`gf_kickout_tee` and `gf_keeper_set`.
+
+* Each clip keeps where in its length the ball is struck (`events`) and where the ball is until then (`ball_track`).
+* `game_packs/gaelic_full.json` plays them first for the hand-pass, long kick, free, kick-out, place kick and keeper.
+* To refresh them after the game changes: `Gaelic_Football_3d/tools/export_moves.py` writes the BVH files into
+  `motion_library_owned/src/gaelic_game/`, then `python tools/import_gaelic_moves.py`.
+* `forge.py motion show NAME` no longer stops with an error on an imported clip.
+* `tools/test_gaelic_moves.py` checks all of it.
+
 ## New in v11.53: grounds with chairs, stairs, glazed dugouts and a real tunnel (fed back from Arena FC, #1109)
 
 From a broadcast camera a row of seats is its chair backs, not its tread: `sforge.stadium` now builds them

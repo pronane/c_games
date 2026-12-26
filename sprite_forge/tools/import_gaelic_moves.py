@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Bring the Gaelic game's own moves into the motion library (v11.54).
+
+    python3 ../Gaelic_Football_3d/tools/export_moves.py motion_library_owned/src/gaelic_game
+    python tools/import_gaelic_moves.py
+
+Reads motion_library_owned/src/gaelic_game/*.bvh and moves.json, and writes motion_library_owned/gf_<move>.json. Each
+clip keeps the fraction of its length at which the ball is struck (`events.ball_contact`, `throw_release` for a
+hand-pass) and the ball's place until then (`ball_track`: metres, z towards the target)."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from sforge import motionlib  # noqa: E402
+
+OWNED = os.path.join(ROOT, "motion_library_owned")
+SRC = os.path.join(OWNED, "src", "gaelic_game")
+MOVES = {
+    "hand_pass_right": ("Passing", "Gaelic hand-pass: the ball still on the left palm, the right hand back past the hip and through it from underneath."),
+    "hand_pass_left": ("Passing", "Gaelic hand-pass struck with the left hand."),
+    "punt_right": ("Kicking", "Kick from the hands on the run: dropped from the right hand on to the right instep, toe pointed, leg through."),
+    "punt_left": ("Kicking", "Kick from the hands on the run, left foot."),
+    "free_right": ("Set piece", "Free from the hands, right foot: a run-up, a low drop, a big backswing, head down, boot up to head height."),
+    "free_left": ("Set piece", "Free from the hands, left foot."),
+    "kickout_grass": ("Goalkeeper", "Kick-out off the grass: far arm thrown up, foot planted beside the ball, body leaning away, leg across him."),
+    "kickout_tee": ("Goalkeeper", "Kick-out off a tee: the same strike with a much higher follow-through."),
+    "keeper_set": ("Goalkeeper", "Goalkeeper set for a shot: tall, feet narrow, on his toes, hands at the waist, head forward."),
+}
+LICENCE = {
+    "spdx": "LicenseRef-Owned-Meshy", "custom_text": "", "author": "c_games, Gaelic Football 3D",
+    "source_url": "https://github.com/pronane/c_games (Gaelic_Football_3d/tools/export_moves.py)",
+    "redistribution": "yes", "attribution": "", "ml_training": "unknown",
+    "notes": "Worked out in code from the GAA skill cards and from watching coaching videos; nobody was captured. The "
+             "run-up and the stance underneath come from the owner's Meshy clips, so it carries their licence.",
+}
+
+
+def main():
+    notes = json.load(open(os.path.join(SRC, "moves.json"), encoding="utf-8"))
+    for move, (category, desc) in MOVES.items():
+        name = "gf_" + move
+        motionlib.import_file(os.path.join(SRC, move + ".bvh"), name=name, library=OWNED, licence=LICENCE,
+                              loop=move == "keeper_set", category=category, cycle=False)
+        path = os.path.join(OWNED, name + ".json")
+        rec, note = json.load(open(path, encoding="utf-8")), notes[move]
+        rec["desc"], rec["category"] = desc, category
+        if note["contact_s"] is not None:
+            at = round(note["contact_s"] / rec["duration"], 4)
+            rec["events"] = {"throw_release" if "hand_pass" in move else "ball_contact": at}
+            rec["ball_track"] = [[round(i / note["fps"], 4)] + b for i, b in enumerate(note["ball_m"]) if b]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(rec, f, indent=1)
+            f.write("\n")
+        print(name, rec["duration"], rec.get("events"))
+
+
+if __name__ == "__main__":
+    main()

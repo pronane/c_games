@@ -8,3 +8,6 @@ Licensed `LicenseRef-Owned-Meshy`, redistributable with this project; not CC0. T
 * `src/meshy/<pack>/<move>.bvh` + `.task.json`: the file Meshy returned, for `forge.py meshy import --pack <pack>`.
 
 Made with `forge.py meshy motion --pack gaelic` from the prompts in `../game_packs/meshy/`.
+
+`gf_*.json` are not Meshy takes: they are the Gaelic game's own moves (v11.54), with their BVH in `src/gaelic_game/`.
+Refresh them with `../tools/import_gaelic_moves.py`.
