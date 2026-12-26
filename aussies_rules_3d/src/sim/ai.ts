@@ -60,10 +60,10 @@ const DIFF: Record<Difficulty, { reaction: number; accuracy: number; pressure: n
 
 /** Pause over a set shot, a mark or free kick up the ground, and an open-play gather. */
 const SET_SHOT_ROUTINE_S = 2.4;
-const MARK_SETTLE_S = 3;
+const MARK_SETTLE_S = 4;
 /** With nobody this close (metres) he plays on from a mark after a look up. */
 const PLAY_ON_SPACE = 4;
-const PLAY_ON_GLANCE_S = 2.5;
+const PLAY_ON_GLANCE_S = 3.5;
 const GATHER_SETTLE_S = 1.1;
 /** Beyond this a pass is a hopeful bomb. */
 const MAX_PASS_METRES = 52;
