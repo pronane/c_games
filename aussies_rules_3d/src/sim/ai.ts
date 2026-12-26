@@ -60,11 +60,11 @@ const DIFF: Record<Difficulty, { reaction: number; accuracy: number; pressure: n
 
 /** Pause over a set shot, a mark or free kick up the ground, and an open-play gather. */
 const SET_SHOT_ROUTINE_S = 2.4;
-const MARK_SETTLE_S = 0.7;
-/** With nobody this close (metres) he plays on from a mark after a glance up. */
+const MARK_SETTLE_S = 3;
+/** With nobody this close (metres) he plays on from a mark after a look up. */
 const PLAY_ON_SPACE = 4;
-const PLAY_ON_GLANCE_S = 0.45;
-const GATHER_SETTLE_S = 0.8;
+const PLAY_ON_GLANCE_S = 2.5;
+const GATHER_SETTLE_S = 1.1;
 /** Beyond this a pass is a hopeful bomb. */
 const MAX_PASS_METRES = 52;
 /** Goal chance worth a set or hurried shot, and worth stopping an open run for. */
@@ -287,7 +287,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    const handballRate = ctx.difficulty === 'afl' ? 0.09 : ctx.difficulty === 'club' ? 0.09 : 0.04;
+    const handballRate = ctx.difficulty === 'afl' ? 0.07 : ctx.difficulty === 'club' ? 0.09 : 0.04;
     if (pressured && ctx.rng() < handballRate * diff.reaction) {
       const mate = bestHandballTarget(p, ctx);
       if (mate) {
