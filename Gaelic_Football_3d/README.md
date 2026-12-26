@@ -98,6 +98,14 @@ like the CPU is glued to your back. It does not change the renderer to another e
   follow-through, the away keeper off the grass (`STRIKE_*`, `GROUND_*` and `TEE_FOOT` in `src/main.c`).
 - **Goalkeepers** set themselves when the ball is within about 55 m: tall, feet narrow, on their toes, hands at the
   waist, head forward (`keeperSet`).
+- **Frees at the posts.** He goes back to his mark, hops the ball or does not, looks up, takes a breath and shifts from
+  foot to foot (`freeRoutine`; it changes with the man and the free), then runs in low and kicks it. A right-footer
+  comes from the left of the ball and a left-footer from the right. Some men take theirs off the ground: a longer run,
+  and he folds down over the ball as he follows through. A shot along the ground is struck bent over with a low leg.
+- **Curl.** The ball comes back across off the instep, right to left off the right boot and left to right off the left,
+  or the other way off the outside of the boot. Computer players start it wide by that much and allow for four fifths
+  of the wind (`curl_aim`). Your own free at the posts curls too if you add no curl yourself; the wind is yours to
+  judge.
 - **Marks and frees.** A mark near goal is pointed. A free from the right of the posts is taken by a left-footed
   man, from the left by a right-footed one. He stands off the ball, looks at the posts, runs on to it and swings
   through with his head down.

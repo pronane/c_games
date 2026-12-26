@@ -554,7 +554,7 @@ float game_action_duration(int action)
 int game_left_footed(int player_index) { return player_index % 4 == 3; }
 
 #define FREE_WAIT 0.7f              /* seconds, once everybody is back, before a computer player kicks */
-#define FREE_WAIT_POSTS 1.7f        /* and when it is for a score: a look at the posts, then the run-up */
+#define FREE_WAIT_POSTS 3.4f        /* and when it is for a score: back to his mark, hop it, a look and a breath, then the run-up */
 
 int game_free_at_posts(const GameState *game)
 {
@@ -1186,6 +1186,68 @@ static float lift_for(float distance, float speed, float from_h, float cross_hei
         next = (next + 1) % LIFT_MEMO;
         return lift;
     }
+}
+
+/* How much of the wind the ball takes, up where it is. */
+static float wind_hold(float height)
+{
+    return 0.22f * clampf((height - 1.2f) / 6.0f, 0.25f, 1.4f);
+}
+
+/* ---- Curl. Struck round with the instep, the ball comes back across: right to left off the right boot, left to right
+ * off the left. The outside of the boot sends it the other way. A free-taker starts it outside where he wants it, and
+ * allows for the wind, though never for quite all of it. */
+#define CURL_FREE 0.60f             /* 1 is as much as the ball will take */
+#define CURL_HOOK 0.50f
+#define CURL_OUTSIDE 0.34f
+#define CURL_SHOT 0.22f
+#define WIND_READ 0.80f             /* he reads this much of the wind */
+
+/* Where a kick from here crosses the goal line: how far across, and how high. Returns 0 if it never gets there. */
+static int kick_crosses(const GameState *game, float x, float z, float dir_x, float dir_z, float speed, float lift, float curve,
+                        float wind, float goal_x, float *at_z, float *at_h)
+{
+    const SportsBallParams *bp = game_ball_params();
+    const float dt = 1.0f / 60.0f;
+    SportsBallState b;
+    int i;
+    memset(&b, 0, sizeof b);
+    b.x = x + dir_x * 0.6f; b.z = z + dir_z * 0.6f; b.y = GAME_BALL_REST + 0.17f;
+    b.vx = dir_x * speed; b.vz = dir_z * speed; b.vy = lift;
+    b.spin = curve;
+    b.in_flight = 1;
+    for (i = 0; i < 300; i++) {
+        float was_x = b.x, was_z = b.z, was_y = b.y;
+        if (b.y > 1.2f) {
+            b.vx += game->wind_x * wind * wind_hold(b.y) * dt;
+            b.vz += game->wind_z * wind * wind_hold(b.y) * dt;
+        }
+        sports_ball_step(&b, bp, SPORTS_BALL_SURFACE_GRASS, dt, 0.5f);
+        if ((was_x - goal_x) * (b.x - goal_x) <= 0.0f && fabsf(b.x - was_x) > 1e-5f) {
+            float u = (goal_x - was_x) / (b.x - was_x);
+            *at_z = was_z + (b.z - was_z) * u;
+            *at_h = was_y + (b.y - was_y) * u;
+            return 1;
+        }
+        if (!b.in_flight) return 0;
+    }
+    return 0;
+}
+
+/* Turn a straight aim at (goal_x, want_z) into the one that gets there with this curl on it and this much wind allowed
+ * for. `aim_z` is where on the goal line he starts it at. */
+static float curl_aim(const GameState *game, float x, float z, float goal_x, float want_z, float speed, float *lift, float curve, float wind)
+{
+    float aim = want_z, level = 0.0f;
+    int i;
+    for (i = 0; i < 5; i++) {
+        float dx = goal_x - x, dz = aim - z, l = sqrtf(dx * dx + dz * dz), at_z, at_h;
+        if (l < 1.0f || !kick_crosses(game, x, z, dx / l, dz / l, speed, *lift, curve, wind, goal_x, &at_z, &at_h)) break;
+        if (i == 0 && !kick_crosses(game, x, z, dx / l, dz / l, speed, *lift, 0.0f, 0.0f, goal_x, &level, &level)) break;
+        aim = clampf(aim + (want_z - at_z), want_z - 14.0f, want_z + 14.0f);
+        if (i == 0 && at_h < level) *lift += clampf((level - at_h) * speed / l, 0.0f, 2.0f);       /* into the wind: get it up more */
+    }
+    return aim;
 }
 
 /* ------------------------------------------------------------------------
@@ -2279,6 +2341,16 @@ static void release_ball_team(GameState *game, int team, int player_idx,
     }
     if (placed && (game->use_role_profiles || game->pass_assist_mode > 0))
         curve *= 1.25f;
+    if (game->tactical_ai && action == GAME_ACT_FREE_KICK && fabsf(curve) < 0.02f && lift > 0.0f && game_free_at_posts(game) &&
+        aim_x * (team == 0 ? 1.0f : -1.0f) > 0.35f) {
+        /* a person's free curls off his foot too, started wide enough to finish on the line he aimed. The wind is his to judge. */
+        float gx = goal_x_of(team), want = player->z + aim_z / fabsf(aim_x) * fabsf(gx - player->x), l;
+        curve = (game_left_footed(player_idx) ? 1.0f : -1.0f) * CURL_FREE * 0.8f;
+        aim_x = gx - player->x;
+        aim_z = curl_aim(game, player->x, player->z, gx, want, speed, &lift, curve, 0.0f) - player->z;
+        l = sqrtf(aim_x * aim_x + aim_z * aim_z);
+        aim_x /= l; aim_z /= l;
+    }
     if (one_two && (action == GAME_ACT_HANDPASS || action == GAME_ACT_KICK))
         player->give_and_go_time = 2.5f;
     queue_release(game, team, player_idx, aim_x, aim_z, speed, lift,
@@ -2314,6 +2386,22 @@ static void cpu_release_toward_team_player(GameState *game, int team, int player
     run_through(game, team, player_index, game->tick_seconds);   /* this tick's stride */
     if (team == 1) game->cpu_possession_time = 0.0f;
     if (team >= 0 && team <= 1) game->team_possession_time[team] = 0.0f;
+}
+
+/* A computer player's kick at the posts, with curl on it. `placed` is a free out of the hands. */
+static void cpu_kick_at_posts(GameState *game, int team, int player_index, float target_z, float speed, float lift, int placed)
+{
+    GamePlayer *player = &game->players[team][player_index];
+    float goal_x = goal_x_of(team), x = player->x, z = player->z, round = game_left_footed(player_index) ? 1.0f : -1.0f;
+    float side, curve;
+    if (!placed) release_point(player, GAME_ACT_KICK, &x, &z);
+    side = (z - GAME_PITCH_WIDTH * 0.5f) * (team == 0 ? 1.0f : -1.0f) * (game_left_footed(player_index) ? -1.0f : 1.0f);
+    curve = placed ? CURL_FREE + 0.10f * (float)(player_index % 3 - 1) :
+            side > 7.0f ? CURL_HOOK : side < -9.0f ? -CURL_OUTSIDE : CURL_SHOT;
+    curve *= round;
+    target_z = curl_aim(game, x, z, goal_x, target_z, speed, &lift, curve, game->wind_enabled ? WIND_READ : 0.0f);
+    cpu_release_toward_team_player(game, team, player_index, goal_x, target_z, speed, lift, GAME_EVENT_KICKED, -1);
+    player->release_curve = curve;
 }
 
 static void cpu_release_toward_team(GameState *game, int team, int player_index,
@@ -2444,6 +2532,10 @@ static void cpu_kick_in(GameState *game, int team)
             /* 2026: four in five for a point, one in two from outside the arc */
             float miss = (frand01(game) - 0.5f) * 0.24f * d * cpu_tune(game, team)->error, side = k->z - GAME_PITCH_WIDTH * 0.5f;
             float z = GAME_PITCH_WIDTH * 0.5f + (fabsf(side) < 0.01f ? gaa_lateral_offset(team, miss) : side > 0.0f ? miss : -miss);
+            if (game->tactical_ai && game->restart_type == GAME_RESTART_FREE) {
+                cpu_kick_at_posts(game, team, kicker, z, speed, lift_for(d, speed, 1.0f, 4.5f), 1);
+                return;
+            }
             cpu_release_toward_team(game, team, kicker, gx, z, speed,
                                     lift_for(d, speed, game->restart_type == GAME_RESTART_FORTY_FIVE ? GAME_BALL_REST + 0.05f : 1.0f, 4.5f),
                                     GAME_EVENT_KICKED);
@@ -5317,8 +5409,8 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
             float target_z = GAME_PITCH_WIDTH * 0.5f + gaa_lateral_offset(team, raw_z);
             float lift = lift_for(kick_distance, speed, 1.0f, go_for_goal ? 1.3f : 4.2f);
             set_ai_intent(game, carrier, GAME_AI_SHOOT, go_for_goal ? "shoot for goal" : "take point shot");
-            cpu_release_toward_team(game, team, game->ball_player, target_goal_x, target_z,
-                                    speed, lift, GAME_EVENT_KICKED);
+            if (go_for_goal) cpu_release_toward_team(game, team, game->ball_player, target_goal_x, target_z, speed, lift, GAME_EVENT_KICKED);
+            else cpu_kick_at_posts(game, team, game->ball_player, target_z, speed, lift, 0);
             return;
         }
         if (working_arc(game, team) && game->arc_drive <= 0.0f) {
@@ -5335,8 +5427,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
                 float speed = 29.5f;
                 float spread = gaa_lateral_offset(team, (frand01(game) - 0.5f) * shot_spread(kick_distance, pressure) * ARC_WIDER);
                 set_ai_intent(game, carrier, GAME_AI_SHOOT, "clear chance: two-pointer from the arc");
-                cpu_release_toward_team(game, team, game->ball_player, target_goal_x, GAME_PITCH_WIDTH * 0.5f + spread,
-                                        speed, lift_for(kick_distance, speed, 1.0f, 4.9f), GAME_EVENT_KICKED);
+                cpu_kick_at_posts(game, team, game->ball_player, GAME_PITCH_WIDTH * 0.5f + spread, speed, lift_for(kick_distance, speed, 1.0f, 4.9f), 0);
                 return;
             }
             /* a gap to run at */
@@ -5356,10 +5447,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
                 float spread = gaa_lateral_offset(team,
                     (frand01(game) - 0.5f) * shot_spread(kick_distance, pressure) * ARC_WIDER);
                 set_ai_intent(game, carrier, GAME_AI_SHOOT, "attempt two-pointer outside 40m arc");
-                cpu_release_toward_team(game, team, game->ball_player, target_goal_x,
-                                        GAME_PITCH_WIDTH * 0.5f + spread,
-                                        speed, lift_for(kick_distance, speed, 1.0f, 4.9f),
-                                        GAME_EVENT_KICKED);
+                cpu_kick_at_posts(game, team, game->ball_player, GAME_PITCH_WIDTH * 0.5f + spread, speed, lift_for(kick_distance, speed, 1.0f, 4.9f), 0);
                 return;
             }
         }
@@ -5596,9 +5684,8 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
 
     if (flight_dt > 1e-6f) {
         if (game->wind_enabled && was_in_flight && game->ball.height > 1.2f) {
-            float alt = clampf((game->ball.height - 1.2f) / 6.0f, 0.25f, 1.4f);
-            game->ball.velocity_x += game->wind_x * 0.22f * alt * flight_dt;
-            game->ball.velocity_z += game->wind_z * 0.22f * alt * flight_dt;
+            game->ball.velocity_x += game->wind_x * wind_hold(game->ball.height) * flight_dt;
+            game->ball.velocity_z += game->wind_z * wind_hold(game->ball.height) * flight_dt;
         }
         {
             /* #781 S0: one implementation. The inline copy this replaced was the
