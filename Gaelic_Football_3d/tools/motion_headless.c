@@ -2351,6 +2351,8 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         { "hand_pass_right", 0, 10, GAME_ACT_HANDPASS, 0, 0 }, { "hand_pass_left", 0, 10, GAME_ACT_HANDPASS, -1, 0 },
         { "free_right", 0, 10, GAME_ACT_FREE_KICK, GAME_RESTART_FREE, 0 }, { "free_left", 0, 11, GAME_ACT_FREE_KICK, GAME_RESTART_FREE, 0 },
         { "punt_right", 0, 10, GAME_ACT_KICK, 0, 5.0f }, { "punt_left", 0, 11, GAME_ACT_KICK, 0, 5.0f },
+        { "free_ground_right", 0, 2, GAME_ACT_FREE_KICK, GAME_RESTART_FREE, 0 }, { "free_ground_left", 0, 7, GAME_ACT_FREE_KICK, GAME_RESTART_FREE, 0 },
+        { "low_shot_right", 0, 10, GAME_ACT_KICK, 0, 5.0f }, { "low_shot_left", 0, 11, GAME_ACT_KICK, 0, 5.0f },
         { "kickout_tee", 0, 0, GAME_ACT_KICKOUT, GAME_RESTART_KICKOUT, 0 }, { "kickout_grass", 1, 0, GAME_ACT_KICKOUT, GAME_RESTART_KICKOUT, 0 },
         { "keeper_set", 0, 0, GAME_ACT_NONE, 0, 0 },
     };
@@ -2372,9 +2374,11 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         AnimState *s = &as[moves[m].team * GAME_TEAM_SIZE + moves[m].idx];
         GamePlayer *p;
         int act = moves[m].action, first = 1, frames = 0;
-        float contact = act ? game_action_contact(act) : 0.0f, length = act ? game_action_duration(act) : 1.0f, lead = moves[m].restart > 0 ? 3.0f : 0.6f;
-        float dir = moves[m].team ? -1.0f : 1.0f, keep = act == GAME_ACT_FREE_KICK ? 0.72f : act ? 0.10f : 0.0f, contact_at = -1.0f;
+        float contact = act ? game_action_contact(act) : 0.0f, length = act ? game_action_duration(act) : 1.0f, lead = moves[m].restart > 0 ? 6.0f : 0.6f;
+        float dir = moves[m].team ? -1.0f : 1.0f, keep = act == GAME_ACT_FREE_KICK ? 1.40f : act ? 0.10f : 0.0f, contact_at = -1.0f;
+        int low = !strncmp(moves[m].name, "low", 3);
         game_init(&game);
+        game.tactical_ai = 1; game.human_team[0] = game.human_team[1] = 0;
         p = &game.players[moves[m].team][moves[m].idx];
         memset(as, 0, sizeof as);
         p->x = moves[m].team ? 40.0f : 100.0f; p->z = HW; p->facing_x = dir; p->facing_z = 0.0f; p->action = GAME_ACT_NONE; p->jump_time = 0.0f;
@@ -2396,7 +2400,7 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
                 p->action = act; p->action_time = now; p->action_released = now >= contact;
                 p->release_dx = act == GAME_ACT_HANDPASS ? dir * 0.80f : dir;
                 p->release_dz = act == GAME_ACT_HANDPASS ? (moves[m].restart < 0 ? 0.60f : -0.60f) : 0.0f;       /* across him, one way or the other */
-                p->release_speed = act == GAME_ACT_HANDPASS ? 12.0f : 27.0f; p->release_lift = 7.0f;
+                p->release_speed = act == GAME_ACT_HANDPASS ? 12.0f : 27.0f; p->release_lift = low ? 3.8f : 7.0f;
                 game.restart_pending = game.restart_pending && now < contact;
                 if (now >= contact) { game.ball_team = game.ball_player = -1; if (contact_at < 0.0f) contact_at = now + keep; }
             }
