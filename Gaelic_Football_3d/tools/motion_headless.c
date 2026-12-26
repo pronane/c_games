@@ -1618,7 +1618,7 @@ static int validate_ground_strike(void)
         AnimState *s = &as[team * GAME_TEAM_SIZE];
         GamePlayer *p = &game.players[team][0];
         const KickTake *k = &KICK_CLIPS[KICK_HOOK];
-        float back = 0.0f, gap = 9.0f, beside = 9.0f, slide = 0.0f, arm = 0.0f, lean = 0.0f, bend = 9.0f, poke = 0.0f;
+        float back = 0.0f, gap = 9.0f, beside = 9.0f, slide = 0.0f, arm = 0.0f, lean = 0.0f, bend = 9.0f, poke = 0.0f, least = 9.0f, most = 0.0f, firm = 0.0f, was = 0.0f;
         Vector3 planted = { 0 };
         game_init(&game);
         game.restart_pending = 1; game.restart_type = GAME_RESTART_KICKOUT; game.ball_team = team; game.ball_player = 0;
@@ -1647,6 +1647,13 @@ static int validate_ground_strike(void)
                 Vector3 line = Vector3Lerp(hip, foot, u), front = Vector3CrossProduct(Vector3Normalize(Vector3Subtract(foot, hip)), (Vector3){ 1, 0, 0 });
                 bend = fminf(bend, Vector3DotProduct(Vector3Subtract(knee, line), front));
             }
+            if (on > -0.26f && on < 0.38f) {    /* the ankle: loose before and after, firm on the ball */
+                Vector3 shin = Vector3Normalize(Vector3Subtract(foot, s->pose[boneCalfR].translation)), sole = Vector3Normalize(Vector3Subtract(s->pose[boneToeR].translation, foot));
+                float bent = acosf(Clamp(Vector3DotProduct(shin, sole), -1.0f, 1.0f));
+                if (on > 0.0f) { least = fminf(least, bent); most = fmaxf(most, bent); }
+                if (fabsf(on) < 0.012f) firm = fmaxf(firm, fabsf(bent - was));
+                was = bent;
+            }
             if (i > 20 && on < 0.35f) {         /* and the head sits over the shoulders */
                 Vector3 mid = Vector3Lerp(s->pose[boneArmUL].translation, s->pose[boneArmUR].translation, 0.5f);
                 poke = fmaxf(poke, (head.z - mid.z) - 0.55f * fmaxf(mid.z - hips.z, 0.0f));
@@ -1663,9 +1670,14 @@ static int validate_ground_strike(void)
                 else planted = w;
             }
         }
-        printf("ground_strike %s back_m=%.2f boot_to_ball_m=%.2f standing_foot_to_ball_m=%.2f slide_m=%.3f arm_over_head_m=%.2f lean_m=%.2f follow_m=%.2f knee_m=%.3f head_forward_m=%.2f\n",
-               keeperTee(team, 0) ? "tee" : "grass", back, gap, beside, slide, arm, lean, high[team], bend, poke);
-        if (back < 2.0f || gap > 0.28f || beside < 0.18f || beside > 0.42f || slide > 0.05f || arm < -0.05f || lean < 0.12f || bend < 0.0f || poke > 0.16f) return 0;
+        printf("ground_strike %s back_m=%.2f boot_to_ball_m=%.2f standing_foot_to_ball_m=%.2f slide_m=%.3f arm_over_head_m=%.2f lean_m=%.2f follow_m=%.2f knee_m=%.3f head_forward_m=%.2f ankle_swings_deg=%.0f at_the_ball_deg_a_frame=%.1f\n",
+               keeperTee(team, 0) ? "tee" : "grass", back, gap, beside, slide, arm, lean, high[team], bend, poke, (most - least) * RAD2DEG, firm * RAD2DEG);
+        if (back < 2.0f || gap > 0.28f || beside < 0.18f || beside > 0.42f || slide > 0.05f || arm < -0.05f || lean < 0.12f || bend < 0.0f || poke > 0.16f || most - least < 0.5f || firm > 0.12f) return 0;
+    }
+    for (int a = 0; a < GAME_TEAM_SIZE; a++) for (int b = a + 1; b < GAME_TEAM_SIZE; b++) {     /* no two kick it alike */
+        KickStyle x = kickStyle(0, a), y = kickStyle(0, b);
+        float apart = fabsf(x.high - y.high) + fabsf(x.back - y.back) + fabsf(x.across - y.across) + fabsf(x.lean - y.lean) + fabsf(x.arm - y.arm) + fabsf(x.loose - y.loose);
+        if (apart < 0.8f || fabsf(x.high) > 1.0f || fabsf(x.loose) > 1.0f) { printf("kick_style %d and %d are %.2f apart\n", a, b, apart); return 0; }
     }
     return high[0] > high[1] + 0.15f;       /* right through it off the tee */
 }

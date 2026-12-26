@@ -87,8 +87,10 @@ like the CPU is glued to your back. It does not change the renderer to another e
 - **Kicks from the hands**, in play and from frees, follow the GAA skill card: the ball out in front in both hands,
   across to the hand on the kicking side, dropped on to the instep and struck in front of him with the toe pointed;
   the other arm goes out wide and a free-taker keeps his head and chest over it (`strikeFromHands`). His back stays
-  straight and his head goes down (`uprightBody`), and the knee only bends one way with the toe in line with the shin
-  (`moveFoot`).
+  straight and his head goes down (`uprightBody`), and the knee only bends one way (`moveFoot`).
+  The kicking foot is a weight on a loose ankle: it trails the leg back, is locked for the ball, then flicks up
+  (`swingAnkle`). The standing foot lands on the heel, slaps down, rolls and comes up on the toe. Every player has his
+  own small differences in run-up, backswing, lean, arms, follow-through and looseness (`kickStyle`).
 - **Holding the ball.** Hands round the sides and back of it with the front showing, fingers their own length
   (`palmOn`, `wrapHand`).
 - **Kick-outs, 45s and penalties** have a run-up. The far arm goes up high and sweeps out, he plants beside the ball,
