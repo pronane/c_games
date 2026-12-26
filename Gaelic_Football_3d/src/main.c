@@ -2069,6 +2069,10 @@ static float cradleWeight(const AnimState *s)
         return Clamp((u - 0.72f) / 0.28f, 0.0f, 1.0f);
     }
     if (p->action == GAME_ACT_NONE) return ballOnTheGrass(team, pi) ? 0.0f : 1.0f;
+    /* a hand-pass or a kick starts from the way he was holding it: strikeHandpass() and strikeFromHands() take the
+     * hands from here, or they would jump to the clip's for a frame or two */
+    if (p->action == GAME_ACT_HANDPASS || (p->action == GAME_ACT_KICK && useMeshy))
+        return p->action_time < game_action_contact(p->action) * 0.6f ? 1.0f : 0.0f;
     if (p->action != GAME_ACT_CATCH && p->action != GAME_ACT_PICKUP) return 0.0f;
     dur = game_action_duration(p->action);
     u = dur > 0.05f ? p->action_time / dur : 1.0f;
@@ -2240,7 +2244,7 @@ static void strikeHandpass(AnimState *s)
     int idx = (int)(s - as), side, b, nb = MODEL_BONECOUNT(model), left;
     const int upper[2] = { boneArmUL, boneArmUR }, lower[2] = { boneArmLL, boneArmLR }, hand[2] = { boneHandL, boneHandR };
     const GamePlayer *p;
-    float t, contact, end, in, out, sx, size = bodySize(s);
+    float t, contact, end, in, out, sx;
     Vector3 dir, away, ball, rest, shoulder, back, hit, through, wrist, finger, face;
     Transform was[MAX_BONES], before;
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return;
@@ -2257,7 +2261,7 @@ static void strikeHandpass(AnimState *s)
     if (!s->passOn || t < s->passTime) {
         Vector3 mid = Vector3Lerp(s->pose[boneHandL].translation, s->pose[boneHandR].translation, 0.5f);
         s->passOn = 1;
-        s->passFrom = s->cradleValid ? Vector3Scale(s->cradleCenter, 1.0f / size) : (Vector3){ mid.x, mid.y + 0.05f, mid.z + 0.08f };
+        s->passFrom = s->cradleValid ? s->cradleCenter : (Vector3){ mid.x, mid.y + 0.05f, mid.z + 0.08f };
         s->passLeft = dir.x < -0.35f || (dir.x < 0.35f && game_left_footed(idx % GAME_TEAM_SIZE));     /* across his body */
     }
     s->passTime = t;
@@ -3633,7 +3637,7 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
         if (s->kickFrom.y < 0.3f) s->kickFrom = (Vector3){ mid.x, mid.y + 0.03f, mid.z + 0.08f };
     }
     s->kickTime = t;
-    s->kickIn = fminf(1.0f, s->kickIn + dt / (free_kick ? 0.25f : 0.07f));
+    s->kickIn = fminf(1.0f, s->kickIn + dt / (free_kick ? 0.25f : 0.12f));
     w = am_smoothstep(s->kickIn) * (1.0f - am_smoothstep((t - 0.36f) / 0.16f));
     if (ground) w = am_smoothstep((t + 0.52f) / 0.14f) * (1.0f - am_smoothstep((t - 0.34f) / 0.18f));
     aim = atan2f(p->release_dx, p->release_dz);
@@ -3698,7 +3702,7 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
     for (side = 0; side < 2; side++) {
         int lh = side == 0, upper = lh ? boneArmUL : boneArmUR, lower = lh ? boneArmLL : boneArmLR, hand = lh ? boneHandL : boneHandR;
         int drops = lh == left;
-        float sx = lh ? 1.0f : -1.0f, off = ground ? 1.0f : am_smoothstep(drops ? (t - STRIKE_DROP) / 0.05f : (t + 0.38f) / 0.08f);
+        float sx = lh ? 1.0f : -1.0f, off = ground ? 1.0f : am_smoothstep(drops ? (t - STRIKE_DROP) / 0.05f : (t + (free_kick ? 0.38f : 0.34f)) / (free_kick ? 0.08f : 0.11f));
         Vector3 grip, n = Vector3Normalize(drops ? Vector3Lerp(GRIP_SIDE(sx), (Vector3){ sx * 0.30f, -0.88f, -0.34f }, am_smoothstep((t + 0.44f) / 0.14f)) : GRIP_SIDE(sx));
         Vector3 on = palmOn(ball, n, &grip), away, finger, back;        /* the hand that is left with it is under and behind it */
         away = ground ? (drops ? strikeAt(STRIKE_KEYS(GROUND_HAND), t) : strikeAt(STRIKE_KEYS(GROUND_ARM), t))
@@ -3737,7 +3741,7 @@ static void keeperSet(AnimState *s, float dt)
     else if (p->action != GAME_ACT_NONE || s->leapOn) s->setOn = 0.0f;
     s->setOn += Clamp(want - s->setOn, -2.5f * dt, 2.5f * dt);
     w = s->setOn * (1.0f - am_smoothstep((s->speed - 0.35f) / 0.7f));
-    if (w <= 0.001f || clipIdx[C_IDLE] < 0 || bonePelvis < 0 || boneSpine < 0 || boneFootL < 0 || boneFootR < 0 || boneThighL < 0 || boneThighR < 0) return;
+    if (w <= 0.001f || clipIdx[C_IDLE] < 0 || bonePelvis < 0 || boneSpine < 0 || boneFootL < 0 || boneFootR < 0 || boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0) return;
     for (side = 0; side < 2; side++) if (upper[side] < 0 || lower[side] < 0 || hand[side] < 0) return;
     w = am_smoothstep(w);
     bob = 0.012f * sinf((float)GetTime() * 6.5f + (float)team);
@@ -3748,6 +3752,22 @@ static void keeperSet(AnimState *s, float dt)
         s->pose[b].translation.y += (0.895f + bob - hips.y) * w;
     }
     hips = s->pose[bonePelvis].translation;
+    {       /* square to the ball: the idle stands with one hip turned away */
+        const Transform *tall = tallPose();
+        s->pose[bonePelvis].rotation = QuaternionSlerp(s->pose[bonePelvis].rotation, tall[bonePelvis].rotation, w);
+        for (side = 0; side < 2; side++) {
+            int thigh = side ? boneThighR : boneThighL, calf = side ? boneCalfR : boneCalfL, foot = side ? boneFootR : boneFootL, toe = side ? boneToeR : boneToeL;
+            Vector3 by = Vector3Scale(Vector3Subtract(Vector3Add(hips, Vector3Subtract(tall[thigh].translation, tall[bonePelvis].translation)), s->pose[thigh].translation), w);
+            s->pose[thigh].translation = Vector3Add(s->pose[thigh].translation, by);
+            s->pose[calf].translation = Vector3Add(s->pose[calf].translation, by);
+            s->pose[foot].translation = Vector3Add(s->pose[foot].translation, by);
+            if (toe >= 0) s->pose[toe].translation = Vector3Add(s->pose[toe].translation, by);
+        }
+        if (boneSpine1 >= 0) {
+            Vector3 by = Vector3Scale(Vector3Subtract(Vector3Add(hips, Vector3Subtract(tall[boneSpine1].translation, tall[bonePelvis].translation)), s->pose[boneSpine1].translation), w);
+            for (b = 0; b < nb; b++) if (b == boneSpine1 || boneUnder(b, boneSpine1)) s->pose[b].translation = Vector3Add(s->pose[b].translation, by);
+        }
+    }
     for (side = 0; side < 2; side++) {
         float sx = side ? -1.0f : 1.0f;
         moveFoot(s, side == 0, (Vector3){ sx * 0.14f, 0.125f, -0.02f }, 0.40f, sx * 0.20f, sx * 0.06f, 0.0f, w);
