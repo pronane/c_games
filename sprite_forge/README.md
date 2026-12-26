@@ -56,6 +56,16 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.53: grounds with chairs, stairs, glazed dugouts and a real tunnel (fed back from Arena FC, #1109)
+
+From a broadcast camera a row of seats is its chair backs, not its tread: `sforge.stadium` now builds them
+(`stand_seats_backs`, one quad per run of chairs; UV u counts the chairs, so a shader cuts them apart) and puts stairs
+in the aisles, still under 40k triangles a ground. Dugouts have a curved shell, clear ends, headrests and no pane
+in front of the bench; `dugout_trim_home` / `dugout_trim_away` are light grey for the game to multiply by each club's
+colour. The tunnel is a covered way standing out from the wall (it used to share the wall's plane and flicker).
+Bench positions, seat counts and the tunnel mouth in the json are unchanged, so placed people still fit.
+`tools/test_stadium.py` checks all of it.
+
 ## New in v11.52: rigged lifelike athletes from Meshy, with brand marks painted out (fed back from Hurling and Gaelic, #830)
 
 `forge.py meshy hero --sport hurling|gaelic` makes fictional, AI-generated athletes from Meshy Text to 3D, one per
