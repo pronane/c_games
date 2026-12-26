@@ -3737,7 +3737,7 @@ static void keeperSet(AnimState *s, float dt)
     else if (p->action != GAME_ACT_NONE || s->leapOn) s->setOn = 0.0f;
     s->setOn += Clamp(want - s->setOn, -2.5f * dt, 2.5f * dt);
     w = s->setOn * (1.0f - am_smoothstep((s->speed - 0.35f) / 0.7f));
-    if (w <= 0.001f || clipIdx[C_IDLE] < 0 || bonePelvis < 0 || boneSpine < 0 || boneFootL < 0 || boneFootR < 0 || boneThighL < 0 || boneThighR < 0) return;
+    if (w <= 0.001f || clipIdx[C_IDLE] < 0 || bonePelvis < 0 || boneSpine < 0 || boneFootL < 0 || boneFootR < 0 || boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0) return;
     for (side = 0; side < 2; side++) if (upper[side] < 0 || lower[side] < 0 || hand[side] < 0) return;
     w = am_smoothstep(w);
     bob = 0.012f * sinf((float)GetTime() * 6.5f + (float)team);
@@ -3748,6 +3748,22 @@ static void keeperSet(AnimState *s, float dt)
         s->pose[b].translation.y += (0.895f + bob - hips.y) * w;
     }
     hips = s->pose[bonePelvis].translation;
+    {       /* square to the ball: the idle stands with one hip turned away */
+        const Transform *tall = tallPose();
+        s->pose[bonePelvis].rotation = QuaternionSlerp(s->pose[bonePelvis].rotation, tall[bonePelvis].rotation, w);
+        for (side = 0; side < 2; side++) {
+            int thigh = side ? boneThighR : boneThighL, calf = side ? boneCalfR : boneCalfL, foot = side ? boneFootR : boneFootL, toe = side ? boneToeR : boneToeL;
+            Vector3 by = Vector3Scale(Vector3Subtract(Vector3Add(hips, Vector3Subtract(tall[thigh].translation, tall[bonePelvis].translation)), s->pose[thigh].translation), w);
+            s->pose[thigh].translation = Vector3Add(s->pose[thigh].translation, by);
+            s->pose[calf].translation = Vector3Add(s->pose[calf].translation, by);
+            s->pose[foot].translation = Vector3Add(s->pose[foot].translation, by);
+            if (toe >= 0) s->pose[toe].translation = Vector3Add(s->pose[toe].translation, by);
+        }
+        if (boneSpine1 >= 0) {
+            Vector3 by = Vector3Scale(Vector3Subtract(Vector3Add(hips, Vector3Subtract(tall[boneSpine1].translation, tall[bonePelvis].translation)), s->pose[boneSpine1].translation), w);
+            for (b = 0; b < nb; b++) if (b == boneSpine1 || boneUnder(b, boneSpine1)) s->pose[b].translation = Vector3Add(s->pose[b].translation, by);
+        }
+    }
     for (side = 0; side < 2; side++) {
         float sx = side ? -1.0f : 1.0f;
         moveFoot(s, side == 0, (Vector3){ sx * 0.14f, 0.125f, -0.02f }, 0.40f, sx * 0.20f, sx * 0.06f, 0.0f, w);
