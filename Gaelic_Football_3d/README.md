@@ -87,8 +87,10 @@ like the CPU is glued to your back. It does not change the renderer to another e
 - **Kicks from the hands**, in play and from frees, follow the GAA skill card: the ball out in front in both hands,
   across to the hand on the kicking side, dropped on to the instep and struck in front of him with the toe pointed;
   the other arm goes out wide and a free-taker keeps his head and chest over it (`strikeFromHands`). His back stays
-  straight and his head goes down (`uprightBody`), and the knee only bends one way with the toe in line with the shin
-  (`moveFoot`).
+  straight and his head goes down (`uprightBody`), and the knee only bends one way (`moveFoot`).
+  The kicking foot is a weight on a loose ankle: it trails the leg back, is locked for the ball, then flicks up
+  (`swingAnkle`). The standing foot lands on the heel, slaps down, rolls and comes up on the toe. Every player has his
+  own small differences in run-up, backswing, lean, arms, follow-through and looseness (`kickStyle`).
 - **Holding the ball.** Hands round the sides and back of it with the front showing, fingers their own length
   (`palmOn`, `wrapHand`).
 - **Kick-outs, 45s and penalties** have a run-up. The far arm goes up high and sweeps out, he plants beside the ball,
@@ -96,6 +98,14 @@ like the CPU is glued to your back. It does not change the renderer to another e
   follow-through, the away keeper off the grass (`STRIKE_*`, `GROUND_*` and `TEE_FOOT` in `src/main.c`).
 - **Goalkeepers** set themselves when the ball is within about 55 m: tall, feet narrow, on their toes, hands at the
   waist, head forward (`keeperSet`).
+- **Frees at the posts.** He goes back to his mark, hops the ball or does not, looks up, takes a breath and shifts from
+  foot to foot (`freeRoutine`; it changes with the man and the free), then runs in low and kicks it. A right-footer
+  comes from the left of the ball and a left-footer from the right. Some men take theirs off the ground: a longer run,
+  and he folds down over the ball as he follows through. A shot along the ground is struck bent over with a low leg.
+- **Curl.** The ball comes back across off the instep, right to left off the right boot and left to right off the left,
+  or the other way off the outside of the boot. Computer players start it wide by that much and allow for four fifths
+  of the wind (`curl_aim`). Your own free at the posts curls too if you add no curl yourself; the wind is yours to
+  judge.
 - **Marks and frees.** A mark near goal is pointed. A free from the right of the posts is taken by a left-footed
   man, from the left by a right-footed one. He stands off the ball, looks at the posts, runs on to it and swings
   through with his head down.

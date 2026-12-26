@@ -321,7 +321,7 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     float yMode, zMode, frac, wCtx;
     float bx = g->ball.x, bz = g->ball.z, bh = g->ball.height;
     float cxS = bx, czS = bz;
-    float leadX, leadZ, tx, tz, wA, posX, txW, tyW, tzW, wantFv, fHard, nfv, must = 0.0f;
+    float leadX, leadZ, tx, tz, wA, posX, txW, tyW, tzW, wantFv, fHard, nfv, must = 0.0f, was;
     TcsVec3 ctxW, ballW, desTgt, desPos, dP, prevF, newF;
     TcsVec3 ptsFit[1];
     const float PI_F = 3.14159265358979323846f;
@@ -418,6 +418,7 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
         }
     }
 
+    was = s->inited ? s->fovy : 0.0f;
     if (!s->inited || s->cut) {
         /* The first frame, or a cut: go straight to the wanted picture, already in the safe box. */
         s->pos = desPos;
@@ -487,6 +488,12 @@ static inline void tcs_step_camera(TcsCamState *s, const GameState *g, int pref,
     ptsFit[0] = ballW;
     fHard = tcs_fit_fovy(s->pos, s->tgt, ptsFit, 1, 0.86f, 0.84f);
     nfv = s->softFovy > fHard ? s->softFovy : fHard;
+    /* A ball struck hard off the near touchline can ask for a jump: use the room left at the edge and open over a few frames. */
+    if (was > 1.0f && !s->cut && nfv > was * (1.0f + 2.4f * dt)) {
+        float edge = tcs_fit_fovy(s->pos, s->tgt, ptsFit, 1, 0.95f, 0.95f);
+        nfv = was * (1.0f + 2.4f * dt);
+        if (nfv < edge) nfv = edge;
+    }
     if (nfv > 85.0f) nfv = 85.0f;
     s->fovy = nfv;
 }

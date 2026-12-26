@@ -535,6 +535,54 @@ static void near_men_get_it_by_hand(void)
     check(kicks > 40 && past * 20 < kicks * 3, "a free man inside seven metres gets it by hand");
 }
 
+/* A free from the hands curls: right to left off the right boot, left to right off the left. He starts it outside
+ * where it finishes, and allows for the wind, so a windy day does not ruin him. */
+static void frees_curl_off_the_boot(void)
+{
+    static GameState g;
+    int w, seed, side, foot;
+    for (w = 0; w < 3; w++) {
+        int taken = 0, over = 0, his_way = 0;
+        float bend = 0.0f;
+        for (seed = 1; seed <= 15; seed++) for (side = -1; side <= 1; side += 2) for (foot = 0; foot < 2; foot++) {
+            int kicker = foot ? 11 : 10, t, i, m = 0;
+            float path[240][2], most = 0.0f, ex, ez, l;
+            game_init(&g);
+            g.tactical_ai = 1;
+            g.rng = (unsigned)seed * 7919u;
+            game_start_half(&g, 1);
+            g.throw_in_active = 0;
+            for (t = 0; t < 2; t++) for (i = 0; i < GAME_TEAM_SIZE; i++) { g.players[t][i].x = 70.0f; g.players[t][i].z = 5.0f + i; }
+            g.players[0][kicker].x = g.ball.x = 108.0f;
+            g.players[0][kicker].z = g.ball.z = GAME_PITCH_WIDTH * 0.5f + side * 14.0f;
+            g.ball_team = 0; g.ball_player = kicker; g.ball.in_flight = 0;
+            if (w) game_set_wind(&g, w == 2 ? -5.0f : 0.0f, w == 2 ? 2.8f : 4.0f);
+            g.restart_pending = 1; g.restart_type = GAME_RESTART_FREE; g.restart_clear = 1; g.restart_time = 20.0f; g.set_play_taker = -1;
+            for (t = 0; t < 700; t++) {
+                game_update_two(&g, 0, 0, 1.0f / 60.0f);
+                if (g.event == GAME_EVENT_POINT || g.event == GAME_EVENT_TWO_POINT || g.event == GAME_EVENT_WIDE) break;
+                if (g.restart_pending && m) break;
+                if (g.ball.in_flight && !g.restart_pending && m < 240) { path[m][0] = g.ball.x; path[m++][1] = g.ball.z; }
+            }
+            if (m < 5) continue;
+            taken++;
+            over += g.event == GAME_EVENT_POINT || g.event == GAME_EVENT_TWO_POINT;
+            /* how far from the line he started it on does it finish? */
+            ex = path[3][0] - path[0][0]; ez = path[3][1] - path[0][1];
+            l = hypotf(ex, ez);
+            most = ((path[m - 1][0] - path[0][0]) * ez - (path[m - 1][1] - path[0][1]) * ex) / l;
+            bend += fabsf(most);
+            his_way += foot ? most < 0.0f : most > 0.0f;
+        }
+        printf("frees, %s: %d over of %d, came back %.2f m, %d the way his boot sends it\n",
+               w == 2 ? "into the wind" : w ? "wind across" : "calm", over, taken, bend / (float)(taken ? taken : 1), his_way);
+        check(taken == 60, "every free is taken");
+        check(over * 10 >= taken * 7, "and most go over, wind or no wind");
+        check(bend > 1.8f * (float)taken, "with a bend on it you can see");
+        check(his_way * 20 >= taken * 18, "off the right boot right to left, off the left boot left to right");
+    }
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -550,6 +598,7 @@ int main(void)
     counters_marks_and_frees();
     grass_ahead_at_the_arc_means_on_he_goes();
     near_men_get_it_by_hand();
+    frees_curl_off_the_boot();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }
