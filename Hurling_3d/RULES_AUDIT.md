@@ -54,7 +54,7 @@ Gaelic football has its own audit and its own profile. Eight of football's rules
 |---|---|---|
 | 4.20 to 4.26 | Fouls at frees, cuts and puck-outs: a second attempt, a second touch, time wasting | Cannot be committed: the game takes one stroke |
 | 1.10, 4.31, 4.32 | Leaving the pitch for advantage, interfering with the posts | Cannot be committed |
-| 5.44 | The referee may play advantage for any aggressive foul | Played for holding, pushing and mistimed tackles; a pull-down or trip is whistled at once |
+| 5.44 | The referee may play advantage for any aggressive foul | Played for holding, pushing and mistimed tackles, when the man is running clear with nobody within 12 m ahead; otherwise the free is given at once. A pull-down or trip is always whistled |
 | 5.45 | A black card can be shown to anybody | A goalkeeper gets a free or penalty against him, not a card: the game has nobody to put in goal |
 | 2.2 (c) | A man fouled just after he plays the ball: the free may be taken where the ball landed | Always from where the foul was |
 | 2.8 | If both sides put it over the sideline together, a throw-in 13 m in | The last man to touch it always gives away the cut |

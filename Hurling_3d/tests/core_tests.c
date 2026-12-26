@@ -1837,6 +1837,87 @@ static void test_hurling_advantage_play_on_and_callback(void)
     assert(game.ball_team == 0);
 }
 
+/* The referee plays advantage only where there is one: a man with others closing round him gets his free at once. */
+static void test_advantage_needs_a_man_who_is_away(void)
+{
+    static GameState game;
+    int crowd, i;
+    for (crowd = 0; crowd < 2; crowd++) {
+        game_init(&game);
+        game.tactical_ai = game.advantage_enabled = 1;
+        game.dissent_chance = 0.0f;
+        game.players[0][9].x = 70.0f;
+        game.players[0][9].z = 42.0f;
+        game.players[0][9].vel_x = 7.0f;
+        game.ball_team = 0;
+        game.ball_player = 9;
+        for (i = 1; i < GAME_TEAM_SIZE; i++) game.players[1][i].x = 20.0f;
+        if (crowd) { game.players[1][4].x = 75.0f; game.players[1][4].z = 44.0f; }
+        game_force_foul(&game, 1, 5, GAME_FOUL_TECHNICAL);
+        assert(game.restart_pending == crowd);
+        assert(crowd ? game.restart_type == GAME_RESTART_FREE && game.ball_team == 0 : game.event == GAME_EVENT_ADVANTAGE);
+    }
+}
+
+/* A 26 m/s pass from 37 m: nobody could hold one closing at over 24, and it flew on past him. */
+static void test_a_man_running_to_meet_a_struck_pass_takes_it(void)
+{
+    static GameState game;
+    int i;
+    game_init(&game);
+    game.tactical_ai = 1;
+    for (i = 0; i < GAME_TEAM_SIZE; i++) game.players[0][i].x = game.players[1][i].x = 5.0f + (float)i * 0.5f;
+    game.players[0][9].x = 80.0f;
+    game.players[0][9].z = 45.0f;
+    game.players[0][9].vel_x = -6.0f;
+    game.ball_team = game.ball_player = -1;
+    game.last_release_team = 0;
+    game.last_release_player = 4;
+    game.last_release_action = GAME_ACT_KICK;
+    game.ball.x = 72.0f;
+    game.ball.z = 45.0f;
+    game.ball.height = 1.3f;
+    game.ball.velocity_x = 26.0f;
+    game.ball.velocity_z = 0.0f;
+    game.ball.velocity_y = 1.5f;
+    game.ball.in_flight = 1;
+    for (i = 0; i < 60 && game.ball_team < 0; i++) game_update_two(&game, NULL, NULL, 1.0f / 60.0f);
+    assert(game.ball_team == 0 && game.ball_player == 9);
+}
+
+static int mix_hand, mix_struck, mix_frees;
+static void watch_mix(GameState *g, int team, int player, int action, void *user)
+{
+    (void)user;
+    if (action == GAME_ACT_HANDPASS) mix_hand++;
+    else if (action == GAME_ACT_KICK && g->players[team][player].release_speed < 26.0f) mix_struck++;
+}
+/* Real matches: 63 passes in 100 are struck and about 18 possessions in 100 win a free (REAL_MATCH_STATS.md). Ours were 17 and
+ * 2. Wide limits: this catches either going back to what it was, not a change of a few. */
+static void test_passes_are_struck_and_frees_are_given(void)
+{
+    static GameState g;
+    int seed, t;
+    mix_hand = mix_struck = mix_frees = 0;
+    for (seed = 0; seed < 12; seed++) {
+        int was = 0;
+        game_init(&g);
+        game_set_teams(&g, 0, 1, 9);
+        g.rng = 500u + (unsigned)seed * 7919u;
+        g.tactical_ai = g.ai_support = g.advantage_enabled = 1;
+        g.on_release = watch_mix;
+        game_start_half(&g, 1);
+        for (t = 0; t < 18000; t++) {
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            if (g.restart_pending && !was && g.restart_type == GAME_RESTART_FREE) mix_frees++;
+            was = g.restart_pending;
+        }
+    }
+    printf("passes: %d by hand, %d struck; frees %.1f in ten minutes\n", mix_hand, mix_struck, mix_frees / 6.0f);
+    assert(mix_struck * 100 >= (mix_struck + mix_hand) * 40 && mix_struck * 100 <= (mix_struck + mix_hand) * 80);
+    assert(mix_frees >= 6 * 4 && mix_frees <= 6 * 14);
+}
+
 static void test_hurling_fixed_60hz_step_and_two_human_teams(void)
 {
     GameState game;
@@ -2690,6 +2771,9 @@ int main(void)
     test_hurling_motion_bridge();
     test_square_ball_in_small_rectangle();
     test_hurling_advantage_play_on_and_callback();
+    test_advantage_needs_a_man_who_is_away();
+    test_a_man_running_to_meet_a_struck_pass_takes_it();
+    test_passes_are_struck_and_frees_are_given();
     test_hurling_fixed_60hz_step_and_two_human_teams();
     test_hurling_county_and_role_profiles();
     test_hurling_substitutions_bench_blood_and_black_card();

@@ -8,26 +8,26 @@ Measure ours with `make match-stats`. It is a report, not a gate.
 
 ## The table
 
-Real figures are senior inter-county, 2026 season, 92 games [1], unless marked. Ours are computer-v-computer matches of ten minutes: 150 before (24 December), 100 now (25 December).
+Real figures are senior inter-county, 2026 season, 92 games [1], unless marked. Ours are computer-v-computer matches of ten minutes: 150 before (24 December), 100 now (26 December).
 
 | | Real | Ours before | Ours now | |
 |---|---|---|---|---|
-| Puck-outs that go long | 55.4% | 9.9% | 53.7% | close |
-| Puck-outs that go short | 36.4% | 46.8% | 35.5% | right |
-| Own puck-outs kept, all | 70.7% | 81.4% | 66.0% | a little low |
-| Own long puck-outs kept | 50.4% | 46.5% | 54.2% | close |
-| Scored after keeping a long one | 44.0% | 39.1% | 44.1% | right |
-| Scored after keeping a short one | 24.2% | 42.0% | 37.2% | nearer, still too easy |
-| Shots that score | 60.2% | 61.7% | 61.2% | right |
-| Open-play shots that score | 54.9% | 59.7% | 57.7% | close |
-| Frees: possessions that win one | about 18% | 2.3% | 2.1% | **far too few** |
-| Shots from placed balls | 26.5% | 0.8% | 1.2% | **far too few** |
-| Passes struck with the hurley | 63% | 12.6% | 17.3% | **far too few** |
-| Passes in a possession | 1.87 | 2.73 | 2.30 | nearer |
-| Possessions that end in a shot | about 53% | 72.2% | 70.0% | too many |
-| Goals as a share of scores | about 7% | 10.5% | 12.2% | a little high |
-| Metres a minute, by line [2] | 98 to 125 | 242 to 290 | 186 to 252 | nearer, still twice as far |
-| Top speed [2] | about 31 km/h | about 32 km/h | 32.4 to 32.7 km/h | right |
+| Puck-outs that go long | 55.4% | 9.9% | 55.2% | right |
+| Puck-outs that go short | 36.4% | 46.8% | 32.3% | close |
+| Own puck-outs kept, all | 70.7% | 81.4% | 63.5% | a little low |
+| Own long puck-outs kept | 50.4% | 46.5% | 51.4% | right |
+| Scored after keeping a long one | 44.0% | 39.1% | 48.5% | close |
+| Scored after keeping a short one | 24.2% | 42.0% | 36.9% | still too easy |
+| Shots that score | 60.2% | 61.7% | 66.0% | a little high |
+| Open-play shots that score | 54.9% | 59.7% | 61.1% | a little high |
+| Frees: possessions that win one | about 18% | 2.3% | 19.7% | right |
+| Shots from placed balls | 26.5% | 0.8% | 10.7% | nearer |
+| Passes struck with the hurley | 63% | 12.6% | 59.9% | right |
+| Passes in a possession | 1.87 | 2.73 | 1.83 | right |
+| Possessions that end in a shot | about 53% | 72.2% | 64.8% | nearer |
+| Goals as a share of scores | about 7% | 10.5% | 10.9% | a little high |
+| Metres a minute, by line [2] | 98 to 125 | 242 to 290 | 179 to 229 | nearer, still nearly twice as far |
+| Top speed [2] | about 31 km/h | about 32 km/h | 32.4 to 33.4 km/h | close |
 
 "About" marks a figure worked out from the report's own averages: possessions 145 a game for both teams, 77 shots, 25.9 frees, 3.06 goals. Top speed was first given here as 39.6 km/h: the report was counting men being set on their spots at restarts. Short, medium and long are not given in metres in the report. We read short as inside the 45 m line and long as past the 65 m line.
 
@@ -59,8 +59,8 @@ Rucks fell from 18.5 a game in January 2026 to 6.3 in July [1], so summer hurlin
 
 ## What to change next, in order
 
-1. **Frees.** About one a match here; the real rate would be about seven. Aggressive fouls are 87% of them. Needs the owner: more frees means more stoppages and more points from placed balls.
-2. **Struck passes.** Real teams strike 63% of passes, ours 14%. Needs the owner: he asked for passes under 12 m by hand, so this means more 20 to 40 m passes, which are lost more often.
+1. **Frees.** Done on 26 December, agreed by the owner. The fouls were there already: the referee waved play on for nearly all of them. He now plays advantage only for a man running clear, and computer defenders foul a little more. Points are tried from as far out as the 65; four in five go over.
+2. **Struck passes.** Done on 26 December, agreed by the owner. He strikes one more often than not when it is on, 14 m or more. Passes under that still go by hand. Struck passes kept went up, from 66% to 78%: nobody running to meet a hard-hit ball could catch it, and now they can.
 3. **Pace.** Done in part on 25 December: men more than about 35 m from the ball now jog, and those by it or under its flight still go flat out. Running fell by a quarter, and running over 17 km/h by over half in the full lines. Both are still about twice the real figures.
 4. **Building from a short puck-out** scores half as often again as it should.
 
