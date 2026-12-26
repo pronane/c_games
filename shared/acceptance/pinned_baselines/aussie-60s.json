@@ -3,13 +3,13 @@
   "scenarioId": "ai-vs-ai-live-match",
   "seed": 20261030,
   "cameraPathId": "broadcast-camera-view:broadcast",
-  "simTraceSha256": "5406e2dbe6b2727577778c5ef5e0213986c77131142f95888766879aee72a030",
-  "eventTraceSha256": "62c82ceb95e79e7f7156a54358ea11360bf0218417c3af6bf168159c377eb639",
+  "simTraceSha256": "ef0f0caa2f3d1a747474391a84f4d07734dc0504c9fc06f073021d9867fb4751",
+  "eventTraceSha256": "fa15e3c80c9bae7fe7e6a27a71b5e673856e759629c39551a8435d508428ff2a",
   "durationSeconds": 60,
   "provenance": {
-    "repoSha": "60f10f9b9de80436b83e45d1b4b79e0f1286c12d",
-    "method": "node replication of the recorder setup (matchRecording.spec pattern: shipped AFL_SETTINGS, seed 20261030, attract, 3600 ticks, canonical trace formatters + Sha256), run in Node 22 and in Chromium 159 with identical hashes",
-    "recordedUtc": "2026-12-25",
-    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for the match pace change: AI carriers run on from marks, carry at speed and kick on the run, deliberately. Re-pinned again for tackles: both men go to ground, and a ball jolted loose stays in play. Re-pinned again so that tackles, handballs, marks and free kicks come in real-game proportions. Re-pinned again: truer field kicks, and each mark announced once. Re-pinned again for ruck contests at ball-ups and throw-ins. Re-pinned again for the 2026 Laws, goal celebrations, set-shot run-ups, harder shots on the run, and tiredness with interchange. Re-pinned again for defenders who keep their man and stay goal-side, and receivers who lead into space. Re-pinned again for goals on the boundary, 170 m apart. Re-pinned again for marking contests and spoils. Re-pinned again for fend-offs. Re-pinned again for real AFL rates: far fewer bounces, kicks on the run at pace, more deep spoils, truer set shots."
+    "repoSha": "805323c8230b6b4cbaa9f28d4ef12f0deef4a439",
+    "method": "node replication of the recorder setup (matchRecording.spec pattern: shipped AFL_SETTINGS, seed 20261030, attract, 3600 ticks, canonical trace formatters + Sha256), run in Node 22",
+    "recordedUtc": "2026-12-26",
+    "note": "Pinned baseline for capture_report sim-trace-determinism. Regenerate deliberately (with an explanatory commit) only when sim behaviour intentionally changes. Re-pinned for the match pace change: AI carriers run on from marks, carry at speed and kick on the run, deliberately. Re-pinned again for tackles: both men go to ground, and a ball jolted loose stays in play. Re-pinned again so that tackles, handballs, marks and free kicks come in real-game proportions. Re-pinned again: truer field kicks, and each mark announced once. Re-pinned again for ruck contests at ball-ups and throw-ins. Re-pinned again for the 2026 Laws, goal celebrations, set-shot run-ups, harder shots on the run, and tiredness with interchange. Re-pinned again for defenders who keep their man and stay goal-side, and receivers who lead into space. Re-pinned again for goals on the boundary, 170 m apart. Re-pinned again for marking contests and spoils. Re-pinned again for fend-offs. Re-pinned again for real AFL rates: far fewer bounces, kicks on the run at pace, more deep spoils, truer set shots. Re-pinned again for the slower match: longer over marks and after a gather."
   }
 }
