@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bring the Gaelic game's own moves into the motion library (v11.54).
 
-    python3 ../Gaelic_Football_3d/tools/export_moves.py motion_library_owned/src/gaelic_game
+    (in the game folder) python3 tools/export_moves.py OUT, with OUT the src/gaelic_game folder below
     python tools/import_gaelic_moves.py
 
 Reads motion_library_owned/src/gaelic_game/*.bvh and moves.json, and writes motion_library_owned/gf_<move>.json. Each
