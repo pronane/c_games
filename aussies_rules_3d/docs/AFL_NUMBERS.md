@@ -59,5 +59,26 @@ AFL figures would allow a little more, but that is an agreed number, so moving i
 ## Pace
 
 2026 teams averaged 4.28 s between disposals in the same chain (4.41 s in 2025). A match has about 720 disposals in
-80 minutes of clock, or 9 a minute. The game plays about 21 a minute of live time, so it is more than twice as fast as
-the real thing. Slowing it changes how it feels to play, so that is the owner's decision.
+80 minutes of clock, or 9 a minute.
+
+On 26 December 2026 the owner watched the game beside slower versions and chose the slower one. Computer players now stand
+over a crowded mark for 4 s (0.7 s before), look for 3.5 s before running on from one in space (0.45 s), and take 1.35 s to
+settle after a gather (0.8 s). The match is also shown in real time unless the player picks 1.25x or 1.5x; 1.25x was the default.
+
+40 matches, except the first column of game figures, which is 24.
+
+| | Real | Before slowing | Now | |
+|---|---|---|---|---|
+| Seconds between a team's disposals | 4.28 | 2.99 | 4.02 | close |
+| Disposals a minute, whole match | about 9 | 16.9 | 13.4 | still quick: more changes of hands |
+| Kicks per handball | 1.37 to 1.49 | 1.38 | 1.43 | good |
+| Marks per kick | 0.43 | 0.40 | 0.43 | good |
+| Tackles per disposal | 0.156 to 0.170 | 0.181 | 0.174 | close |
+| Frees per disposal | 0.050 to 0.055 | 0.049 | 0.049 | close |
+| Goals per disposal | 0.035 | 0.034 | 0.042 | high |
+| Bounces per disposal | 0.017 to 0.022 | 0.036 | 0.070 | high |
+| Marks inside 50 per inside 50 | 0.23 | 0.27 | 0.35 | high |
+| Ball live, share of the clock | not found | 0.80 | 0.65 | men stand over marks |
+
+These replace the "Now" column above where they differ. The game's gap ends at a stoppage or a set shot, so it is close to the
+published measure but not the same.

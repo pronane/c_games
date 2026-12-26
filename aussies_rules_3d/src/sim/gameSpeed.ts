@@ -4,8 +4,8 @@
  */
 export const GAME_SPEEDS = { normal: 1, fast: 1.25, faster: 1.5 } as const;
 export type GameSpeed = keyof typeof GAME_SPEEDS;
-/** Real pace looks slow from a camera this high and far away. */
-export const DEFAULT_GAME_SPEED: GameSpeed = 'fast';
+/** The owner compared them on 26 December 2026 and found 1.25x too fast. */
+export const DEFAULT_GAME_SPEED: GameSpeed = 'normal';
 
 export function gameSpeed(value: string | null | undefined): number {
   return GAME_SPEEDS[value as GameSpeed] ?? GAME_SPEEDS[DEFAULT_GAME_SPEED];

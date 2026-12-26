@@ -5,10 +5,11 @@ import { GAME_SPEEDS, gameSpeed } from '../src/sim/gameSpeed';
 import { MatchSim, emptyHumanIntent } from '../src/sim/match';
 
 describe('game speed', () => {
-  it('is quicker than life unless asked otherwise', () => {
-    expect(gameSpeed(undefined)).toBe(1.25);
-    expect(gameSpeed('nonsense')).toBe(1.25);
+  it('is real time unless asked otherwise', () => {
+    expect(gameSpeed(undefined)).toBe(1);
+    expect(gameSpeed('nonsense')).toBe(1);
     expect(gameSpeed('normal')).toBe(1);
+    expect(gameSpeed('fast')).toBe(1.25);
     expect(gameSpeed('faster')).toBe(1.5);
   });
 

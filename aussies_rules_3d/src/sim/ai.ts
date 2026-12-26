@@ -64,7 +64,7 @@ const MARK_SETTLE_S = 4;
 /** With nobody this close (metres) he plays on from a mark after a look up. */
 const PLAY_ON_SPACE = 4;
 const PLAY_ON_GLANCE_S = 3.5;
-const GATHER_SETTLE_S = 1.1;
+const GATHER_SETTLE_S = 1.35;
 /** Beyond this a pass is a hopeful bomb. */
 const MAX_PASS_METRES = 52;
 /** Goal chance worth a set or hurried shot, and worth stopping an open run for. */
