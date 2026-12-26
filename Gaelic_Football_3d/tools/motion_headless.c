@@ -1618,7 +1618,7 @@ static int validate_ground_strike(void)
         AnimState *s = &as[team * GAME_TEAM_SIZE];
         GamePlayer *p = &game.players[team][0];
         const KickTake *k = &KICK_CLIPS[KICK_HOOK];
-        float back = 0.0f, gap = 9.0f, beside = 9.0f, slide = 0.0f, arm = 0.0f, lean = 0.0f;
+        float back = 0.0f, gap = 9.0f, beside = 9.0f, slide = 0.0f, arm = 0.0f, lean = 0.0f, bend = 9.0f, poke = 0.0f;
         Vector3 planted = { 0 };
         game_init(&game);
         game.restart_pending = 1; game.restart_type = GAME_RESTART_KICKOUT; game.ball_team = team; game.ball_player = 0;
@@ -1641,6 +1641,16 @@ static int validate_ground_strike(void)
             head = s->pose[boneHead].translation; hips = s->pose[bonePelvis].translation;
             arm = fmaxf(arm, s->pose[boneHandL].translation.y - head.y);
             high[team] = fmaxf(high[team], foot.y);
+            if (on > 0.05f && on < 0.40f) {     /* the knee is above a line from hip to ankle: it never folds the wrong way */
+                Vector3 hip = s->pose[boneThighR].translation, knee = s->pose[boneCalfR].translation;
+                float u = Vector3Distance(hip, knee) / (Vector3Distance(hip, knee) + Vector3Distance(knee, foot));
+                Vector3 line = Vector3Lerp(hip, foot, u), front = Vector3CrossProduct(Vector3Normalize(Vector3Subtract(foot, hip)), (Vector3){ 1, 0, 0 });
+                bend = fminf(bend, Vector3DotProduct(Vector3Subtract(knee, line), front));
+            }
+            if (i > 20 && on < 0.35f) {         /* and the head sits over the shoulders */
+                Vector3 mid = Vector3Lerp(s->pose[boneArmUL].translation, s->pose[boneArmUR].translation, 0.5f);
+                poke = fmaxf(poke, (head.z - mid.z) - 0.55f * fmaxf(mid.z - hips.z, 0.0f));
+            }
             if (i == 62) {
                 gap = hypotf(foot.x - at.x, foot.z - at.z);
                 beside = hypotf(other.x - at.x, other.z - at.z);
@@ -1653,9 +1663,9 @@ static int validate_ground_strike(void)
                 else planted = w;
             }
         }
-        printf("ground_strike %s back_m=%.2f boot_to_ball_m=%.2f standing_foot_to_ball_m=%.2f slide_m=%.3f arm_over_head_m=%.2f lean_m=%.2f follow_m=%.2f\n",
-               keeperTee(team, 0) ? "tee" : "grass", back, gap, beside, slide, arm, lean, high[team]);
-        if (back < 2.0f || gap > 0.28f || beside < 0.18f || beside > 0.42f || slide > 0.05f || arm < -0.05f || lean < 0.12f) return 0;
+        printf("ground_strike %s back_m=%.2f boot_to_ball_m=%.2f standing_foot_to_ball_m=%.2f slide_m=%.3f arm_over_head_m=%.2f lean_m=%.2f follow_m=%.2f knee_m=%.3f head_forward_m=%.2f\n",
+               keeperTee(team, 0) ? "tee" : "grass", back, gap, beside, slide, arm, lean, high[team], bend, poke);
+        if (back < 2.0f || gap > 0.28f || beside < 0.18f || beside > 0.42f || slide > 0.05f || arm < -0.05f || lean < 0.12f || bend < 0.0f || poke > 0.16f) return 0;
     }
     return high[0] > high[1] + 0.15f;       /* right through it off the tee */
 }
@@ -2228,6 +2238,17 @@ static int export_grip_poses(const char *asset, const char *out, const char *bin
             if (snprintf(joint,sizeof joint,"%.*s_%02d_%c",(int)prefix,finger_names[k],j,finger_names[k][strlen(finger_names[k])-1]) >= (int)sizeof joint ||
                 findBone(joint)!=expected[k]+10*(j-1)) return 0;
         }
+    }
+    {   /* the file has rotations only: the joints sit as far from their parents as they do in any clip */
+        const Transform *any=ANIM_POSES(anims[0])[0]; int done[MAX_BONES]={0}, left=model.boneCount;
+        for (int pass=0;left && pass<model.boneCount;++pass) for (int b=0;b<model.boneCount;++b) {
+            int parent=model.bones[b].parent;
+            if (done[b] || (parent>=0 && !done[parent])) continue;
+            bind[b].translation = parent<0 ? any[b].translation : Vector3Add(bind[parent].translation, Vector3RotateByQuaternion(
+                Vector3RotateByQuaternion(Vector3Subtract(any[b].translation,any[parent].translation),QuaternionInvert(any[parent].rotation)),bind[parent].rotation));
+            done[b]=1; --left;
+        }
+        if (left) return 0;
     }
     model.bindPose=bind; boneSpine=findBone("spine_03"); boneSpine1=findBone("spine_01");
     boneArmUL=findBone("upperarm_l"); boneArmUR=findBone("upperarm_r");

@@ -86,7 +86,11 @@ like the CPU is glued to your back. It does not change the renderer to another e
   comes through it from underneath with the fist (`strikeHandpass`).
 - **Kicks from the hands**, in play and from frees, follow the GAA skill card: the ball out in front in both hands,
   across to the hand on the kicking side, dropped on to the instep and struck in front of him with the toe pointed;
-  the other arm goes out wide and a free-taker keeps his head and chest over it (`strikeFromHands`).
+  the other arm goes out wide and a free-taker keeps his head and chest over it (`strikeFromHands`). His back stays
+  straight and his head goes down (`uprightBody`), and the knee only bends one way with the toe in line with the shin
+  (`moveFoot`).
+- **Holding the ball.** Hands round the sides and back of it with the front showing, fingers their own length
+  (`palmOn`, `wrapHand`).
 - **Kick-outs, 45s and penalties** have a run-up. The far arm goes up high and sweeps out, he plants beside the ball,
   leans away from it and brings the leg round and across. The home keeper kicks off a tee, with a much higher
   follow-through, the away keeper off the grass (`STRIKE_*`, `GROUND_*` and `TEE_FOOT` in `src/main.c`).
