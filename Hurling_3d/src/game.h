@@ -210,6 +210,7 @@ typedef struct GamePlayer {
     int action_released;
     float release_dx, release_dz, release_speed, release_lift, release_curve;
     int release_event;
+    int pass_to;            /* 1 + the team-mate a computer player is striking to, 0 for none: he looks again as he strikes */
     float tackle_cooldown;
     /* --- v3 discipline --- */
     int yellow, black;      /* cards received */

@@ -80,6 +80,18 @@ like the CPU is glued to your back. It does not change the renderer to another e
   this over ten seeded AI matches and fails if carriers go back to standing still.
 - **Kick-outs.** About a quarter go short to a free back, the rest are fought for by marked men from the half-back
   line out. The kicking side keeps about two in three.
+- **Space and near men.** A man who gets to the arc with grass in front of him goes on or shoots, and does not
+  stop to give it back. A free man inside seven metres is given it by hand; kick-passes are for further away.
+- **The hand-pass is a strike.** The ball sits on one palm while the other hand swings back past the hip and
+  comes through it from underneath with the fist (`strikeHandpass`).
+- **Kicks from the hands**, in play and from frees, follow the GAA skill card: the ball out in front in both hands,
+  across to the hand on the kicking side, dropped on to the instep and struck in front of him with the toe pointed;
+  the other arm goes out wide and a free-taker keeps his head and chest over it (`strikeFromHands`).
+- **Kick-outs, 45s and penalties** have a run-up. The far arm goes up high and sweeps out, he plants beside the ball,
+  leans away from it and brings the leg round and across. The home keeper kicks off a tee, with a much higher
+  follow-through, the away keeper off the grass (`STRIKE_*`, `GROUND_*` and `TEE_FOOT` in `src/main.c`).
+- **Goalkeepers** set themselves when the ball is within about 55 m: tall, feet narrow, on their toes, hands at the
+  waist, head forward (`keeperSet`).
 - **Marks and frees.** A mark near goal is pointed. A free from the right of the posts is taken by a left-footed
   man, from the left by a right-footed one. He stands off the ball, looks at the posts, runs on to it and swings
   through with his head down.

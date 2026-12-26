@@ -38,6 +38,10 @@ static int at_goal(const GameState *g, int team, int player, int action, float *
     if (p->release_dx * dx <= 0.01f) return 0;
     z = p->z + p->release_dz / p->release_dx * dx;
     if (fabsf(z - GAME_PITCH_WIDTH * 0.5f) > 12.0f) return 0;
+    if (*dist > 22.0f) {         /* a ball played in to a man near goal is a pass: a shot carries to the line */
+        float s = *dist / fmaxf(p->release_speed, 1.0f);
+        if (1.0f + p->release_lift * s - 0.5f * GAME_BALL_GRAVITY * s * s < 0.0f) return 0;
+    }
     return action != GAME_ACT_KICK || p->release_speed >= 26.4f || *dist < 22.0f;
 }
 

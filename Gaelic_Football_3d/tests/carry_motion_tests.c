@@ -282,7 +282,7 @@ static void counters_marks_and_frees(void)
 {
     int seed, t, wins = 0, arc_before_set = 0, mark = 0;
     marks_pointed = marks_near = frees_wide = frees_right_foot = 0;
-    for (seed = 0; seed < 40; seed++) {
+    for (seed = 0; seed < 60; seed++) {
         static GameState g;
         game_set_teams(&g, 0, 1, 9);
         g.rng = 1000u + (unsigned)seed;
@@ -465,6 +465,76 @@ static void ground_balls_are_fought_for(void)
     check(down > 0 && shortest_fall > 2.0f, "a man brought down has to get up");
 }
 
+/* Owner, 25 Dec: a man who gets to the arc with grass in front of him does not stop and give it back. */
+static void grass_ahead_at_the_arc_means_on_he_goes(void)
+{
+    static const float dx[6] = { 128.0f, 124.0f, 118.0f, 118.0f, 112.0f, 112.0f }, dz[6] = { 42.5f, 52.0f, 24.0f, 61.0f, 20.0f, 65.0f };
+    GameState g;
+    float slowest = 99.0f, x;
+    int i, t, kept = 0, shot = 0;
+    open_play(&g);
+    g.tactical_ai = 1;
+    put(&g, 0, 10, 88.0f, 42.5f, 7.0f);
+    put(&g, 0, 8, 82.0f, 38.0f, 4.0f);      /* free men behind him and beside him */
+    put(&g, 0, 9, 87.0f, 53.0f, 5.0f);
+    for (i = 0; i < 6; i++) put(&g, 1, i + 1, dx[i], dz[i], -0.1f);
+    hold(&g, 0, 10);
+    x = 88.0f;
+    for (t = 0; t < 130; t++) {
+        const GamePlayer *p = &g.players[0][10];
+        game_update_two(&g, NULL, NULL, DT);
+        if (g.ball_team != 0 || g.ball_player != 10) break;
+        shot = p->action == GAME_ACT_KICK && p->ai_intent == GAME_AI_SHOOT;
+        if (shot) break;
+        if (t > 10) slowest = fminf(slowest, (p->x - x) / DT);
+        x = p->x;
+        kept++;
+    }
+    printf("grass ahead at the arc: kept it %.1f s, never under %.1f m/s, got to %.0f m from goal%s\n",
+           kept * DT, slowest, game_distance_to_goal(0, x, 42.5f), shot ? ", shot" : "");
+    check(shot || game_distance_to_goal(0, x, 42.5f) < 38.0f, "with nobody in front of him he goes through the arc or shoots");
+    check(slowest > 5.0f, "and does not slow down to look round");
+}
+
+/* Owner, 26 Dec: he seldom kicks a pass when a man is within hand-passing range, five to seven metres. */
+static void near_men_get_it_by_hand(void)
+{
+    GameState g;
+    int seed, t, i, j, kicks = 0, past = 0;
+    for (seed = 1; seed <= 30; seed++) {
+        int busy = 0;
+        game_apply_canonical_action_timing();
+        game_init(&g);
+        g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1;
+        game_start_half(&g, 1);
+        g.rng = (unsigned)seed * 2654435761u;
+        for (t = 0; t < 60 * 150; t++) {
+            const GamePlayer *p;
+            int act, free_man = 0;
+            game_update_two(&g, NULL, NULL, DT);
+            act = g.ball_team >= 0 && g.ball_player >= 0 ? g.players[g.ball_team][g.ball_player].action : 0;
+            if (act == GAME_ACT_KICK && busy != act && !g.restart_pending && g.players[g.ball_team][g.ball_player].ai_intent == GAME_AI_KICKPASS) {
+                p = &g.players[g.ball_team][g.ball_player];
+                kicks++;
+                for (i = 1; i < GAME_TEAM_SIZE; i++) {
+                    const GamePlayer *m = &g.players[g.ball_team][i];
+                    float d = hypotf(m->x - p->x, m->z - p->z), space = 99.0f;
+                    if (m->off || i == g.ball_player || d < 3.0f || d > 7.0f || m->action != GAME_ACT_NONE) continue;
+                    for (j = 0; j < GAME_TEAM_SIZE; j++) {
+                        const GamePlayer *o = &g.players[1 - g.ball_team][j];
+                        if (!o->off) space = fminf(space, hypotf(o->x - m->x, o->z - m->z));
+                    }
+                    free_man |= space > 3.0f;
+                }
+                past += free_man;
+            }
+            busy = act;
+        }
+    }
+    printf("kick-passes: %d, %d of them with a free man inside seven metres\n", kicks, past);
+    check(kicks > 40 && past * 20 < kicks * 3, "a free man inside seven metres gets it by hand");
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -478,6 +548,8 @@ int main(void)
     nobody_teleports_at_restarts();
     three_stay_up_and_kickouts_are_clear();
     counters_marks_and_frees();
+    grass_ahead_at_the_arc_means_on_he_goes();
+    near_men_get_it_by_hand();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }
