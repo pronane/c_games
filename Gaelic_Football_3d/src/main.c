@@ -23,6 +23,7 @@
 #include "ai_adapter.h"
 #include "../../shared/arena_motion/run_gait.h"
 #include "../../shared/arena_motion/jump_arc.h"
+#include "../../shared/arena_motion/strike_moves.h"   /* and body_pose.h */
 
 /* All lettering on screen: Barlow Semi Condensed (SIL Open Font Licence, assets/OFL-Barlow.txt) in place of
  * raylib's pixel font, which it matches in height and width. Without the file the pixel font still works. */
@@ -405,9 +406,8 @@ typedef struct {
     int passOn, passLeft;           /* struck with the left hand */
     Vector3 kickBall, kickFrom;     /* model space: the ball on its way from his hands to his boot */
     float kickIn, kickTime;
-    float ankle, ankleRate, ankleShin;      /* the kicking foot swings on its ankle: its angle, how fast, and the shin's */
-    int ankleOn;
-    Vector3 wristWas[2], wristPull[2];      /* and his hands trail on their wrists */
+    ArenaAnkle ankle;               /* the kicking foot swings on its ankle */
+    ArenaWrist wrist[2];            /* and his hands trail on their wrists */
     int kickOn;
     int cradleValid;
     float grassStain;
@@ -1101,11 +1101,11 @@ static int kickTakeFor(int team, int idx, const GamePlayer *p, int *left)
 /* ---- Taking a free out of the hands (drawing only). He stands off the ball at an angle with it at his chest,
  * looks at the posts, runs on to it and swings through: a right-footed man from his left, a left-footed one from
  * his right. The whole of the captured kick is played at its own pace, timed back from the moment of contact. */
-#define FREE_BACK 3.9f              /* metres off the ball */
+#define FREE_BACK ARENA_FREE_BACK              /* metres off the ball */
 #define FREE_BACK_PLAYED 1.1f       /* when a person is kicking nobody knows when he will */
-#define FREE_ANGLE 0.50f            /* radians to the side of straight back */
-#define FREE_RUN_UP 1.55f           /* seconds from the first step to the ball */
-#define GROUND_RUN_UP 1.75f         /* the same for a free off the ground */
+#define FREE_ANGLE ARENA_FREE_ANGLE            /* radians to the side of straight back */
+#define FREE_RUN_UP ARENA_FREE_RUN_UP           /* seconds from the first step to the ball */
+#define GROUND_RUN_UP ARENA_GROUND_RUN_UP         /* the same for a free off the ground */
 static int ballOnTheGrass(int team, int idx);
 static float yawOf(float dx, float dz);
 /* Some men take their frees off the ground (drawing only). Not a mark: that is kicked from where he stands. */
@@ -1182,9 +1182,9 @@ static KickStyle kickStyle(int team, int idx)
     }
     return k;
 }
-#define GROUND_BACK 3.0f            /* metres back for a kick off the grass or a tee */
-#define GROUND_BACK_FREE 4.6f       /* and for a free, a longer, slower run */
-#define GROUND_WIDE 0.58f           /* his hips pass this far to the side of the ball */
+#define GROUND_BACK ARENA_GROUND_BACK            /* metres back for a kick off the grass or a tee */
+#define GROUND_BACK_FREE ARENA_GROUND_BACK_FREE       /* and for a free, a longer, slower run */
+#define GROUND_WIDE ARENA_GROUND_WIDE           /* his hips pass this far to the side of the ball */
 static void freeStance(AnimState *s, int team, int idx, float dt)
 {
     float left = 0.0f, back = 0.0f, wx = 0.0f, wz = 0.0f, dx, dz, d, most;
@@ -1668,69 +1668,13 @@ static void detectJogHandProfile(void)
     free(samples);
 }
 
-static Quaternion quatFromTo(Vector3 from, Vector3 to)
+static Quaternion quatFromTo(Vector3 from, Vector3 to) { return arena_quat_between(from, to); }
+static void aimBone(Transform *bone, Vector3 fromDir, Vector3 toDir) { arena_aim_bone(bone, fromDir, toDir); }
+/* Two-bone IK (body_pose.h). The shoulder stays put; the elbow uses `pole` so it points out to the side. */
+static void solveArm(Transform *pose, int upper, int lower, int hand, int mid, Vector3 target, Vector3 pole, Vector3 curlAt)
 {
-    float fl = Vector3Length(from), tl = Vector3Length(to);
-    if (fl < 1e-5f || tl < 1e-5f) return QuaternionIdentity();
-    from = Vector3Scale(from, 1.0f / fl);
-    to = Vector3Scale(to, 1.0f / tl);
-    float d = Vector3DotProduct(from, to);
-    Vector3 axis;
-    if (d > 0.9995f) return QuaternionIdentity();
-    if (d < -0.9995f) {
-        axis = Vector3CrossProduct(from, (Vector3){ 1, 0, 0 });
-        if (Vector3Length(axis) < 1e-3f) axis = Vector3CrossProduct(from, (Vector3){ 0, 1, 0 });
-        return QuaternionFromAxisAngle(Vector3Normalize(axis), PI);
-    }
-    axis = Vector3CrossProduct(from, to);
-    return QuaternionNormalize((Quaternion){ axis.x, axis.y, axis.z, 1.0f + d });
-}
-static void aimBone(Transform *bone, Vector3 fromDir, Vector3 toDir)
-{
-    Quaternion q = quatFromTo(fromDir, toDir);
-    bone->rotation = QuaternionNormalize(QuaternionMultiply(q, bone->rotation));
-}
-/* Two-bone IK. Shoulder stays put. Elbow uses `pole` so it points out to the side. */
-static void solveArm(Transform *pose, int upper, int lower, int hand, int mid,
-                     Vector3 target, Vector3 pole, Vector3 curlAt)
-{
-    Vector3 S = pose[upper].translation, E = pose[lower].translation, H = pose[hand].translation;
-    float L1 = Vector3Distance(S, E), L2 = Vector3Distance(E, H);
-    Vector3 dir, elbow;
-    float dist, rawDist, a, h2, h;
-    Quaternion qHand;
-    int b, nb;
-    if (L1 < 0.04f || L2 < 0.04f) return;
-    dir = Vector3Subtract(target, S);
-    dist = Vector3Length(dir);
-    if (dist < 0.02f) return;
-    rawDist = dist;
-    if (dist > L1 + L2 - 0.01f) dist = L1 + L2 - 0.01f;
-    if (dist < fabsf(L1 - L2) + 0.01f) dist = fabsf(L1 - L2) + 0.01f;
-    dir = Vector3Scale(dir, dist / Vector3Length(Vector3Subtract(target, S)));
-    a = (L1 * L1 - L2 * L2 + dist * dist) / (2.0f * dist);
-    h2 = L1 * L1 - a * a;
-    h = h2 > 0.0f ? sqrtf(h2) : 0.0f;
-    dir = Vector3Normalize(dir);
-    pole = Vector3Subtract(pole, Vector3Scale(dir, Vector3DotProduct(pole, dir)));
-    if (Vector3Length(pole) < 1e-4f) {
-        Vector3 axis = fabsf(dir.y) < 0.9f ? (Vector3){0, 1, 0} : (Vector3){1, 0, 0};
-        pole = Vector3Subtract(axis, Vector3Scale(dir, Vector3DotProduct(axis, dir)));
-    }
-    pole = Vector3Normalize(pole);
-    elbow = Vector3Add(Vector3Add(S, Vector3Scale(dir, a)), Vector3Scale(pole, h));
-    /* wrist lands on the target; if the chain cannot quite reach, put it at the solved distance */
-    if (fabsf(rawDist - dist) > 1e-6f)
-        target = Vector3Add(S, Vector3Scale(dir, dist));
-    (void)mid;
-    (void)curlAt;
-    (void)qHand;
-    (void)b;
-    (void)nb;
-    aimBone(&pose[upper], Vector3Subtract(E, S), Vector3Subtract(elbow, S));
-    aimBone(&pose[lower], Vector3Subtract(H, E), Vector3Subtract(target, elbow));
-    pose[lower].translation = elbow;
-    pose[hand].translation = target;
+    (void)mid; (void)curlAt;
+    arena_solve_limb(pose, upper, lower, hand, target, pole);
 }
 /* Put the three knuckles of one finger on the ball so the hand closes around it. */
 static void plantFinger(Transform *pose, int b1, int b2, int b3, Vector3 p1, Vector3 p2, Vector3 p3)
@@ -3490,98 +3434,9 @@ static void advanceGait(AnimState *s, const GamePlayer *p, float dt)
  * the leg on through towards the target; the other arm goes out wide to balance him, and he keeps his head and
  * chest over it. The clips give the run-up and the standing leg. Times are seconds from the moment of contact;
  * places are metres from his hips, x out to the side of the kicking foot, z towards the target. */
-typedef struct { float t, x, y, z; } StrikeKey;
-static const StrikeKey STRIKE_FOOT[] = {
-    { -0.34f, 0.12f, -0.74f, -0.42f }, { -0.24f, 0.18f, -0.46f, -0.64f }, { -0.15f, 0.19f, -0.34f, -0.50f },
-    { -0.07f, 0.16f, -0.56f, -0.04f }, {  0.00f, 0.08f, -0.56f,  0.45f }, {  0.07f, 0.02f, -0.12f,  0.80f },
-    {  0.16f, -0.06f, 0.42f,  0.76f }, {  0.25f, -0.08f, 0.40f,  0.70f }, {  0.35f, -0.02f, -0.30f, 0.58f },
-    {  0.44f, 0.08f, -0.79f,  0.30f }, {  0.52f, 0.08f, -0.80f, 0.24f },
-};
-static const StrikeKey STRIKE_TOE[] = {     /* x: toes down from flat, radians; y: toes out */
-    { -0.34f, 0.50f, 0.10f, 0 }, { -0.24f, 1.15f, 0.15f, 0 }, { -0.15f, 1.40f, 0.20f, 0 }, { -0.07f, 1.00f, 0.25f, 0 },
-    {  0.00f, 0.42f, 0.25f, 0 }, {  0.07f, 0.05f, 0.15f, 0 }, {  0.16f, -0.45f, 0.10f, 0 }, { 0.25f, -0.50f, 0.0f, 0 },
-    {  0.35f, 0.05f, 0.0f, 0 }, { 0.44f, 0.00f, 0.0f, 0 }, {  0.52f, 0.00f, 0.0f, 0 },
-};
-static const StrikeKey STRIKE_HAND[] = {    /* the one that drops it, once it has let go */
-    { -0.24f, 0.18f, -0.04f, 0.44f }, { -0.14f, 0.24f, -0.06f, 0.34f }, { -0.05f, 0.32f, -0.04f, 0.08f }, { 0.04f, 0.38f, 0.00f, -0.10f },
-    {  0.15f, 0.40f, 0.06f, -0.20f }, { 0.30f, 0.36f, 0.00f, -0.08f }, { 0.52f, 0.30f, -0.06f, 0.06f },
-};
-static const StrikeKey STRIKE_ARM[] = {     /* the one that balances him: up in front, out and back, and through to meet the boot */
-    { -0.36f, -0.16f, 0.30f, 0.46f }, { -0.27f, -0.36f, 0.46f, 0.36f }, { -0.15f, -0.58f, 0.44f, 0.02f }, { -0.04f, -0.54f, 0.34f, -0.18f },
-    {  0.05f, -0.52f, 0.34f, 0.04f }, {  0.16f, -0.34f, 0.40f, 0.40f }, { 0.28f, -0.24f, 0.32f, 0.42f }, { 0.52f, -0.28f, -0.06f, 0.08f },
-};
-/* A free out of the hands: the arm reaches out over the ball early, swings back and wide, and the ball has a third of
- * a second to fall. The leg finishes high and across him. */
-static const StrikeKey FREE_FOOT[] = {
-    { -0.34f, 0.12f, -0.72f, -0.46f }, { -0.24f, 0.18f, -0.42f, -0.68f }, { -0.15f, 0.20f, -0.32f, -0.52f },
-    { -0.07f, 0.17f, -0.56f, -0.04f }, {  0.00f, 0.08f, -0.54f,  0.48f }, {  0.07f, -0.04f, -0.08f,  0.80f },
-    {  0.16f, -0.22f, 0.36f,  0.70f }, {  0.26f, -0.32f, 0.30f,  0.62f }, {  0.37f, -0.22f, -0.34f, 0.56f },
-    {  0.46f, 0.00f, -0.79f,  0.34f }, {  0.54f, 0.08f, -0.80f, 0.24f },
-};
-static const StrikeKey FREE_HAND[] = {
-    { -0.33f, 0.18f, -0.04f, 0.48f }, { -0.20f, 0.26f, -0.10f, 0.32f }, { -0.08f, 0.36f, -0.06f, 0.04f }, { 0.02f, 0.42f, 0.02f, -0.14f },
-    {  0.15f, 0.42f, 0.08f, -0.20f }, { 0.30f, 0.36f, 0.02f, -0.06f }, { 0.54f, 0.30f, -0.06f, 0.06f },
-};
-static const StrikeKey FREE_ARM[] = {
-    { -0.70f, -0.17f, 0.04f, 0.40f }, { -0.58f, -0.14f, 0.36f, 0.62f }, { -0.46f, -0.36f, 0.50f, 0.50f }, { -0.34f, -0.62f, 0.44f, 0.08f },
-    { -0.20f, -0.60f, 0.36f, -0.24f }, { -0.05f, -0.56f, 0.32f, -0.16f }, { 0.07f, -0.44f, 0.38f, 0.22f }, { 0.18f, -0.24f, 0.42f, 0.46f },
-    {  0.32f, -0.26f, 0.24f, 0.36f }, { 0.54f, -0.28f, -0.06f, 0.08f },
-};
-/* A shot along the ground: the leg goes through long after the ball, no higher than his knee. */
-static const StrikeKey LOW_FOOT[] = {
-    { -0.34f, 0.12f, -0.70f, -0.46f }, { -0.24f, 0.16f, -0.40f, -0.66f }, { -0.15f, 0.17f, -0.36f, -0.50f },
-    { -0.07f, 0.14f, -0.60f, -0.02f }, {  0.00f, 0.08f, -0.62f,  0.46f }, {  0.07f, 0.04f, -0.56f,  0.68f },
-    {  0.16f, 0.00f, -0.44f, 0.76f }, {  0.26f, 0.02f, -0.56f,  0.68f }, {  0.36f, 0.06f, -0.76f, 0.50f }, {  0.46f, 0.08f, -0.80f, 0.34f },
-};
-/* Off the grass, or a tee: the keeper's kick-out, a 45, a penalty. The arm is thrown up high as he comes to the ball
- * and sweeps out as he leans away from it; the leg comes round and across him. */
-static const StrikeKey GROUND_FOOT[] = {
-    { -0.34f, 0.14f, -0.74f, -0.42f }, { -0.24f, 0.22f, -0.48f, -0.66f }, { -0.14f, 0.38f, -0.44f, -0.50f },
-    { -0.06f, 0.50f, -0.62f, -0.18f }, {  0.00f, 0.57f, -0.70f,  0.02f }, {  0.07f, 0.32f, -0.52f,  0.50f },
-    {  0.17f, -0.20f, -0.16f, 0.74f }, {  0.29f, -0.24f, -0.20f, 0.72f }, {  0.41f, -0.08f, -0.60f, 0.54f },
-    {  0.52f, 0.06f, -0.82f,  0.34f }, {  0.60f, 0.08f, -0.82f, 0.24f },
-};
-static const StrikeKey TEE_FOOT[] = {       /* the ball sits up, so he can swing right through it */
-    { -0.34f, 0.14f, -0.74f, -0.42f }, { -0.24f, 0.22f, -0.48f, -0.66f }, { -0.14f, 0.38f, -0.44f, -0.50f },
-    { -0.06f, 0.50f, -0.60f, -0.18f }, {  0.00f, 0.57f, -0.66f,  0.02f }, {  0.07f, 0.32f, -0.38f,  0.58f },
-    {  0.17f, -0.18f, 0.18f,  0.78f }, {  0.29f, -0.24f, 0.20f, 0.74f }, {  0.41f, -0.10f, -0.46f, 0.62f },
-    {  0.52f, 0.06f, -0.82f,  0.34f }, {  0.60f, 0.08f, -0.82f, 0.24f },
-};
-static const StrikeKey GROUND_TOE[] = {
-    { -0.34f, 0.60f, 0.10f, 0 }, { -0.24f, 1.20f, 0.25f, 0 }, { -0.14f, 1.20f, 0.60f, 0 }, { -0.06f, 0.75f, 0.85f, 0 },
-    {  0.00f, 0.32f, 0.85f, 0 }, {  0.07f, 0.10f, 0.70f, 0 }, {  0.16f, -0.25f, 0.35f, 0 }, { 0.26f, -0.30f, 0.10f, 0 },
-    {  0.36f, 0.05f, 0.0f, 0 }, { 0.44f, 0.00f, 0.0f, 0 }, {  0.52f, 0.00f, 0.0f, 0 },
-};
-static const StrikeKey GROUND_HAND[] = {
-    { -0.46f, 0.28f, 0.05f, 0.10f }, { -0.30f, 0.38f, 0.12f, -0.10f }, { -0.12f, 0.46f, 0.16f, -0.18f }, { 0.00f, 0.50f, 0.18f, -0.24f },
-    {  0.16f, 0.48f, 0.16f, -0.24f }, { 0.30f, 0.40f, 0.06f, -0.10f }, { 0.52f, 0.30f, -0.06f, 0.06f },
-};
-static const StrikeKey GROUND_ARM[] = {
-    { -0.56f, -0.22f, 0.12f, 0.36f }, { -0.43f, -0.20f, 0.44f, 0.48f }, { -0.31f, -0.38f, 0.84f, 0.20f }, { -0.20f, -0.62f, 0.68f, 0.06f },
-    { -0.09f, -0.68f, 0.46f, -0.06f }, { 0.02f, -0.66f, 0.36f, -0.14f }, { 0.14f, -0.58f, 0.36f, 0.06f }, { 0.28f, -0.40f, 0.30f, 0.26f },
-    {  0.52f, -0.28f, -0.06f, 0.08f },
-};
-#define STRIKE_KEYS(k) k, (int)(sizeof k / sizeof *k)
-#define FREE_DROP -0.33f
-#define STRIKE_DROP -0.25f          /* it leaves his hand, low, with time to fall */
-static Vector3 strikeAt(const StrikeKey *k, int n, float t)
-{
-    int i = 0;
-    float h, u, a[3], v[3];
-    if (t <= k[0].t) return (Vector3){ k[0].x, k[0].y, k[0].z };
-    if (t >= k[n - 1].t) return (Vector3){ k[n - 1].x, k[n - 1].y, k[n - 1].z };
-    while (i < n - 2 && t > k[i + 1].t) i++;
-    h = k[i + 1].t - k[i].t;
-    u = (t - k[i].t) / h;
-    for (int c = 0; c < 3; c++) {
-        const float *p0 = &k[i].x, *p1 = &k[i + 1].x, *before = &k[i > 0 ? i - 1 : i].x, *after = &k[i + 2 < n ? i + 2 : i + 1].x;
-        float m0 = (p1[c] - before[c]) / (k[i + 1].t - k[i > 0 ? i - 1 : i].t) * h;
-        float m1 = (after[c] - p0[c]) / (k[i + 2 < n ? i + 2 : i + 1].t - k[i].t) * h;
-        a[0] = p0[c]; a[1] = 3.0f * (p1[c] - p0[c]) - 2.0f * m0 - m1; a[2] = 2.0f * (p0[c] - p1[c]) + m0 + m1;
-        v[c] = a[0] + u * (m0 + u * (a[1] + u * a[2]));
-    }
-    return (Vector3){ v[0], v[1], v[2] };
-}
+/* The timings and places are Sprite Forge's (motion_recipes/gaelic_strikes.json, by way of strike_moves.h). */
+#define FREE_DROP ARENA_FREE_DROP
+#define STRIKE_DROP ARENA_KICK_DROP          /* it leaves his hand, low, with time to fall */
 /* Where it sits on the instep. */
 static Vector3 strikeInstep(const AnimState *s, int left)
 {
@@ -3596,106 +3451,36 @@ static const Transform *tallPose(void)
 {
     return clipPose(clipIdx[C_MZ_SHOOT_POINT] >= 0 ? C_MZ_SHOOT_POINT : C_IDLE, 0.0f);
 }
-/* A foot is a weight on the end of the shin. He holds it only as firmly as `hold` (0 loose, 1 locked): loose, it
- * trails the leg back, whips through after the shin and flicks up when the leg slows. `shin` is the way the shin
- * points, `want` the angle he would hold it at. Returns the angle from in line with the shin, toe up positive. */
-static float swingAnkle(AnimState *s, float shin, float want, float hold, float loose, float dt)
+/* This player's skeleton as body_pose.h wants it. */
+static const ArenaRig *bodyRig(void)
 {
-    int n, i;
-    float from, h, k, d;
-    if (!s->ankleOn || dt > 0.12f) { s->ankleOn = 1; s->ankle = want; s->ankleRate = 0.0f; s->ankleShin = shin; return want; }
-    if (dt <= 0.0f) return s->ankle;
-    n = (int)ceilf(dt * 480.0f);
-    h = dt / (float)n;
-    from = (shin - s->ankleShin) / dt;          /* the shin's own turn, positive as it swings down from in front */
-    k = Lerp(620.0f / loose, 9000.0f, hold * hold);
-    d = 2.0f * sqrtf(k) * Lerp(0.30f / loose, 0.95f, hold);
-    {       /* what keeps going is the foot's turn in the world, not its turn on the shin */
-        float world = s->ankleRate, turning = -from;
-        for (i = 0; i < n; i++) {
-            float on_shin = world - turning;
-            world += (k * (want - s->ankle) - d * on_shin) * h;
-            s->ankle += (world - turning) * h;
-            if (s->ankle > 1.38f) { s->ankle = 1.38f; world = turning - 0.25f * fmaxf(world - turning, 0.0f); }
-            if (s->ankle < -0.12f) { s->ankle = -0.12f; world = turning - 0.25f * fminf(world - turning, 0.0f); }
-        }
-        s->ankleRate = world;
+    static ArenaRig r;
+    static const void *of;
+    if (of != (const void *)MODEL_BONES(model) || r.count != MODEL_BONECOUNT(model)) {
+        of = MODEL_BONES(model);
+        r.count = MODEL_BONECOUNT(model);
+        for (int b = 0; b < r.count; b++) r.parent[b] = MODEL_BONES(model)[b].parent;
     }
-    s->ankleShin = shin;
-    return s->ankle;
+    r.waist = boneSpine1; r.neck = boneNeck; r.head = boneHead;
+    r.thigh[0] = boneThighL; r.thigh[1] = boneThighR; r.calf[0] = boneCalfL; r.calf[1] = boneCalfR;
+    r.foot[0] = boneFootL; r.foot[1] = boneFootR; r.toe[0] = boneToeL; r.toe[1] = boneToeR;
+    r.tall = tallPose();
+    r.head_level = clipPose(C_IDLE, 0.0f)[boneHead].rotation;
+    return &r;
 }
-static void moveFoot(AnimState *s, int left, Vector3 to, float down, float turned, float out, float roll, const float *ankle, float w)
+static void moveFoot(AnimState *s, int left, Vector3 to, float down, float turned, float out, float roll, const ArenaAnkleHold *ankle, float w)
 {
-    int thigh = left ? boneThighL : boneThighR, calf = left ? boneCalfL : boneCalfR, foot = left ? boneFootL : boneFootR, toe = left ? boneToeL : boneToeR;
-    const Transform *tall = tallPose();
-    Quaternion turn, was = s->pose[foot].rotation;
-    Vector3 old = s->pose[foot].translation, along = { 0, -0.5f, 0.86f }, knee;
-    float reach, heading, rest;
-    if (toe >= 0) along = Vector3Subtract(tall[toe].translation, tall[foot].translation);
-    heading = atan2f(along.x, along.z);                         /* which way it points standing straight */
-    rest = -atan2f(along.y, hypotf(along.x, along.z));          /* and how far down, ankle to toe */
-    to = Vector3Lerp(old, to, w);
-    reach = 0.985f * (Vector3Distance(s->pose[thigh].translation, s->pose[calf].translation) + Vector3Distance(s->pose[calf].translation, old));
-    if (Vector3Distance(s->pose[thigh].translation, to) > reach)
-        to = Vector3Add(s->pose[thigh].translation, Vector3Scale(Vector3Normalize(Vector3Subtract(to, s->pose[thigh].translation)), reach));
-    /* a knee only bends one way: forward of a leg that hangs, up from one that is raised in front */
-    knee = Vector3CrossProduct(Vector3Normalize(Vector3Subtract(to, s->pose[thigh].translation)), (Vector3){ 1, 0, 0 });
-    knee.x += out;
-    solveArm(s->pose, thigh, calf, foot, -1, to, knee, to);
-    if (ankle) {            /* { angle he wants loose, how firmly it is held, looseness, dt }: `down` is where he locks it */
-        Vector3 shin = Vector3Subtract(s->pose[foot].translation, s->pose[calf].translation);
-        float points = atan2f(-shin.y, shin.z * cosf(turned) + shin.x * sinf(turned)), hold = ankle[1], swung;
-        if (points < -PI * 0.5f) points += 2.0f * PI;
-        swung = swingAnkle(s, points, Lerp(ankle[0], points - rest - down, hold), hold, ankle[2], ankle[3]);
-        down = Lerp(points - rest - swung, down, hold * hold * hold * hold);
-        s->ankle = points - rest - down;
-    }
-    turn = QuaternionMultiply(QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, turned), QuaternionMultiply(QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, roll),
-                              QuaternionMultiply(QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, down), QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, -heading))));
-    s->pose[foot].rotation = QuaternionSlerp(was, QuaternionNormalize(QuaternionMultiply(turn, tall[foot].rotation)), w);
-    if (toe < 0) return;
-    along = Vector3RotateByQuaternion(along, turn);
-    s->pose[toe].translation = Vector3Lerp(Vector3Add(s->pose[toe].translation, Vector3Subtract(to, old)), Vector3Add(to, along), w);
-    s->pose[toe].rotation = QuaternionSlerp(s->pose[toe].rotation, QuaternionNormalize(QuaternionMultiply(turn, tall[toe].rotation)), w);
+    arena_place_foot(bodyRig(), s->pose, !left, to, down, turned, out, roll, &s->ankle, ankle, w);
 }
-/* Trunk, neck and head standing straight, bent at the waist and laid at the angles asked for: forward, over to a
- * side, round, and the head down. */
 static void uprightBody(AnimState *s, float over, float roll, float twist, float eyes, float w)
 {
-    int nb = MODEL_BONECOUNT(model), waist = boneSpine1, b;
-    const Transform *stand = tallPose();
-    Transform was[MAX_BONES];
-    Vector3 at, trunk = Vector3Subtract(stand[boneNeck >= 0 ? boneNeck : boneHead].translation, stand[boneSpine1].translation);
-    Quaternion level, q = QuaternionMultiply(QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, twist),
-                   QuaternionMultiply(QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, roll), QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, over - atan2f(trunk.z, trunk.y))));
-    if (w <= 0.0f || waist < 0 || boneHead < 0) return;
-    memcpy(was, s->pose, sizeof(Transform) * (size_t)nb);
-    at = s->pose[waist].translation;
-    for (b = 0; b < nb; b++) {
-        if (b != waist && !boneUnder(b, waist)) continue;
-        s->pose[b].translation = Vector3Add(at, Vector3RotateByQuaternion(Vector3Subtract(stand[b].translation, stand[waist].translation), q));
-        s->pose[b].rotation = QuaternionNormalize(QuaternionMultiply(q, stand[b].rotation));
-    }
-    /* the head stays nearly upright when the body leans over; the look down is shared by the neck and the skull */
-    level = QuaternionFromAxisAngle((Vector3){ 0, 0, 1 }, -0.35f * roll);
-    {
-        Vector3 look = Vector3RotateByQuaternion((Vector3){ 0, 0, 1 }, QuaternionMultiply(s->pose[boneHead].rotation, QuaternionInvert(clipPose(C_IDLE, 0.0f)[boneHead].rotation)));
-        float tilt = eyes + asinf(Clamp(look.y, -1.0f, 1.0f));
-        if (boneNeck >= 0) rotateSubtreeAboutBone(s->pose, boneNeck, QuaternionMultiply(level, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, 0.45f * tilt)));
-        rotateSubtreeAboutBone(s->pose, boneHead, QuaternionMultiply(level, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, (boneNeck >= 0 ? 0.55f : 1.0f) * tilt)));
-    }
-    if (w < 0.999f)
-        for (b = 0; b < nb; b++) {
-            if (b != waist && !boneUnder(b, waist)) continue;
-            s->pose[b].translation = Vector3Lerp(was[b].translation, s->pose[b].translation, w);
-            s->pose[b].rotation = QuaternionSlerp(was[b].rotation, s->pose[b].rotation, w);
-        }
+    if (boneSpine1 >= 0 && boneHead >= 0) arena_upright_body(bodyRig(), s->pose, over, roll, twist, eyes, w);
 }
 /* What he does before a free: goes back to his mark, hops the ball or does not, looks at the posts and breathes, and
  * shifts from foot to foot before he goes. How much of it depends on the man and on the free. */
-#define HOP_TIME 0.66f
-#define LOOK_TIME 0.55f
-#define SHIMMY_TIME 0.45f
+#define HOP_TIME ARENA_FREE_HOP
+#define LOOK_TIME ARENA_FREE_LOOK
+#define SHIMMY_TIME ARENA_FREE_SHIMMY
 typedef struct { float hop, look, shimmy; } FreeRoutine;       /* hop 0..1 through one hop, or less than nothing */
 static FreeRoutine freeRoutine(int team, int idx, float t)
 {
@@ -3760,9 +3545,8 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
         Vector3 mid = Vector3Lerp(s->pose[boneHandL].translation, s->pose[boneHandR].translation, 0.5f);
         s->kickOn = 1;
         s->kickIn = 0.0f;
-        s->ankleOn = 0;
-        s->wristPull[0] = s->wristPull[1] = (Vector3){ 0, 0, 0 };
-        s->wristWas[0] = s->pose[boneHandL].translation; s->wristWas[1] = s->pose[boneHandR].translation;
+        s->ankle.on = 0;
+        arena_wrist_start(&s->wrist[0], s->pose[boneHandL].translation); arena_wrist_start(&s->wrist[1], s->pose[boneHandR].translation);
         if (s->kickFrom.y < 0.3f) s->kickFrom = (Vector3){ mid.x, mid.y + 0.03f, mid.z + 0.08f };
     }
     s->kickTime = t;
@@ -3839,9 +3623,9 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
     {
         float leg = am_smoothstep((t + 0.34f) / 0.12f) * (1.0f - am_smoothstep(ground ? (t - 0.53f) / 0.07f : free_kick ? (t - 0.49f) / 0.06f : (t - 0.38f) / 0.14f));
         if (leg > 0.0f) {
-            Vector3 f = ground ? (tee ? strikeAt(STRIKE_KEYS(TEE_FOOT), t) : strikeAt(STRIKE_KEYS(GROUND_FOOT), t)) : placed ? strikeAt(STRIKE_KEYS(FREE_FOOT), t) : strikeAt(STRIKE_KEYS(STRIKE_FOOT), t);
-            Vector3 e = ground ? strikeAt(STRIKE_KEYS(GROUND_TOE), t) : strikeAt(STRIKE_KEYS(STRIKE_TOE), t);
-            if (low > 0.0f) f = Vector3Lerp(f, strikeAt(STRIKE_KEYS(LOW_FOOT), t), low);
+            Vector3 f = ground ? (tee ? ARENA_TRACK_AT(ARENA_TEE_FOOT, t) : ARENA_TRACK_AT(ARENA_GROUND_FOOT, t)) : placed ? ARENA_TRACK_AT(ARENA_FREE_FOOT, t) : ARENA_TRACK_AT(ARENA_KICK_FOOT, t);
+            Vector3 e = ground ? ARENA_TRACK_AT(ARENA_GROUND_TOE, t) : ARENA_TRACK_AT(ARENA_KICK_TOE, t);
+            if (low > 0.0f) f = Vector3Lerp(f, ARENA_TRACK_AT(ARENA_LOW_FOOT, t), low);
             if (folds && !tee) f.y -= 0.16f * fold;
             {       /* his own way of doing it; the strike itself is where the ball is */
                 float after = am_smoothstep((t - 0.03f) / 0.12f) * (1.0f - am_smoothstep((t - 0.28f) / 0.16f));
@@ -3855,7 +3639,7 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
             if (ground) {       /* and it does meet the ball, wherever the run has left him */
                 float meet = am_smoothstep((t + 0.16f) / 0.16f) * (1.0f - am_smoothstep(t / 0.10f));
                 Vector3 want = Vector3RotateByAxisAngle((Vector3){ k * 0.05f, 0, -0.22f }, (Vector3){ 0, 1, 0 }, aim);
-                Vector3 at = tee ? strikeAt(STRIKE_KEYS(TEE_FOOT), 0.0f) : strikeAt(STRIKE_KEYS(GROUND_FOOT), 0.0f);
+                Vector3 at = tee ? ARENA_TRACK_AT(ARENA_TEE_FOOT, 0.0f) : ARENA_TRACK_AT(ARENA_GROUND_FOOT, 0.0f);
                 want = Vector3Subtract(want, moved);
                 want.y = 0.125f + (tee ? TEE_HIGH : 0.0f);
                 at = Vector3Add(hips, Vector3RotateByAxisAngle((Vector3){ k * at.x, at.y, at.z }, (Vector3){ 0, 1, 0 }, aim));
@@ -3865,14 +3649,14 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
             {
                 /* loose behind him, locked for the ball, then let go: it flicks up and flops as he brings it down */
                 float locked = am_smoothstep((t + 0.10f) / 0.07f) * (1.0f - am_smoothstep((t - 0.015f) / 0.05f));
-                float ankle[4];
+                ArenaAnkleHold ankle;
                 locked = fmaxf(locked, am_smoothstep((t - 0.40f) / 0.09f));
                 locked = fmaxf(locked, 1.0f - am_smoothstep((t + 0.34f) / 0.06f));
-                ankle[0] = t < 0.0f ? 0.34f : ground ? Lerp(0.75f, 1.10f, am_smoothstep((t - 0.02f) / 0.10f)) : Lerp(0.55f - 0.30f * low, 0.92f - 0.50f * low, am_smoothstep((t - 0.05f) / 0.16f));
-                ankle[1] = locked;
-                ankle[2] = 1.0f + 0.30f * own.loose;
-                ankle[3] = dt;
-                moveFoot(s, left, to, e.x, aim + k * e.y, k * 0.12f, (ground ? -0.18f : -0.08f) * k * am_smoothstep((t + 0.12f) / 0.10f) * (1.0f - am_smoothstep((t - 0.05f) / 0.20f)), ankle, leg);
+                ankle.want = t < 0.0f ? 0.34f : ground ? Lerp(0.75f, 1.10f, am_smoothstep((t - 0.02f) / 0.10f)) : Lerp(0.55f - 0.30f * low, 0.92f - 0.50f * low, am_smoothstep((t - 0.05f) / 0.16f));
+                ankle.hold = locked;
+                ankle.loose = 1.0f + 0.30f * own.loose;
+                ankle.dt = dt;
+                moveFoot(s, left, to, e.x, aim + k * e.y, k * 0.12f, (ground ? -0.18f : -0.08f) * k * am_smoothstep((t + 0.12f) / 0.10f) * (1.0f - am_smoothstep((t - 0.05f) / 0.20f)), &ankle, leg);
             }
         }
     }
@@ -3901,9 +3685,9 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
         float sx = lh ? 1.0f : -1.0f, off = ground ? 1.0f : am_smoothstep(drops ? (t - drop) / 0.05f : placed ? (t + 0.72f) / 0.09f : (t + (free_kick ? 0.38f : 0.34f)) / (free_kick ? 0.08f : 0.11f));
         Vector3 grip, n = Vector3Normalize(drops ? Vector3Lerp(GRIP_SIDE(sx), (Vector3){ sx * 0.30f, -0.88f, -0.34f }, am_smoothstep(placed ? (t + 0.74f) / 0.14f : (t + 0.44f) / 0.14f)) : GRIP_SIDE(sx));
         Vector3 on = palmOn(ball, n, &grip), away, finger, back;        /* the hand that is left with it is under and behind it */
-        away = ground ? (drops ? strikeAt(STRIKE_KEYS(GROUND_HAND), t) : strikeAt(STRIKE_KEYS(GROUND_ARM), t))
-                      : placed ? (drops ? strikeAt(STRIKE_KEYS(FREE_HAND), t) : strikeAt(STRIKE_KEYS(FREE_ARM), t))
-                      : (drops ? strikeAt(STRIKE_KEYS(STRIKE_HAND), t) : strikeAt(STRIKE_KEYS(STRIKE_ARM), t));
+        away = ground ? (drops ? ARENA_TRACK_AT(ARENA_GROUND_HAND, t) : ARENA_TRACK_AT(ARENA_GROUND_ARM, t))
+                      : placed ? (drops ? ARENA_TRACK_AT(ARENA_FREE_HAND, t) : ARENA_TRACK_AT(ARENA_FREE_ARM, t))
+                      : (drops ? ARENA_TRACK_AT(ARENA_KICK_HAND, t) : ARENA_TRACK_AT(ARENA_KICK_ARM, t));
         if (routine.hop >= 0.0f) {      /* pushed down, hands open over it, and up it comes into them */
             off = am_smoothstep((routine.hop - 0.10f) / 0.10f) * (1.0f - am_smoothstep((routine.hop - 0.80f) / 0.16f));
             away = (Vector3){ (drops ? 1.0f : -1.0f) * 0.17f, -0.02f, 0.40f };
@@ -3913,14 +3697,7 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
         away = Vector3Add(hips, Vector3RotateByAxisAngle((Vector3){ k * away.x, away.y, away.z }, (Vector3){ 0, 1, 0 }, aim * 0.5f));
         solveArm(s->pose, upper, lower, hand, -1, Vector3Lerp(on, away, off), (Vector3){ sx * 0.55f, -0.75f, -0.45f }, ball);
         finger = Vector3Normalize(Vector3Subtract(s->pose[hand].translation, s->pose[lower].translation));
-        {       /* a free hand trails behind its wrist */
-            Vector3 v = dt > 0.0f ? Vector3Scale(Vector3Subtract(s->pose[hand].translation, s->wristWas[side]), 1.0f / dt) : (Vector3){ 0, 0, 0 };
-            float fast = Vector3Length(v);
-            if (fast > 9.0f) v = Vector3Scale(v, 9.0f / fast);
-            s->wristPull[side] = Vector3Lerp(s->wristPull[side], v, 1.0f - expf(-dt / 0.045f));
-            s->wristWas[side] = s->pose[hand].translation;
-            finger = Vector3Normalize(Vector3Subtract(finger, Vector3Scale(s->wristPull[side], 0.085f * (1.0f + 0.30f * own.loose))));
-        }
+        finger = arena_wrist_trail(&s->wrist[side], s->pose[hand].translation, finger, 1.0f + 0.30f * own.loose, dt);
         finger = Vector3Normalize(Vector3Lerp(grip, finger, off));
         back = Vector3Normalize(Vector3Lerp(n, Vector3Lerp((Vector3){ sx * 0.35f, 0.85f, -0.20f }, (Vector3){ sx * 0.90f, 0.05f, 0.35f }, stands), off));
         orientHand(s->pose, hand, sx, s->pose[hand].translation, finger, back);
