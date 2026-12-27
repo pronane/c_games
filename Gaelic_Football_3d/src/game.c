@@ -3493,24 +3493,25 @@ static void shape_kickout(GameState *game, float delta_time, const int *chasers)
 /* ---- Working the arc. With the defence back, a side does not run into it: the ball goes around the
  * 40 m arc and back until a man is free inside, there is a gap to run at, or a clear two-pointer.
  * Tactical AI, computer carriers only. ----------------------------------------------------------- */
+#define CUT_OUT 0.55f
 #define ARC_RADIUS 43.0f            /* metres from goal the ball is worked at */
-#define ARC_WIDER 1.22f             /* two-pointers on the run go astray more: 37% went over in 2026 */
+#define ARC_WIDER 1.12f             /* two-pointers on the run go astray more: 37% went over in 2026 */
 #define ARC_GIVE 2.1f               /* seconds: he moves it on before they step in on him */
 #define ARC_OPEN 11.0f              /* metres of grass between him and the posts: he does not stop to go round */
 #define ARC_JOG 4.6f                /* m/s with the ball */
 #define ARC_FROM 51.0f              /* arriving */
 #define ARC_BROKEN 36.5f            /* he is through */
 #define ARC_LEFT 60.0f
-#define ARC_DEFENCE 5               /* defenders back inside before it is worth being patient */
+#define ARC_DEFENCE 3               /* defenders back inside before it is worth being patient */
 #define ARC_ANGLE 0.85f             /* radians either side of the posts */
 #define ARC_CONTAIN 2.7f            /* metres the man on the ball stands off */
 #define ARC_STEP_IN 2.8f            /* seconds on the ball before he comes in for the tackle */
 #define ARC_SIT_OFF 5.0f            /* metres markers leave men outside the arc */
 #define BACK_FROM 88.0f             /* metres from their goal at which the ball starts bringing them back */
 #define BACK_SPEED 7.6f
-#define ARC_PATIENCE 15.0f          /* seconds: after this a half chance will do */
-#define COUNTER_BACK 3              /* defenders between him and goal */
-#define COUNTER_SET 9               /* defenders inside 48 m of their goal: they are set, the counter is over */
+#define ARC_PATIENCE 25.0f          /* seconds: after this a half chance will do */
+#define COUNTER_BACK 1              /* defenders between him and goal */
+#define COUNTER_SET 7               /* defenders inside 48 m of their goal: they are set, the counter is over */
 #define COUNTER_LONGEST 14.0f       /* seconds */
 #define GOAL_ON 12.5f               /* metres of grass in front of him that make a goal worth going for */
 #define COUNTER_IN 21.0f            /* metres: on a counter he looks to get this close before he shoots */
@@ -5268,6 +5269,11 @@ static float kick_lane(const GameState *game, int team, float x1, float z1, floa
 #define HAND_LANE 1.5f              /* metres clear of a defender on the way */
 #define HAND_SPACE 2.4f             /* and round the man it is for */
 #define KICK_ROOM 2.2f              /* metres he needs to get a kick away without it being smothered */
+#define CARRY_LEAST 0.7f            /* seconds a man keeps the ball before he looks to move it on, */
+#define CARRY_MORE 1.4f             /* and up to this much longer */
+#define WAIT_TIME 8.0f              /* seconds with the ball before a set attack takes a point that is not on a plate, */
+#define WAIT_ROOM 3.5f              /* unless he has this much room, */
+#define WAIT_IN 24.0f               /* or is this near */
 #define KICK_WORTH 13.0f            /* with time on the ball he only kicks it for something this good */
 #define KICK_WAIT 2.6f              /* seconds past his run he will look for a hand-pass first */
 #define HAND_NEAR 7.0f              /* metres: a free man this close gets it from the hand, not a kick over his head */
@@ -5387,7 +5393,9 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
     GamePlayer *carrier = &game->players[team][game->ball_player];
     float hx, hz, kx, kz, best = 0.0f, bx = 0.0f, bz = 0.0f, bd = 0.0f, goal = game_distance_to_goal(team, carrier->x, carrier->z);
     float here = arc_angle(team, carrier->x, carrier->z), eager = clampf(game->arc_time / ARC_PATIENCE, 0.0f, 1.0f);
-    int who = -1, by_hand = 0, inside = 0, player, move_it = pressure < 2.4f || t > fminf(game->carry_budget, ARC_GIVE);
+    int who = -1, by_hand = 0, inside = 0, player, near = -1;
+    float nx = 0.0f, nz = 0.0f, nd = HAND_NEAR;
+    int move_it = pressure < 2.4f || t > fminf(game->carry_budget, ARC_GIVE);
     release_point(carrier, GAME_ACT_HANDPASS, &hx, &hz);
     release_point(carrier, GAME_ACT_KICK, &kx, &kz);
     for (player = 1; player < GAME_TEAM_SIZE; player++) {
@@ -5401,6 +5409,9 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
         z = clampf(m->z + m->vel_z * time * (hand ? 1.0f : KICK_LEAD), 4.0f, GAME_PITCH_WIDTH - 4.0f);
         mg = game_distance_to_goal(team, x, z);
         in = mg < 33.0f;
+        if (hand && d < nd && nearest_defender_distance(game, team, x, z) > HAND_SPACE && pass_lane(game, team, hx, hz, x, z) > 1.1f) {
+            near = player; nd = d; nx = x; nz = z;
+        }
         if (in && !look_in) continue;
         if (!in && (mg < 38.0f || mg > goal + 14.0f)) continue;
         space = nearest_defender_distance(game, team, x, z);
@@ -5418,6 +5429,10 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
             bx = x; bz = z;
             bd = sqrtf(distance_squared(hand ? hx : kx, hand ? hz : kz, x, z));
         }
+    }
+    if (who >= 0 && !by_hand && near >= 0) {        /* not a kick over the head of a free man */
+        who = near; by_hand = 1; inside = 0; bx = nx; bz = nz;
+        bd = sqrtf(distance_squared(hx, hz, nx, nz));
     }
     if (who < 0 || t < (inside ? 0.7f : pressure < 1.6f ? CARRY_PRESSED_TIME : CARRY_MIN_TIME)) return 0;
     if (!inside) game->arc_side = arc_angle(team, bx, bz) > here ? 1 : -1;
@@ -5648,6 +5663,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
         }
         /* 2. Goal or close-range point inside 35m. With a clear run at goal he takes it further in. */
         if (t > 0.35f && can_kick && goal_distance <= 35.0f && goal_offset <= 20.0f &&
+            (running_at_them || goal_distance < WAIT_IN || game->poss_time > WAIT_TIME || pressure > WAIT_ROOM) &&
             (goal_distance <= (running_at_them ? COUNTER_IN : 24.0f) || (pressure < (running_at_them ? 2.4f : 4.5f)) ||
              (!running_at_them && t > game->carry_budget)) &&
             /* the way to goal is open: on he goes, for the goal */
@@ -5670,11 +5686,11 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
             int open = game->arc_time < 0.8f && pressure > 2.4f && defender_ahead(game, team, carrier) > 6.0f &&
                        gap_to_goal(game, team, carrier->x, carrier->z, 5.0f) > ARC_OPEN;
             /* Openings come and go: he sees some of them, and more of them the longer it goes on. */
-            int look_in = frand01(game) < delta_time * (0.45f + 1.7f * eager);
+            int look_in = frand01(game) < delta_time * (0.18f + 0.70f * eager);
             /* a clear sight of the posts, running on to it */
             if (t > 0.8f && can_kick && kick_distance >= GAME_SCORING_ARC + 0.3f && goal_distance <= 47.0f && goal_offset <= 24.0f &&
                 pressure > 4.2f - 1.8f * eager && gap > 8.0f - 5.0f * eager &&
-                frand01(game) < delta_time * (0.35f + 1.1f * eager)) {
+                frand01(game) < delta_time * (0.20f + 0.65f * eager)) {
                 float speed = 29.5f;
                 float spread = gaa_lateral_offset(team, (frand01(game) - 0.5f) * shot_spread(kick_distance, pressure) * ARC_WIDER);
                 set_ai_intent(game, carrier, GAME_AI_SHOOT, "clear chance: two-pointer from the arc");
@@ -5693,7 +5709,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
                                     target_goal_x - dir * 24.0f, GAME_PITCH_WIDTH * 0.5f) < 6.5f ||
                                 game->tactical_shape[1 - team] == GAME_TACTIC_ZONAL_12;
             if ((!running_at_them && game->tactical_shape[1 - team] == GAME_TACTIC_ZONAL_12) ||   /* twelve back: over the top */
-                frand01(game) < delta_time * (running_at_them ? 0.3f : inside_packed ? 1.0f : 0.6f)) {
+                frand01(game) < delta_time * (running_at_them ? 0.15f : inside_packed ? 0.5f : 0.3f)) {
                 float speed = 29.5f;
                 float spread = gaa_lateral_offset(team,
                     (frand01(game) - 0.5f) * shot_spread(kick_distance, pressure) * ARC_WIDER);
@@ -6285,8 +6301,11 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
                 distance = distance_squared(member->x, member->z,
                                             ball_x, ball_z);
                 if (member->jump_time <= 0.0f) {
-                    /* into the chest or the hands without leaving the ground (#1050) */
-                    if (distance <= STRIDE_CATCH_RADIUS * STRIDE_CATCH_RADIUS &&
+                    /* into the chest or the hands without leaving the ground (#1050); a hand-pass going past an opponent
+                     * is there and gone, and he has to be in the way of it */
+                    float reach = STRIDE_CATCH_RADIUS * (game->tactical_ai && game->release_by_hand && team != game->last_release_team &&
+                                                         !human_controls(game, team, player) ? CUT_OUT : 1.0f);
+                    if (distance <= reach * reach &&
                         ball_height >= STRIDE_CATCH_LOW && ball_height <= STRIDE_CATCH_HIGH &&
                         2.0f - sqrtf(distance) > best_score + 0.02f) {
                         best_score = 2.0f - sqrtf(distance);
@@ -7070,7 +7089,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
         game->penalty_active = 0;
         /* How long this carrier means to run with it. Read from the generator without
          * advancing it, so choosing a run does not reshuffle every later roll. */
-        game->carry_budget = 1.3f + 2.9f * (float)((game->rng >> 9) & 255u) / 255.0f;
+        game->carry_budget = CARRY_LEAST + CARRY_MORE * (float)((game->rng >> 9) & 255u) / 255.0f;
     }
     game->prev_ball_team = game->ball_team;
     game->prev_ball_player = game->ball_player;
