@@ -98,6 +98,10 @@ like the CPU is glued to your back. It does not change the renderer to another e
   follow-through, the away keeper off the grass (`STRIKE_*`, `GROUND_*` and `TEE_FOOT` in `src/main.c`).
 - **Goalkeepers** set themselves when the ball is within about 55 m: tall, feet narrow, on their toes, hands at the
   waist, head forward (`keeperSet`).
+- **Saves.** The rules settle a save as the ball reaches the goalkeeper; the drawing reads the shot about half a second
+  before (`game_shot_at_keeper`), so he is on his way. He steps across and takes it out in front with both hands, goes
+  up for a high one, gets down behind a low one, or dives full length to the side it is going (`keeperGoes`,
+  `keeperSave`), then brings it into his chest or gets up again.
 - **Frees at the posts.** He goes back to his mark, hops the ball or does not, looks up, takes a breath and shifts from
   foot to foot (`freeRoutine`; it changes with the man and the free), then runs in low and kicks it. A right-footer
   comes from the left of the ball and a left-footer from the right. Some men take theirs off the ground: a longer run,

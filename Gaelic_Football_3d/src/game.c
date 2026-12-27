@@ -1250,6 +1250,41 @@ static float curl_aim(const GameState *game, float x, float z, float goal_x, flo
     return aim;
 }
 
+int game_shot_at_keeper(const GameState *game, int team, float *time, float *at_z, float *at_height)
+{
+    const SportsBallParams *bp = game_ball_params();
+    const GamePlayer *keeper = &game->players[team][0];
+    const float dt = 1.0f / 60.0f, goal_x = goal_x_of(1 - team), dir = team == 0 ? -1.0f : 1.0f;
+    SportsBallState b;
+    int i, there = 0;
+    if (!game->ball.in_flight || game->ball_team >= 0 || keeper->off || game->ball.velocity_x * dir < 4.0f ||
+        fabsf(game->ball.x - goal_x) > 48.0f || (keeper->x - game->ball.x) * dir <= 0.0f) return 0;
+    memset(&b, 0, sizeof b);
+    b.x = game->ball.x; b.y = game->ball.height; b.z = game->ball.z;
+    b.vx = game->ball.velocity_x; b.vy = game->ball.velocity_y; b.vz = game->ball.velocity_z;
+    b.spin = game->ball.curve;
+    b.in_flight = 1;
+    for (i = 0; i < 150; i++) {
+        float was_x = b.x, was_y = b.y, was_z = b.z;
+        if (game->wind_enabled && b.y > 1.2f) {
+            b.vx += game->wind_x * wind_hold(b.y) * dt;
+            b.vz += game->wind_z * wind_hold(b.y) * dt;
+        }
+        sports_ball_step(&b, bp, SPORTS_BALL_SURFACE_GRASS, dt, 0.5f);
+        if (!there && (b.x - keeper->x) * dir >= 0.0f) {
+            float u = fabsf(b.x - was_x) > 1e-5f ? (keeper->x - was_x) / (b.x - was_x) : 0.0f;
+            *time = ((float)i + u) * dt;
+            *at_z = was_z + (b.z - was_z) * u;
+            *at_height = was_y + (b.y - was_y) * u;
+            there = 1;
+        }
+        if ((b.x - goal_x) * dir >= 0.0f)
+            return there && b.y < GAME_CROSSBAR_HEIGHT + 0.10f && fabsf(b.z - GAME_PITCH_WIDTH * 0.5f) < GAME_GOAL_WIDTH * 0.5f + 0.25f;
+        if (b.vx * dir < 1.0f) return 0;
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------------------
  * Restarts: kick-outs, frees, sidelines, 45s, penalties, throw-in
  * ---------------------------------------------------------------------- */
