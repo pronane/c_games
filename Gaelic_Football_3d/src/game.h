@@ -499,6 +499,10 @@ float game_distance_to_goal(int team, float x, float z);
 int game_shot_at_keeper(const GameState *game, int team, float *time, float *at_z, float *at_height);
 /* The defender in the way of this man's kick, near enough to go down and block it, or -1. */
 int game_kick_blocker(const GameState *game, int kicking_team, int kicker);
+/* Will he get it? Settled by the kick itself, so the drawing can have his hands there in time. */
+int game_kick_is_blocked(const GameState *game, int kicking_team, int kicker, int blocker);
+/* How far in front of the kicker's boot his palms meet it: at arm's length, not off his body. */
+float game_block_ahead(const GameState *game, int kicking_team, int kicker, int blocker);
 int game_in_small_rectangle(int defending_team, float x, float z);
 void game_set_teams(GameState *game, int home_team, int away_team, int starting_player);
 void game_select_player(GameState *game, int player_index);
