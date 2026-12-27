@@ -1352,12 +1352,17 @@ static void keeperGoes(AnimState *s, int team, int idx, float dt)
     if (game.ball.in_flight && game.ball_team < 0 && s->saveT < 0.0f) s->saveCame = (Vector3){ game.ball.velocity_x, game.ball.velocity_y, game.ball.velocity_z };
     /* his place for it: behind the ball, or as far as he can throw himself */
     if (saveDives(s)) {
+        /* at full stretch: his chest an arm's length short of the ball, so both arms are out straight when he meets it */
         const Transform *full = clipPose(saveDiveClip(s), s->saveAt);
-        Vector3 hands = Vector3Scale(Vector3Lerp(full[boneHandL].translation, full[boneHandR].translation, 0.5f), bodySize(s));
+        Vector3 chest = Vector3Lerp(full[boneArmUL].translation, full[boneArmUR].translation, 0.5f), hands;
+        float arm = Vector3Distance(full[boneArmUL].translation, full[boneArmLL].translation) + Vector3Distance(full[boneArmLL].translation, full[boneHandL].translation);
+        float up = Clamp(s->saveHigh / bodySize(s) - chest.y, -0.40f, 0.40f), out = arm * 0.85f + 0.09f;
+        hands = Vector3Scale(Vector3Add(chest, (Vector3){ (float)s->saveSide * sqrtf(out * out - up * up - 0.12f * 0.12f), up, 0.12f }), bodySize(s));
         hands = Vector3RotateByAxisAngle(hands, (Vector3){ 0, 1, 0 }, face);
         tx = Clamp(-hands.x, -0.9f, 0.9f);
         tz = Clamp(s->saveZ - hands.z - p->z, -1.7f, 1.7f);
-        u = am_smoothstep((s->saveT + fminf(s->saveLead, 0.42f)) / fminf(s->saveLead, 0.42f));
+        u = Clamp((s->saveT + s->saveLead) / s->saveLead, 0.0f, 1.0f);
+        u = Lerp(u, am_smoothstep(u), 0.45f);       /* off at once, and nobody covers ground faster than he can push */
     } else {
         tx = -dir * SAVE_FRONT;
         tz = Clamp(s->saveZ - p->z, -1.15f, 1.15f);
@@ -3146,6 +3151,7 @@ static float updatePoseBlend(AnimState *s, int clip, float t, float dt)
     int loco = (clip == C_RUN || clip == C_JOG || clip == C_IDLE || clip == C_RUN_BALL ||
                 clip == C_KEEPER_IDLE || clip == C_KEEPER_READY || clip == C_SIDESTEP);
     float blendTime = loco ? ((s->prevClip == C_IDLE || clip == C_IDLE) ? 0.40f : 0.24f) : 0.12f;
+    if (saveDives(s) && s->saveT < 0.0f) blendTime = 0.34f;      /* down into the dive, not dropped there */
     int clipChanged = (clip != s->clip);
     if (clipChanged) {
         s->prevClip = s->clip; s->prevT = s->t; s->blend = 0.0f;
@@ -3233,6 +3239,7 @@ static float watchfulFace(AnimState *s, const GamePlayer *p, int team, int i, fl
     float dx = game.ball.x - px, dz = game.ball.z - pz, d = sqrtf(dx * dx + dz * dz), fast, err, want;
     int free = !p->off && p->action == GAME_ACT_NONE && p->jump_time <= 0.0f && p->stumble_time <= 0.0f && d > 1.2f &&
                !(game.ball_team == team && game.ball_player == i) && !(p->shove_x != 0.0f || p->shove_z != 0.0f);
+    if (s->saveOn) free = 0;        /* going for one he stays square to the shot: turning after the ball would swing his hands away from it */
     if (game.human_team[team] && i == (team ? game.team_selected[1] : game.selected_player)) free = 0;       /* he goes where the stick points him */
     want = wrapAngle(yawOf(dx, dz) - s->bodyYaw);
     want = p->off || p->action != GAME_ACT_NONE || (game.ball_team == team && game.ball_player == i) || fabsf(want) > 2.6f ?
@@ -3951,7 +3958,8 @@ static void keeperSave(AnimState *s)
         uprightBody(s, over, roll, 0.0f, eyes * in, w);
     }
     if (saveDives(s)) {     /* a little higher or lower off the grass, so that he meets it */
-        float by = Clamp(ball.y - 0.5f * (s->pose[boneHandL].translation.y + s->pose[boneHandR].translation.y), s->saveOn == SAVE_DIVE_HIGH ? -0.12f : -0.03f, 0.28f);
+        float over = ball.y - 0.5f * (s->pose[boneArmUL].translation.y + s->pose[boneArmUR].translation.y);
+        float by = Clamp(over - Clamp(over, -0.40f, 0.40f), s->saveOn == SAVE_DIVE_HIGH ? -0.12f : -0.03f, 0.28f);
         by *= am_smoothstep((T + 0.34f) / 0.32f) * (1.0f - am_smoothstep((T - 0.04f) / 0.26f));
         for (b = 0; b < nb; b++) s->pose[b].translation.y += by;
     }
@@ -4502,6 +4510,12 @@ static Vector3 touchedBall(Vector3 at)
 {
     for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
         const AnimState *s = &as[i];
+        if (s->saveOn && !s->saveGot && s->poseValid && s->saveT >= 0.0f && s->saveT < TOUCH_STAYS + TOUCH_GOES &&
+            (game.event == GAME_EVENT_KEEPER_SAVE || game.event == GAME_EVENT_PENALTY_SAVED)) {
+            const GamePlayer *p = &game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
+            Vector3 palms = Vector3Add(W(p->x + s->freeX, 0, p->z + s->freeZ), Vector3RotateByAxisAngle(s->saveBall, (Vector3){ 0, 1, 0 }, s->bodyYaw));
+            return Vector3Lerp(palms, at, am_smoothstep((s->saveT - TOUCH_STAYS) / TOUCH_GOES));
+        }
         if (s->blockOn > 0.0f && s->blockGot && s->blockT > 0.0f && game.event == GAME_EVENT_KICK_BLOCKED && s->blockT < TOUCH_STAYS + TOUCH_GOES)
             return Vector3Lerp(s->blockAt, at, am_smoothstep((s->blockT - TOUCH_STAYS) / TOUCH_GOES));
     }

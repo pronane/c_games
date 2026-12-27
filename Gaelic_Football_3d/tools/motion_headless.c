@@ -1765,6 +1765,7 @@ static int validate_keeper_saves(void)
         float dir = team ? 1.0f : -1.0f, speed = n < 3 ? 16.0f : 24.0f, far = 20.0f, reach = 9.0f, early = 0.0f, quick = 0.0f, foot = 0.0f, low = 9.0f, t = far / speed, held = 9.0f;
         Vector3 was[4] = { { 0 } };
         int kind = 0, right_way = 0, frames = 0;
+        float bend = 0.0f;
         game_init(&game);
         game.wind_enabled = 0;
         p = &game.players[team][0];
@@ -1822,12 +1823,16 @@ static int validate_keeper_saves(void)
                 Vector3 ball = Vector3RotateByAxisAngle((Vector3){ -s->freeX, 0, s->saveZ - p->z - s->freeZ }, (Vector3){ 0, 1, 0 }, -s->bodyYaw);
                 ball.y = s->saveHigh;
                 reach = fmaxf(Vector3Distance(ball, s->pose[boneHandL].translation), Vector3Distance(ball, s->pose[boneHandR].translation));
+                for (int h = 0; h < 2; h++) {
+                    Vector3 up = s->pose[h ? boneArmUR : boneArmUL].translation, el = s->pose[h ? boneArmLR : boneArmLL].translation, wr = s->pose[h ? boneHandR : boneHandL].translation;
+                    bend = fmaxf(bend, 180.0f - RAD2DEG * Vector3Angle(Vector3Subtract(up, el), Vector3Subtract(wr, el)));
+                }
             }
             if (s->saveGot && s->saveT > 0.7f && s->saveT < 0.9f) held = Vector3Distance(s->saveBall, Vector3Lerp(s->pose[boneArmUL].translation, s->pose[boneArmUR].translation, 0.5f));
         }
         kinds[kind]++;
-        printf("keeper_saves team=%d across_m=%.1f high_m=%.1f kind=%d early_s=%.2f hands_from_ball_m=%.2f hand_step_m=%.2f body_step_m=%.2f\n", team, at[n][0], at[n][1], kind, early, reach, quick, foot);
-        if (!kind || !right_way || early < 0.35f || reach > 0.30f || quick > 0.28f || foot > 0.22f || low < 0.0f || (n < 3 && held > 0.55f)) return 0;
+        printf("keeper_saves team=%d across_m=%.1f high_m=%.1f kind=%d early_s=%.2f hands_from_ball_m=%.2f elbow_bend_deg=%.0f hand_step_m=%.2f body_step_m=%.2f\n", team, at[n][0], at[n][1], kind, early, reach, bend, quick, foot);
+        if (!kind || !right_way || early < 0.35f || reach > (kind >= SAVE_DIVE_LOW ? 0.24f : 0.26f) || (kind >= SAVE_DIVE_LOW && bend > 50.0f) || quick > 0.28f || foot > 0.22f || low < 0.0f || (n < 3 && held > 0.55f)) return 0;
     }
     return kinds[SAVE_STAND] && kinds[SAVE_HIGH] && kinds[SAVE_LOW] && kinds[SAVE_DIVE_LOW] && kinds[SAVE_DIVE_HIGH];
 }
@@ -2495,6 +2500,16 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         { "low_shot_right", 0, 10, GAME_ACT_KICK, 0, 5.0f }, { "low_shot_left", 0, 11, GAME_ACT_KICK, 0, 5.0f },
         { "kickout_tee", 0, 0, GAME_ACT_KICKOUT, GAME_RESTART_KICKOUT, 0 }, { "kickout_grass", 1, 0, GAME_ACT_KICKOUT, GAME_RESTART_KICKOUT, 0 },
         { "keeper_set", 0, 0, GAME_ACT_NONE, 0, 0 },
+        { "save_catch", 0, 0, GAME_ACT_NONE, 0, 0 }, { "save_high", 0, 0, GAME_ACT_NONE, 0, 0 }, { "save_low", 0, 0, GAME_ACT_NONE, 0, 0 },
+        { "dive_low_left", 0, 0, GAME_ACT_NONE, 0, 0 }, { "dive_low_right", 0, 0, GAME_ACT_NONE, 0, 0 },
+        { "dive_high_left", 0, 0, GAME_ACT_NONE, 0, 0 }, { "dive_high_right", 0, 0, GAME_ACT_NONE, 0, 0 },
+        { "block_kick", 0, 5, GAME_ACT_NONE, 0, 0 },
+    };
+    /* the shot each save is for: across the goal to his right (his left is the other way), how high, and whether he holds it */
+    static const struct { const char *name; float across, high; int held; } shots[] = {
+        { "save_catch", 0.05f, 1.55f, 1 }, { "save_high", 0.25f, 2.35f, 1 }, { "save_low", 0.05f, 0.10f, 1 },
+        { "dive_low_left", -2.7f, 0.40f, 0 }, { "dive_low_right", 2.7f, 0.40f, 0 },
+        { "dive_high_left", -2.6f, 1.80f, 0 }, { "dive_high_right", 2.6f, 1.80f, 0 },
     };
     const float dt = 1.0f / 60.0f;
     FILE *f;
@@ -2516,7 +2531,8 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         int act = moves[m].action, first = 1, frames = 0;
         float contact = act ? game_action_contact(act) : 0.0f, length = act ? game_action_duration(act) : 1.0f, lead = moves[m].restart > 0 ? 6.0f : 0.6f;
         float dir = moves[m].team ? -1.0f : 1.0f, keep = act == GAME_ACT_FREE_KICK ? 1.40f : act ? 0.10f : 0.0f, contact_at = -1.0f;
-        int low = !strncmp(moves[m].name, "low", 3);
+        int low = !strncmp(moves[m].name, "low", 3), shot = -1, block = !strcmp(moves[m].name, "block_kick");
+        for (int k = 0; k < (int)(sizeof shots / sizeof *shots); k++) if (!strcmp(moves[m].name, shots[k].name)) shot = k;
         game_init(&game);
         game.tactical_ai = 1; game.human_team[0] = game.human_team[1] = 0;
         p = &game.players[moves[m].team][moves[m].idx];
@@ -2528,6 +2544,24 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         game.ball.x = p->x + (game.ball_team == moves[m].team ? 0.0f : 20.0f * dir); game.ball.z = p->z; game.ball.in_flight = 0; game.throw_in_active = 0;
         game.restart_pending = moves[m].restart > 0; game.restart_type = moves[m].restart > 0 ? moves[m].restart : GAME_RESTART_NONE;
         s->bodyYaw = s->faceYaw = yawOf(dir, 0.0f); s->yawInit = 1; s->blend = 1.0f; s->clip = s->prevClip = C_IDLE; s->lastX = p->x; s->lastZ = p->z;
+        if (shot >= 0) {        /* struck so that it reaches him, at this height, when now = 0 */
+            float when = 0.8f, z, high;
+            p->x = 1.6f; s->lastX = p->x; s->setOn = 1.0f;
+            game.wind_enabled = 0; game.ball_team = game.ball_player = -1;
+            game.ball.x = p->x + 20.0f; game.ball.height = 0.3f; game.ball.in_flight = 1; game.ball.curve = 0.0f;
+            game.ball.velocity_x = -24.0f; game.ball.velocity_z = shots[shot].across / 0.85f;
+            for (int k = 0; k < 40; k++) {
+                game.ball.velocity_y = 0.5f + 0.25f * (float)k;
+                if (game_shot_at_keeper(&game, 0, &when, &z, &high) && high >= shots[shot].high) break;
+            }
+            lead = when; keep = 0.60f; length = shots[shot].held ? 0.90f : 1.20f; contact_at = keep;
+        }
+        if (block) {
+            GamePlayer *k = &game.players[1][10];
+            k->x = p->x + 1.7f; k->z = p->z; k->release_dx = -1.0f; k->release_dz = 0.0f; k->facing_x = -1.0f; k->facing_z = 0.0f;
+            game.ball_team = 1; game.ball_player = 10; game.ball.x = k->x;
+            keep = 0.35f; length = 0.50f; contact_at = keep;
+        }
         if (m) fputc(',', f);
         fputs("{\"name\":", f); write_json_string(f, moves[m].name); fputs(",\"frames\":[", f);
         for (int i = 0; ; ++i) {
@@ -2544,8 +2578,24 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
                 game.restart_pending = game.restart_pending && now < contact;
                 if (now >= contact) { game.ball_team = game.ball_player = -1; if (contact_at < 0.0f) contact_at = now + keep; }
             }
+            if (shot >= 0 && game.ball.in_flight) {
+                SportsBallState b;
+                memset(&b, 0, sizeof b);
+                b.x = game.ball.x; b.y = game.ball.height; b.z = game.ball.z; b.vx = game.ball.velocity_x; b.vy = game.ball.velocity_y; b.vz = game.ball.velocity_z; b.in_flight = 1;
+                if (i) sports_ball_step(&b, game_ball_params(), SPORTS_BALL_SURFACE_GRASS, dt, 0.5f);
+                game.ball.x = b.x; game.ball.height = b.y; game.ball.z = b.z; game.ball.velocity_x = b.vx; game.ball.velocity_y = b.vy; game.ball.velocity_z = b.vz;
+                if (now >= -0.5f * dt) {
+                    p->action = GAME_ACT_DIVE;
+                    game.ball.in_flight = 0;
+                    if (shots[shot].held) { game.ball_team = 0; game.ball_player = 0; }
+                }
+            }
+            if (shot >= 0 && p->action == GAME_ACT_DIVE) p->action_time = fmaxf(now, 0.0f);
+            if (block) { GamePlayer *k = &game.players[1][10]; k->action = GAME_ACT_KICK; k->action_time = game_action_contact(GAME_ACT_KICK) + now; if (k->action_time < 0.0f) k->action = GAME_ACT_NONE; }
             p->vel_x = moves[m].speed * dir; p->movement = moves[m].speed > 0.0f ? 0.8f : 0.0f;
             freeStance(s, moves[m].team, moves[m].idx, dt);
+            keeperGoes(s, moves[m].team, moves[m].idx, dt);
+            blockGoes(s, moves[m].team, moves[m].idx, dt);
             px = p->x + s->freeX; pz = p->z + s->freeZ;
             sp = hypotf(px - s->lastX, pz - s->lastZ) / dt + moves[m].speed;
             s->prevSpeed = s->speed; s->speed = Lerp(s->speed, sp > 15.0f ? 0.0f : sp, 0.35f); s->accel = 0.0f;
@@ -2560,7 +2610,8 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             sampleBlendedPose(s, clip, t, w);
             runGait(s, clip); shapeKick(s); balanceTorso(s, clip); shapeRunningTorso(s, clip, dt);
             cradleBall(s, clip); strikeHandpass(s); clearHandpassFingers(s); strikeFromHands(s, clip, dt); keeperSet(s, dt);
-            plantKickingBase(s, clip); strikeBall(s, clip);
+            if (s->saveOn) keeperSave(s);
+            else { plantKickingBase(s, clip); strikeBall(s, clip); blockKick(s); }
             s->poseValid = 1; s->poseClip = clip;
             if (now < -keep || (i & 1)) continue;       /* thirty a second */
             toward = yawOf(dir, 0.0f);
@@ -2571,6 +2622,12 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             if (game.ball_team == moves[m].team && game.ball_player == moves[m].idx) {
                 ball = Vector3Subtract(carriedBall(moves[m].team, moves[m].idx), W(p->x, 0, p->z));
                 ball = Vector3RotateByAxisAngle(ball, (Vector3){ 0, 1, 0 }, -toward);
+                fprintf(f, "[%.6g,%.6g,%.6g]", ball.x, ball.y, ball.z);
+            } else if (shot >= 0 && game.ball.in_flight) {
+                ball = Vector3RotateByAxisAngle((Vector3){ game.ball.x - p->x, 0, game.ball.z - p->z }, (Vector3){ 0, 1, 0 }, -toward);
+                fprintf(f, "[%.6g,%.6g,%.6g]", ball.x, game.ball.height, ball.z);
+            } else if (block && s->blockOn > 0.0f && fabsf(now) < 0.6f * dt) {        /* on his palms */
+                ball = Vector3RotateByAxisAngle(Vector3Subtract(s->blockAt, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -toward);
                 fprintf(f, "[%.6g,%.6g,%.6g]", ball.x, ball.y, ball.z);
             } else fputs("null", f);
             fputs(",\"pose\":", f); if (!write_pose(f, s->pose, model.boneCount)) { fclose(f); return 0; }
