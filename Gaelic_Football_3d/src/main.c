@@ -1312,7 +1312,7 @@ static void divePlace(const AnimState *s, const GamePlayer *p, float face, float
     const Transform *full = clipPose(saveDiveClip(s), s->saveAt);
     Vector3 chest = Vector3Lerp(full[boneArmUL].translation, full[boneArmUR].translation, 0.5f), hands;
     float arm = Vector3Distance(full[boneArmUL].translation, full[boneArmLL].translation) + Vector3Distance(full[boneArmLL].translation, full[boneHandL].translation);
-    float up = Clamp(s->saveHigh / bodySize(s) - chest.y, -0.40f, 0.40f), out = arm * 0.96f + 0.09f;
+    float up = Clamp(s->saveHigh / bodySize(s) - chest.y, -0.40f, 0.40f), out = arm * (s->saveOn == SAVE_DIVE_LOW ? 0.93f : 0.97f) + 0.09f;
     hands = Vector3Scale(Vector3Add(chest, (Vector3){ (float)s->saveSide * sqrtf(out * out - up * up - 0.12f * 0.12f), up, 0.12f }), bodySize(s));
     hands = Vector3RotateByAxisAngle(hands, (Vector3){ 0, 1, 0 }, face);
     *tx = s->saveX - hands.x - p->x;
@@ -4026,7 +4026,7 @@ static void keeperSave(AnimState *s)
     ball.z -= 0.09f * am_smoothstep(T / 0.12f);
     ball = Vector3Lerp(ball, held, got);
     s->saveBall = T >= 0.0f ? ball : Vector3Add(ball, Vector3Scale(Vector3RotateByAxisAngle(s->saveCame, (Vector3){ 0, 1, 0 }, -yaw), T / size));
-    reach = saveDives(s) ? am_smoothstep((T + 0.34f) / 0.32f) * (1.0f - am_smoothstep((T - 0.05f) / 0.20f)) :
+    reach = saveDives(s) ? am_smoothstep((T + 0.42f) / 0.40f) * (1.0f - am_smoothstep((T - 0.05f) / 0.20f)) :
             am_smoothstep((T + 0.36f) / 0.28f) * (s->saveGot || T < 0.0f ? 1.0f : 1.0f - am_smoothstep((T - 0.08f) / 0.30f));
     for (side = 0; side < 2; side++) {
         float sx = side ? -1.0f : 1.0f;
@@ -4034,13 +4034,19 @@ static void keeperSave(AnimState *s)
         Transform before = s->pose[hand[side]];
         at.z += 0.10f * (1.0f - am_smoothstep((T + 0.10f) / 0.10f));       /* the hands go out to it */
         n = Vector3Normalize(Vector3Lerp((Vector3){ sx * 0.62f, 0.02f, -0.72f }, (Vector3){ sx * 0.90f, -0.25f, -0.35f }, got));
-        finger = saveDives(s) ? Vector3Normalize(Vector3Subtract(at, chest)) :
+        finger = saveDives(s) ? Vector3Normalize((Vector3){ at.x - chest.x, (s->saveOn == SAVE_DIVE_LOW ? 0.35f : 1.0f) * (at.y - chest.y), at.z - chest.z }) :      /* along the grass, whatever way his chest is turned */
                  Vector3Normalize(Vector3Lerp((Vector3){ sx * 0.10f, -0.85f, 0.35f }, (Vector3){ -sx * 0.22f, 0.92f, 0.22f }, am_smoothstep((at.y - hips.y + 0.10f) / 0.45f)));
-        if (saveDives(s)) n = Vector3Normalize(Vector3Add((Vector3){ 0, 0, -0.80f }, Vector3Scale(Vector3CrossProduct(finger, (Vector3){ 0, 0, 1 }), sx * 0.60f)));      /* the top arm over it, the other under it */
+        if (saveDives(s)) n = Vector3Normalize(Vector3Add((Vector3){ 0, 0, -0.80f }, Vector3Scale(Vector3CrossProduct(finger, (Vector3){ 0, 0, 1 }), sx * (s->saveOn == SAVE_DIVE_LOW && side != lead ? 0.95f : 0.60f))));      /* the top arm over it, the other under it */
         palmOn(at, n, &grip);
         finger = Vector3Normalize(Vector3Lerp(finger, grip, got));
         finger = Vector3Normalize(Vector3Subtract(finger, Vector3Scale(n, Vector3DotProduct(finger, n))));
-        to = Vector3Subtract(Vector3Add(at, Vector3Scale(n, BALL_R + 0.034f)), Vector3Scale(finger, 0.080f));
+        to = Vector3Subtract(Vector3Add(at, Vector3Scale(n, BALL_R + 0.034f)), Vector3Scale(finger, s->saveOn == SAVE_DIVE_LOW && side != lead ? 0.045f : 0.080f));
+        if (saveDives(s)) {     /* at full stretch the shoulder goes with the arm */
+            Vector3 S = s->pose[upper[side]].translation, d = Vector3Subtract(to, S);
+            float arm = 0.97f * (Vector3Distance(S, s->pose[lower[side]].translation) + Vector3Distance(s->pose[lower[side]].translation, before.translation));
+            float far = Vector3Length(d), more = Clamp(far - arm, 0.0f, 0.06f) * reach;
+            for (b = 0; b < nb && more > 0.0f; b++) if (b == upper[side] || boneUnder(b, upper[side])) s->pose[b].translation = Vector3Add(s->pose[b].translation, Vector3Scale(d, more / far));
+        }
         to = Vector3Lerp(before.translation, to, reach);
         solveArm(s->pose, upper[side], lower[side], hand[side], -1, to, saveDives(s) ? (Vector3){ 0.0f, side == lead ? -0.35f : 0.80f, 0.55f } : (Vector3){ sx * 0.65f, -0.60f, -0.25f }, at);
         back = n;
@@ -4606,7 +4612,7 @@ static Vector3 touchedBall(Vector3 at)
             (i % GAME_TEAM_SIZE ? game.event == GAME_EVENT_KICK_BLOCKED && game.event_team == i / GAME_TEAM_SIZE :
                                   game.event == GAME_EVENT_KEEPER_SAVE || game.event == GAME_EVENT_PENALTY_SAVED)) {
             const GamePlayer *p = &game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
-            Vector3 palms = Vector3Add(W(p->x + s->freeX, 0, p->z + s->freeZ), Vector3RotateByAxisAngle(s->saveBall, (Vector3){ 0, 1, 0 }, s->bodyYaw));
+            Vector3 palms = Vector3Add(W(p->x + s->freeX, 0, p->z + s->freeZ), Vector3RotateByAxisAngle(Vector3Scale(s->saveBall, bodySize(s)), (Vector3){ 0, 1, 0 }, s->bodyYaw));
             return Vector3Lerp(palms, at, am_smoothstep((s->saveT - TOUCH_STAYS) / TOUCH_GOES));
         }
         if (s->blockOn > 0.0f && s->blockGot && s->blockT > 0.0f && game.event == GAME_EVENT_KICK_BLOCKED && s->blockT < TOUCH_STAYS + TOUCH_GOES)
