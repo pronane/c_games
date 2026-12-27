@@ -728,6 +728,7 @@ static void begin_action(GamePlayer *player, int action)
     player->action = action;
     player->action_time = 0.0f;
     player->action_released = 1;
+    player->dive_at = player->hand_off = 0;
 }
 
 /* Which attackers are in the other side's small rectangle, leaving out the man on the ball. */
@@ -788,21 +789,132 @@ float game_block_ahead(const GameState *game, int kicking_team, int kicker, int 
     float l = fmaxf(am_hypotf(p->release_dx, p->release_dz), 0.1f);
     return clampf(((o->x - p->x) * p->release_dx + (o->z - p->z) * p->release_dz) / l - 1.0f, 0.70f, 1.30f);
 }
+/* ---- Beside the kicker rather than in front of him: he throws himself full length across and gets his hands to the
+ * side the ball is on. A man on the side of the standing leg has the kicker's body in his way, and may be handed off. */
+#define STRETCH_MOST 2.5f           /* metres from where he stands to the ball */
+#define STRETCH_LEAST 1.0f          /* nearer than this he need only put his hands down */
+#define STRETCH_GOES 0.50f          /* the CPU goes for this many of the ones he could reach */
+#define STRETCH_GETS 0.40f
+#define STRETCH_LIES 1.60f          /* seconds, from throwing himself to being on his feet again */
+#define STRETCH_HEIGHT 0.42f
+#define HAND_OFF_REACH 1.45f
+static void shove(GamePlayer *p, float nx, float nz, float speed);
+static float strike_side(int team, int index)      /* which way across the kick his kicking foot is: +1 along (-dz, dx) */
+{
+    (void)team;
+    return game_left_footed(index) ? -1.0f : 1.0f;
+}
+void game_stretch_point(const GameState *game, int kicking_team, int kicker, float *x, float *z)
+{
+    const GamePlayer *p = &game->players[kicking_team][kicker];
+    float l = fmaxf(am_hypotf(p->release_dx, p->release_dz), 0.1f), dx = p->release_dx / l, dz = p->release_dz / l;
+    float left = fmaxf(game_action_contact(GAME_ACT_KICK) - p->action_time, 0.0f), side = 0.16f * strike_side(kicking_team, kicker);
+    *x = p->x + p->vel_x * left * 0.85f + dx * 0.95f - dz * side;
+    *z = p->z + p->vel_z * left * 0.85f + dz * 0.95f + dx * side;
+}
+/* Could he throw himself at this kick from where he is? */
+static int can_stretch(const GameState *game, int team, int kicker, int i)
+{
+    const GamePlayer *p = &game->players[team][kicker], *o = &game->players[1 - team][i];
+    float bx, bz, x, z, d, px, pz, t, l = fmaxf(am_hypotf(p->release_dx, p->release_dz), 0.1f);
+    float left = fmaxf(game_action_contact(GAME_ACT_KICK) - p->action_time, 0.0f);
+    if (i == 0 || o->off || o->jump_time > 0.0f || o->stumble_time > 0.0f || (o->action != GAME_ACT_NONE && o->action != GAME_ACT_TACKLE)) return 0;
+    if (o->shove_x != 0.0f || o->shove_z != 0.0f) return 0;         /* handed off, or knocked */
+    game_stretch_point(game, team, kicker, &bx, &bz);
+    x = bx - o->x; z = bz - o->z;
+    d = am_hypotf(x, z);
+    if (d < STRETCH_LEAST || d > STRETCH_MOST + fmaxf(0.0f, (o->vel_x * x + o->vel_z * z) / d) * left * 0.6f) return 0;    /* his run takes him some of the way */
+    if (((o->x - p->x) * p->release_dx + (o->z - p->z) * p->release_dz) / l < -0.9f) return 0;      /* from behind he would only take the man */
+    if ((o->facing_x * x + o->facing_z * z) / d < -0.45f) return 0;
+    px = p->x + p->vel_x * left * 0.85f - o->x; pz = p->z + p->vel_z * left * 0.85f - o->z;          /* and not through him */
+    t = clampf((px * x + pz * z) / (d * d), 0.0f, 1.0f);
+    return am_hypotf(px - x * t, pz - z * t) > 0.60f;
+}
+int game_kick_stretcher(const GameState *game, int kicking_team, int kicker)
+{
+    int i;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *o = &game->players[1 - kicking_team][i];
+        if (!o->off && o->action == GAME_ACT_DIVE && o->dive_at == kicker + 1) return i;
+    }
+    return -1;
+}
+int game_stretch_gets_it(const GameState *game, int kicking_team, int kicker, int blocker)
+{
+    float chance = human_controls(game, 1 - kicking_team, blocker) ? 0.75f : STRETCH_GETS;
+    return (float)(kick_mark(&game->players[kicking_team][kicker], kicker) / 7u % 1000u) < chance * 1000.0f;
+}
+/* Every tick of a kick in play until it is struck. */
+static void beside_the_kick(GameState *game, int team, int index, float delta_time)
+{
+    GamePlayer *p = &game->players[team][index];
+    float left = game_action_contact(GAME_ACT_KICK) - p->action_time, l = fmaxf(am_hypotf(p->release_dx, p->release_dz), 0.1f), best = 99.0f;
+    float dx = p->release_dx / l, dz = p->release_dz / l, side = strike_side(team, index);
+    unsigned mark = kick_mark(p, index);
+    int i, found = -1, first = p->action_time <= delta_time * 1.5f;
+    if (left <= 0.06f || game->restart_pending) return;
+    if (first) for (i = 1; i < GAME_TEAM_SIZE; i++) {      /* the free hand holds off a man on his other side */
+        GamePlayer *o = &game->players[1 - team][i];
+        float x = o->x - p->x, z = o->z - p->z, d = am_hypotf(x, z), ahead = x * dx + z * dz, wide = (-x * dz + z * dx) * side;
+        if (o->off || d > HAND_OFF_REACH || d < 0.2f || wide > -0.25f || ahead > 1.0f || ahead < -0.8f) continue;
+        if (o->action != GAME_ACT_NONE && o->action != GAME_ACT_TACKLE) continue;
+        if (!p->shielding && mark / 11u % 100u >= 75u) continue;
+        shove(o, x / d, z / d, 2.0f);
+        p->hand_off = i + 1;
+        break;
+    }
+    if (game_kick_stretcher(game, team, index) >= 0 || game_kick_blocker(game, team, index) >= 0) return;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *o = &game->players[1 - team][i];
+        float bx, bz, d;
+        int his = human_controls(game, 1 - team, i);
+        if (his ? o->action != GAME_ACT_TACKLE || o->action_time > 0.20f : !(left < 0.33f && left + delta_time >= 0.33f) || mark / 13u % 100u >= (unsigned)(STRETCH_GOES * 100.0f)) continue;
+        if (!can_stretch(game, team, index, i)) continue;
+        game_stretch_point(game, team, index, &bx, &bz);
+        d = am_hypotf(bx - o->x, bz - o->z);
+        if (d < best) { best = d; found = i; }
+    }
+    if (found >= 0) {
+        GamePlayer *o = &game->players[1 - team][found];
+        float bx, bz;
+        game_stretch_point(game, team, index, &bx, &bz);
+        begin_action(o, GAME_ACT_DIVE);
+        o->dive_at = index + 1;
+        o->release_dx = (bx - o->x) / best;
+        o->release_dz = (bz - o->z) / best;
+        o->release_speed = fmaxf(best - 1.35f, 0.0f) / fmaxf(left, 0.1f);     /* off his feet and across, to land with his hands on it */
+        o->vel_x = o->vel_z = 0.0f;
+    }
+}
+/* He goes through the air until about when it is struck, and slides to a stop. */
+static void stretch_out(GamePlayer *o, float delta_time)
+{
+    float speed = o->release_speed * (o->action_time < 0.33f ? 1.0f : fmaxf(0.0f, 1.0f - (o->action_time - 0.33f) / 0.25f));
+    o->x = clampf(o->x + o->release_dx * speed * delta_time, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+    o->z = clampf(o->z + o->release_dz * speed * delta_time, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+}
 /* A kick in play with a man in front of it: off the palms of his hands, out in front or away to a side, and loose. */
 static int block_kick(GameState *game, int team, int index)
 {
     GamePlayer *p = &game->players[team][index];
-    int def = 1 - team, i = game_kick_blocker(game, team, index);
-    float l, ahead, back, side;
+    int def = 1 - team, i = game_kick_blocker(game, team, index), across = game_kick_stretcher(game, team, index);
+    float l, ahead, back, side, x, z;
     unsigned mark = kick_mark(p, index) / 1000u;
-    if (!game_kick_is_blocked(game, team, index, i)) return 0;
+    if (across >= 0 ? !game_stretch_gets_it(game, team, index, across) : !game_kick_is_blocked(game, team, index, i)) return 0;
     l = am_hypotf(p->release_dx, p->release_dz);
-    ahead = game_block_ahead(game, team, index, i);
+    ahead = across >= 0 ? 0.95f : game_block_ahead(game, team, index, i);
+    game_stretch_point(game, team, index, &x, &z);
     back = 1.0f + 0.4f * (float)(mark % 5u);
     side = gaa_lateral_offset(team, ((mark / 5u) & 1u ? 1.0f : -1.0f) * (2.2f + 0.5f * (float)(mark / 10u % 5u)));
-    game->ball.x = p->x + p->release_dx / l * ahead;
-    game->ball.z = p->z + p->release_dz / l * ahead;
-    game->ball.height = 0.55f;
+    if (across >= 0) {          /* and it goes on the way he was going, clear of him */
+        const GamePlayer *o = &game->players[def][across];
+        back *= 0.25f;
+        p->vel_x *= 0.25f; p->vel_z *= 0.25f;       /* there is a man across his path: he pulls up */
+        side = (fabsf(side) + 0.6f) * ((o->release_dz * p->release_dx - o->release_dx * p->release_dz) * (team == 0 ? 1.0f : -1.0f) > 0.0f ? 1.0f : -1.0f);
+    }
+    game->ball.x = across >= 0 ? x : p->x + p->release_dx / l * ahead;
+    game->ball.z = across >= 0 ? z : p->z + p->release_dz / l * ahead;
+    game->ball.height = across >= 0 ? STRETCH_HEIGHT : 0.55f;
     game->ball.velocity_x = (-p->release_dx * back - p->release_dz * side * (team == 0 ? 1.0f : -1.0f)) / l;
     game->ball.velocity_z = (-p->release_dz * back + p->release_dx * side * (team == 0 ? 1.0f : -1.0f)) / l;
     game->ball.velocity_y = 2.0f;
@@ -1107,6 +1219,7 @@ static void queue_release(GameState *game, int team, int index, float dir_x,
     player->action = action;
     player->action_time = 0.0f;
     player->action_released = 0;
+    player->hand_off = player->dive_at = 0;
     if (game_action_contact(action) <= 0.0f) perform_release(game, team, index);
 }
 
@@ -1163,6 +1276,13 @@ static void update_actions(GameState *game, float delta_time, float *release_fli
             if (player->tackle_cooldown > 0.0f) player->tackle_cooldown -= delta_time;
             if (player->action == GAME_ACT_NONE) continue;
             player->action_time += delta_time;
+            if (player->action == GAME_ACT_DIVE && player->dive_at) {
+                stretch_out(player, delta_time);
+                if (player->action_time >= STRETCH_LIES) { player->action = GAME_ACT_NONE; player->dive_at = 0; }
+                continue;
+            }
+            if (game->tactical_ai && player->action == GAME_ACT_KICK && !player->action_released && game->ball_team == team && game->ball_player == index)
+                beside_the_kick(game, team, index, delta_time);
             if (player->action == GAME_ACT_FALL && game->tactical_ai) {
                 /* He goes down, lies there while they fight over the ball, and has to get up again. */
                 player->action_time -= delta_time * (1.0f - FALL_PACE);
@@ -2505,7 +2625,16 @@ static void cpu_kick_at_posts(GameState *game, int team, int player_index, float
     curve = placed ? CURL_FREE + 0.10f * (float)(player_index % 3 - 1) :
             side > 7.0f ? CURL_HOOK : side < -9.0f ? -CURL_OUTSIDE : CURL_SHOT;
     curve *= round;
-    target_z = curl_aim(game, x, z, goal_x, target_z, speed, &lift, curve, game->wind_enabled ? WIND_READ : 0.0f);
+    {
+        float want = target_z, wind = game->wind_enabled ? WIND_READ : 0.0f, up = lift;
+        int tries;
+        target_z = curl_aim(game, x, z, goal_x, want, speed, &up, curve, wind);
+        for (tries = 0; placed && tries < 3 && fabsf(target_z - GAME_PITCH_WIDTH * 0.5f) > 7.5f; tries++) {      /* that starts it far outside the posts, from a tight angle: bend it less */
+            curve *= 0.5f; up = lift;
+            target_z = curl_aim(game, x, z, goal_x, want, speed, &up, curve, wind);
+        }
+        lift = up;
+    }
     cpu_release_toward_team_player(game, team, player_index, goal_x, target_z, speed, lift, GAME_EVENT_KICKED, -1);
     player->release_curve = curve;
 }
@@ -4130,6 +4259,22 @@ static void update_tackles(GameState *game, float delta_time)
             /* A person who gets there as his man gathers the ball waits on him, rather than wasting the press. */
             if (human_controls(game, team, i) && p->action_time < TACKLE_WAITS && still_gathering(game, 1 - team)) continue;
             if (p->tackle_due && (p->action_time >= TACKLE_LANDS || tackle_met(game, team, p))) land_tackle(game, team, i);
+        }
+}
+
+/* Also after the inertia pass: a man running past a dead ball is not carried inside the 13 m by his own momentum. He was
+ * outside it, so he slides along it. */
+static void hold_the_ring(GameState *game)
+{
+    int team, i, taker = game_restart_team(game);
+    if (!staged_restart(game) || !game->restart_pending || !game->restart_clear || taker < 0 || game->restart_type == GAME_RESTART_PENALTY) return;
+    for (team = 0; team < 2; team++)
+        for (i = 0; i < GAME_TEAM_SIZE; i++) {
+            GamePlayer *p = &game->players[team][i];
+            float x = p->x - game->ball.x, z = p->z - game->ball.z, d = am_hypotf(x, z), was = am_hypotf(p->last_x - game->ball.x, p->last_z - game->ball.z);
+            if (p->off || (team == taker && i == game->ball_player) || was < GAME_KICKOUT_ARC_RADIUS || d >= GAME_KICKOUT_ARC_RADIUS || d < 1.0f) continue;
+            p->x = clampf(game->ball.x + x / d * GAME_KICKOUT_ARC_RADIUS, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+            p->z = clampf(game->ball.z + z / d * GAME_KICKOUT_ARC_RADIUS, 1.0f, GAME_PITCH_WIDTH - 1.0f);
         }
 }
 
@@ -7063,6 +7208,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
     update_scramble(game, delta_time);
     apply_running_inertia(game, delta_time);
     apply_shoves(game, delta_time);
+    hold_the_ring(game);
     if (!game->restart_pending) resolve_player_collisions(game);
     last_three_stay(game);
 

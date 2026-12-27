@@ -391,7 +391,8 @@ typedef struct {
     int saveOn, saveSide, saveGot;  /* and going for one: KeeperSave, 1 to his left or -1, 1 once he holds it */
     float saveAt;                   /* the moment in a dive that his hands meet it */
     float saveT, saveLead;          /* seconds from the ball reaching him: less than nothing until it does */
-    float saveZ, saveHigh;          /* where it reaches him, across the goal and up */
+    float saveX, saveZ, saveHigh;   /* where it reaches him, along the pitch, across the goal and up */
+    float saveFace;                 /* the way he is turned for it: an outfield man throwing himself at a kick */
     Vector3 saveCame;               /* how fast it was coming, world */
     float saveStepX[2], saveStepZ[2], saveFromX, saveFromZ;     /* where his feet were, and he was drawn, as he went */
     Vector3 saveBall;               /* model space: the ball in his hands */
@@ -1305,12 +1306,70 @@ static void saveClip(const AnimState *s, int *clip, float *t)
 }
 /* Which way the ball reaches him, as model x to his left, for a keeper drawn facing `yaw`. */
 static float saveAcross(float yaw, float dz) { return -sinf(yaw) * dz; }
+/* Where he has to be, off where the rules have him, to meet it at full stretch with both arms out straight. */
+static void divePlace(const AnimState *s, const GamePlayer *p, float face, float *tx, float *tz)
+{
+    const Transform *full = clipPose(saveDiveClip(s), s->saveAt);
+    Vector3 chest = Vector3Lerp(full[boneArmUL].translation, full[boneArmUR].translation, 0.5f), hands;
+    float arm = Vector3Distance(full[boneArmUL].translation, full[boneArmLL].translation) + Vector3Distance(full[boneArmLL].translation, full[boneHandL].translation);
+    float up = Clamp(s->saveHigh / bodySize(s) - chest.y, -0.40f, 0.40f), out = arm * (s->saveOn == SAVE_DIVE_LOW ? 0.93f : 0.97f) + 0.09f;
+    hands = Vector3Scale(Vector3Add(chest, (Vector3){ (float)s->saveSide * sqrtf(out * out - up * up - 0.12f * 0.12f), up, 0.12f }), bodySize(s));
+    hands = Vector3RotateByAxisAngle(hands, (Vector3){ 0, 1, 0 }, face);
+    *tx = s->saveX - hands.x - p->x;
+    *tz = s->saveZ - hands.z - p->z;
+}
+/* A defender beside the kicker throws himself across at the boot, full length, side on to where he is going. The rules
+ * say who, at which kick, and whether he gets it (game_kick_stretcher()); the body is the goalkeeper's low dive. */
+static float wrapAngle(float a);
+static void stretchGoes(AnimState *s, int team, int idx, float dt)
+{
+    const GamePlayer *p = &game.players[team][idx], *k;
+    float left, tx, tz, u, d;
+    if (p->action != GAME_ACT_DIVE || !p->dive_at || p->off || dt > 0.25f) { s->saveOn = 0; return; }
+    k = &game.players[1 - team][p->dive_at - 1];
+    left = game_action_contact(GAME_ACT_KICK) - k->action_time;
+    if (!s->saveOn) {
+        float a = atan2f(-p->release_dz, p->release_dx), b = atan2f(p->release_dz, -p->release_dx);     /* it is on his left, or on his right */
+        if (k->action != GAME_ACT_KICK || left <= 0.0f) return;
+        s->saveOn = SAVE_DIVE_LOW;
+        s->saveSide = fabsf(wrapAngle(a - s->bodyYaw)) <= fabsf(wrapAngle(b - s->bodyYaw)) ? 1 : -1;
+        s->saveFace = s->saveSide > 0 ? a : b;
+        s->saveLead = fmaxf(left, 0.12f);
+        s->saveGot = 0;
+        s->saveHigh = 0.42f;
+        s->saveAt = saveDiveAt(s, s->saveHigh / bodySize(s));
+        s->saveFromX = s->freeX; s->saveFromZ = s->freeZ;
+        s->saveCame = (Vector3){ 0, 0, 0 };
+        s->saveT = -left;
+    }
+    if (s->saveT < 0.0f && k->action == GAME_ACT_KICK && left > 0.0f) {
+        s->saveT = -left;
+        game_stretch_point(&game, 1 - team, p->dive_at - 1, &s->saveX, &s->saveZ);
+        if (!game_stretch_gets_it(&game, 1 - team, p->dive_at - 1, idx)) { s->saveX -= p->release_dx * 0.34f; s->saveZ -= p->release_dz * 0.34f; }     /* not quite */
+    } else s->saveT = s->saveT < 0.0f ? Clamp(-left, 0.0f, dt) : s->saveT + dt;
+    if (s->saveT > SAVE_LENGTH) { s->saveOn = 0; return; }
+    if (s->saveT < 0.80f) {
+        divePlace(s, p, s->saveFace, &tx, &tz);
+        d = hypotf(tx, tz);
+        if (d > 1.7f) { tx *= 1.7f / d; tz *= 1.7f / d; }
+        u = Clamp((s->saveT + s->saveLead) / s->saveLead, 0.0f, 1.0f);
+        u = Lerp(u, am_smoothstep(u), 0.45f);
+        s->freeX = Lerp(s->saveFromX, tx, u); s->freeZ = Lerp(s->saveFromZ, tz, u);
+    } else {
+        float by;
+        d = hypotf(s->freeX, s->freeZ);
+        by = d > 1e-4f ? fmaxf(0.0f, 1.0f - 1.6f * dt / d) : 0.0f;
+        s->freeX *= by; s->freeZ *= by;
+    }
+}
 static void keeperGoes(AnimState *s, int team, int idx, float dt)
 {
     const GamePlayer *p = &game.players[team][idx];
     float t, z, high, face = team == 0 ? PI / 2 : -PI / 2, dir = team == 0 ? 1.0f : -1.0f, tx, tz, u;
     int coming, side;
-    if (idx != 0 || !useMeshy || !haveModel || clipIdx[C_SAVE_OTHER] < 0 || clipIdx[C_DIVE_OTHER] < 0 || boneSpine1 < 0) return;
+    if (!useMeshy || !haveModel || clipIdx[C_SAVE_OTHER] < 0 || clipIdx[C_DIVE_OTHER] < 0 || boneSpine1 < 0) return;
+    if (idx != 0) { stretchGoes(s, team, idx, dt); return; }
+    s->saveX = p->x;
     if (s->saveOn && (p->off || p->action == GAME_ACT_FALL || dt > 0.25f)) { s->saveOn = 0; return; }
     coming = game_shot_at_keeper(&game, team, &t, &z, &high);
     if (!s->saveOn) {
@@ -1353,14 +1412,9 @@ static void keeperGoes(AnimState *s, int team, int idx, float dt)
     /* his place for it: behind the ball, or as far as he can throw himself */
     if (saveDives(s)) {
         /* at full stretch: his chest an arm's length short of the ball, so both arms are out straight when he meets it */
-        const Transform *full = clipPose(saveDiveClip(s), s->saveAt);
-        Vector3 chest = Vector3Lerp(full[boneArmUL].translation, full[boneArmUR].translation, 0.5f), hands;
-        float arm = Vector3Distance(full[boneArmUL].translation, full[boneArmLL].translation) + Vector3Distance(full[boneArmLL].translation, full[boneHandL].translation);
-        float up = Clamp(s->saveHigh / bodySize(s) - chest.y, -0.40f, 0.40f), out = arm * 0.85f + 0.09f;
-        hands = Vector3Scale(Vector3Add(chest, (Vector3){ (float)s->saveSide * sqrtf(out * out - up * up - 0.12f * 0.12f), up, 0.12f }), bodySize(s));
-        hands = Vector3RotateByAxisAngle(hands, (Vector3){ 0, 1, 0 }, face);
-        tx = Clamp(-hands.x, -0.9f, 0.9f);
-        tz = Clamp(s->saveZ - hands.z - p->z, -1.7f, 1.7f);
+        divePlace(s, p, face, &tx, &tz);
+        tx = Clamp(tx, -0.9f, 0.9f);
+        tz = Clamp(tz, -1.7f, 1.7f);
         u = Clamp((s->saveT + s->saveLead) / s->saveLead, 0.0f, 1.0f);
         u = Lerp(u, am_smoothstep(u), 0.45f);       /* off at once, and nobody covers ground faster than he can push */
     } else {
@@ -3666,6 +3720,8 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
         if (side < 0) { s->kickOn = 0; return; }
         left = side == 1;
         through = Clamp((p->release_speed - 13.0f) / 11.0f, 0.35f, 1.0f);       /* a short pass is stabbed */
+        if (t > 0.0f && game.event == GAME_EVENT_KICK_BLOCKED && game.last_release_team == team && game.last_release_player == pi)
+            through = fminf(through, 0.30f);        /* it is stopped on his boot, and so is the boot */
         low = p->release_speed > 23.0f ? Clamp((5.6f - p->release_lift) / 1.4f, 0.0f, 1.0f) : 0.0f;    /* along the ground, for a goal */
     }
     placed = free_kick && !ground;
@@ -3923,9 +3979,9 @@ static void keeperSave(AnimState *s)
     Vector3 ball, hips, chest, held;
     if (!s->saveOn || idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return;
     team = idx / GAME_TEAM_SIZE;
-    p = &game.players[team][0];
+    p = &game.players[team][idx % GAME_TEAM_SIZE];
     memcpy(was, s->pose, sizeof(Transform) * (size_t)nb);
-    ball = Vector3RotateByAxisAngle((Vector3){ -s->freeX, 0, s->saveZ - p->z - s->freeZ }, (Vector3){ 0, 1, 0 }, -yaw);
+    ball = Vector3RotateByAxisAngle((Vector3){ s->saveX - p->x - s->freeX, 0, s->saveZ - p->z - s->freeZ }, (Vector3){ 0, 1, 0 }, -yaw);
     ball = Vector3Scale((Vector3){ ball.x, s->saveHigh, ball.z }, 1.0f / size);
     lead = s->saveSide > 0 ? 0 : 1;
     in = am_smoothstep((T + s->saveLead) / fminf(0.20f, s->saveLead));
@@ -3970,7 +4026,7 @@ static void keeperSave(AnimState *s)
     ball.z -= 0.09f * am_smoothstep(T / 0.12f);
     ball = Vector3Lerp(ball, held, got);
     s->saveBall = T >= 0.0f ? ball : Vector3Add(ball, Vector3Scale(Vector3RotateByAxisAngle(s->saveCame, (Vector3){ 0, 1, 0 }, -yaw), T / size));
-    reach = saveDives(s) ? am_smoothstep((T + 0.34f) / 0.32f) * (1.0f - am_smoothstep((T - 0.05f) / 0.20f)) :
+    reach = saveDives(s) ? am_smoothstep((T + 0.42f) / 0.40f) * (1.0f - am_smoothstep((T - 0.05f) / 0.20f)) :
             am_smoothstep((T + 0.36f) / 0.28f) * (s->saveGot || T < 0.0f ? 1.0f : 1.0f - am_smoothstep((T - 0.08f) / 0.30f));
     for (side = 0; side < 2; side++) {
         float sx = side ? -1.0f : 1.0f;
@@ -3978,15 +4034,21 @@ static void keeperSave(AnimState *s)
         Transform before = s->pose[hand[side]];
         at.z += 0.10f * (1.0f - am_smoothstep((T + 0.10f) / 0.10f));       /* the hands go out to it */
         n = Vector3Normalize(Vector3Lerp((Vector3){ sx * 0.62f, 0.02f, -0.72f }, (Vector3){ sx * 0.90f, -0.25f, -0.35f }, got));
-        finger = saveDives(s) ? Vector3Normalize(Vector3Subtract(at, chest)) :
+        finger = saveDives(s) ? Vector3Normalize((Vector3){ at.x - chest.x, (s->saveOn == SAVE_DIVE_LOW ? 0.35f : 1.0f) * (at.y - chest.y), at.z - chest.z }) :      /* along the grass, whatever way his chest is turned */
                  Vector3Normalize(Vector3Lerp((Vector3){ sx * 0.10f, -0.85f, 0.35f }, (Vector3){ -sx * 0.22f, 0.92f, 0.22f }, am_smoothstep((at.y - hips.y + 0.10f) / 0.45f)));
-        if (saveDives(s)) n = Vector3Normalize(Vector3Add((Vector3){ 0, 0, -0.80f }, Vector3Scale(Vector3CrossProduct(finger, (Vector3){ 0, 0, 1 }), -sx * 0.60f)));
+        if (saveDives(s)) n = Vector3Normalize(Vector3Add((Vector3){ 0, 0, -0.80f }, Vector3Scale(Vector3CrossProduct(finger, (Vector3){ 0, 0, 1 }), sx * (s->saveOn == SAVE_DIVE_LOW && side != lead ? 0.95f : 0.60f))));      /* the top arm over it, the other under it */
         palmOn(at, n, &grip);
         finger = Vector3Normalize(Vector3Lerp(finger, grip, got));
         finger = Vector3Normalize(Vector3Subtract(finger, Vector3Scale(n, Vector3DotProduct(finger, n))));
-        to = Vector3Subtract(Vector3Add(at, Vector3Scale(n, BALL_R + 0.034f)), Vector3Scale(finger, 0.080f));
+        to = Vector3Subtract(Vector3Add(at, Vector3Scale(n, BALL_R + 0.034f)), Vector3Scale(finger, s->saveOn == SAVE_DIVE_LOW && side != lead ? 0.045f : 0.080f));
+        if (saveDives(s)) {     /* at full stretch the shoulder goes with the arm */
+            Vector3 S = s->pose[upper[side]].translation, d = Vector3Subtract(to, S);
+            float arm = 0.97f * (Vector3Distance(S, s->pose[lower[side]].translation) + Vector3Distance(s->pose[lower[side]].translation, before.translation));
+            float far = Vector3Length(d), more = Clamp(far - arm, 0.0f, 0.06f) * reach;
+            for (b = 0; b < nb && more > 0.0f; b++) if (b == upper[side] || boneUnder(b, upper[side])) s->pose[b].translation = Vector3Add(s->pose[b].translation, Vector3Scale(d, more / far));
+        }
         to = Vector3Lerp(before.translation, to, reach);
-        solveArm(s->pose, upper[side], lower[side], hand[side], -1, to, (Vector3){ sx * 0.65f, -0.60f, -0.25f }, at);
+        solveArm(s->pose, upper[side], lower[side], hand[side], -1, to, saveDives(s) ? (Vector3){ 0.0f, side == lead ? -0.35f : 0.80f, 0.55f } : (Vector3){ sx * 0.65f, -0.60f, -0.25f }, at);
         back = n;
         orientHand(s->pose, hand[side], sx, s->pose[hand[side]].translation, finger, back);
         s->pose[hand[side]].rotation = QuaternionSlerp(before.rotation, s->pose[hand[side]].rotation, reach);
@@ -4184,6 +4246,41 @@ static void blockKick(AnimState *s)
         else fingersFollowHand(s->pose, hand[side], before);
     }
 }
+/* His free hand on the man beside him, arm out straight, and then away as he drops the ball. */
+static void holdOff(AnimState *s)
+{
+    int idx = (int)(s - as), right, up, lo, ha;
+    const GamePlayer *p, *o;
+    const AnimState *os;
+    Vector3 to, shoulder, was, way, fingers, back;
+    Transform before;
+    float w, size = bodySize(s), arm;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || !useMeshy) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (p->action != GAME_ACT_KICK || !p->hand_off) return;
+    w = am_smoothstep(p->action_time / 0.08f) * (1.0f - am_smoothstep((p->action_time - 0.22f) / 0.16f));
+    if (w <= 0.0f) return;
+    o = &game.players[1 - idx / GAME_TEAM_SIZE][p->hand_off - 1];
+    os = &as[(1 - idx / GAME_TEAM_SIZE) * GAME_TEAM_SIZE + p->hand_off - 1];
+    right = game_left_footed(idx % GAME_TEAM_SIZE);         /* the hand on the side of his standing foot */
+    up = right ? boneArmUR : boneArmUL; lo = right ? boneArmLR : boneArmLL; ha = right ? boneHandR : boneHandL;
+    to = Vector3Subtract(W(o->x + os->freeX, 1.26f, o->z + os->freeZ), W(p->x + s->freeX, 0, p->z + s->freeZ));
+    to = Vector3Scale(Vector3RotateByAxisAngle(to, (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / size);
+    before = s->pose[ha];
+    shoulder = s->pose[up].translation;
+    way = Vector3Normalize(Vector3Subtract(to, shoulder));
+    to = Vector3Subtract(to, Vector3Scale(way, 0.20f));     /* his chest, not the middle of him */
+    arm = 0.98f * (Vector3Distance(shoulder, s->pose[lo].translation) + Vector3Distance(s->pose[lo].translation, before.translation));
+    if (Vector3Distance(shoulder, to) > arm) to = Vector3Add(shoulder, Vector3Scale(way, arm));
+    was = before.translation;
+    solveArm(s->pose, up, lo, ha, -1, Vector3Lerp(was, to, w), (Vector3){ right ? -0.4f : 0.4f, -0.7f, -0.2f }, to);
+    fingers = Vector3Normalize(Vector3Subtract((Vector3){ 0, 1, 0 }, Vector3Scale(way, way.y)));       /* an open palm */
+    back = Vector3Negate(way);
+    orientHand(s->pose, ha, right ? -1.0f : 1.0f, s->pose[ha].translation, fingers, back);
+    s->pose[ha].rotation = QuaternionSlerp(before.rotation, s->pose[ha].rotation, w);
+    if (w > 0.5f) openHand(s->pose, ha);
+    else fingersFollowHand(s->pose, ha, before);
+}
 /* Last, when the feet are where they will be drawn: the ball falls from his hand on to the boot. */
 static void strikeBall(AnimState *s, int clip)
 {
@@ -4296,6 +4393,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
         strikeBall(s, clip);
         coordinateTurn(s);
         blockKick(s);
+        holdOff(s);
     }
     if (bodySize(s) != 1.0f) {      /* last of all: everything above is in the model's own size */
         float size = bodySize(s);
@@ -4511,9 +4609,10 @@ static Vector3 touchedBall(Vector3 at)
     for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
         const AnimState *s = &as[i];
         if (s->saveOn && !s->saveGot && s->poseValid && s->saveT >= 0.0f && s->saveT < TOUCH_STAYS + TOUCH_GOES &&
-            (game.event == GAME_EVENT_KEEPER_SAVE || game.event == GAME_EVENT_PENALTY_SAVED)) {
+            (i % GAME_TEAM_SIZE ? game.event == GAME_EVENT_KICK_BLOCKED && game.event_team == i / GAME_TEAM_SIZE :
+                                  game.event == GAME_EVENT_KEEPER_SAVE || game.event == GAME_EVENT_PENALTY_SAVED)) {
             const GamePlayer *p = &game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
-            Vector3 palms = Vector3Add(W(p->x + s->freeX, 0, p->z + s->freeZ), Vector3RotateByAxisAngle(s->saveBall, (Vector3){ 0, 1, 0 }, s->bodyYaw));
+            Vector3 palms = Vector3Add(W(p->x + s->freeX, 0, p->z + s->freeZ), Vector3RotateByAxisAngle(Vector3Scale(s->saveBall, bodySize(s)), (Vector3){ 0, 1, 0 }, s->bodyYaw));
             return Vector3Lerp(palms, at, am_smoothstep((s->saveT - TOUCH_STAYS) / TOUCH_GOES));
         }
         if (s->blockOn > 0.0f && s->blockGot && s->blockT > 0.0f && game.event == GAME_EVENT_KICK_BLOCKED && s->blockT < TOUCH_STAYS + TOUCH_GOES)
@@ -7424,7 +7523,7 @@ static void drawWorld(float dt)
             face = yawOf(p->facing_x, p->facing_z);
             if (p->off && s->speed > 0.6f && (dx * dx + dz * dz) > 1e-6f) face = yawOf(dx, dz);
             if (s->freeOn) face = freeYaw(team, i);
-            if (s->saveOn) face = team == 0 ? PI / 2 : -PI / 2;
+            if (s->saveOn) face = i ? s->saveFace : team == 0 ? PI / 2 : -PI / 2;
             else if (p->action == GAME_ACT_DIVE && !useMeshy) face += (float)game.keeper_guess * PI / 2 * (team == 0 ? 1.0f : -1.0f);
             if (!s->yawInit) { s->bodyYaw = s->faceYaw = s->drawFace = face; s->yawInit = 1; }
             face = watchfulFace(s, p, team, i, px, pz, face, dt);
