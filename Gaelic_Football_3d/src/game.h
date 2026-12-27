@@ -211,6 +211,8 @@ typedef struct GamePlayer {
     float tackle_cooldown;
     int tackle_style;       /* GameTackleStyle of the current GAME_ACT_TACKLE */
     int tackle_due;         /* the swing has not landed: 1 fair approach, 2 going in from behind */
+    int dive_at;            /* GAME_ACT_DIVE by an outfield man: at the kick of this opponent, counted from 1 */
+    int hand_off;           /* GAME_ACT_KICK: the opponent, counted from 1, he is holding off with his free hand */
     float held_time;        /* s a carrier is still held up by the men round him */
     float shove_x, shove_z; /* m/s a contest is still pushing him, dying away */
     /* --- v3 discipline --- */
@@ -501,6 +503,10 @@ int game_shot_at_keeper(const GameState *game, int team, float *time, float *at_
 int game_kick_blocker(const GameState *game, int kicking_team, int kicker);
 /* Will he get it? Settled by the kick itself, so the drawing can have his hands there in time. */
 int game_kick_is_blocked(const GameState *game, int kicking_team, int kicker, int blocker);
+/* A man beside the kick who has thrown himself full length at it (-1: nobody), where his hands go, and whether he gets it. */
+int game_kick_stretcher(const GameState *game, int kicking_team, int kicker);
+void game_stretch_point(const GameState *game, int kicking_team, int kicker, float *x, float *z);
+int game_stretch_gets_it(const GameState *game, int kicking_team, int kicker, int blocker);
 /* How far in front of the kicker's boot his palms meet it: at arm's length, not off his body. */
 float game_block_ahead(const GameState *game, int kicking_team, int kicker, int blocker);
 int game_in_small_rectangle(int defending_team, float x, float z);

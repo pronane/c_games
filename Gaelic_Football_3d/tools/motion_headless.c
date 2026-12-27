@@ -1765,7 +1765,7 @@ static int validate_keeper_saves(void)
         float dir = team ? 1.0f : -1.0f, speed = n < 3 ? 16.0f : 24.0f, far = 20.0f, reach = 9.0f, early = 0.0f, quick = 0.0f, foot = 0.0f, low = 9.0f, t = far / speed, held = 9.0f;
         Vector3 was[4] = { { 0 } };
         int kind = 0, right_way = 0, frames = 0;
-        float bend = 0.0f;
+        float bend = 0.0f, over = 1.0f;     /* over: the top hand above the other as he meets it */
         game_init(&game);
         game.wind_enabled = 0;
         p = &game.players[team][0];
@@ -1823,6 +1823,7 @@ static int validate_keeper_saves(void)
                 Vector3 ball = Vector3RotateByAxisAngle((Vector3){ -s->freeX, 0, s->saveZ - p->z - s->freeZ }, (Vector3){ 0, 1, 0 }, -s->bodyYaw);
                 ball.y = s->saveHigh;
                 reach = fmaxf(Vector3Distance(ball, s->pose[boneHandL].translation), Vector3Distance(ball, s->pose[boneHandR].translation));
+                if (saveDives(s)) over = (s->pose[boneHandR].translation.y - s->pose[boneHandL].translation.y) * (float)s->saveSide;
                 for (int h = 0; h < 2; h++) {
                     Vector3 up = s->pose[h ? boneArmUR : boneArmUL].translation, el = s->pose[h ? boneArmLR : boneArmLL].translation, wr = s->pose[h ? boneHandR : boneHandL].translation;
                     bend = fmaxf(bend, 180.0f - RAD2DEG * Vector3Angle(Vector3Subtract(up, el), Vector3Subtract(wr, el)));
@@ -1831,8 +1832,8 @@ static int validate_keeper_saves(void)
             if (s->saveGot && s->saveT > 0.7f && s->saveT < 0.9f) held = Vector3Distance(s->saveBall, Vector3Lerp(s->pose[boneArmUL].translation, s->pose[boneArmUR].translation, 0.5f));
         }
         kinds[kind]++;
-        printf("keeper_saves team=%d across_m=%.1f high_m=%.1f kind=%d early_s=%.2f hands_from_ball_m=%.2f elbow_bend_deg=%.0f hand_step_m=%.2f body_step_m=%.2f\n", team, at[n][0], at[n][1], kind, early, reach, bend, quick, foot);
-        if (!kind || !right_way || early < 0.35f || reach > (kind >= SAVE_DIVE_LOW ? 0.24f : 0.26f) || (kind >= SAVE_DIVE_LOW && bend > 50.0f) || quick > 0.28f || foot > 0.22f || low < 0.0f || (n < 3 && held > 0.55f)) return 0;
+        printf("keeper_saves team=%d across_m=%.1f high_m=%.1f kind=%d early_s=%.2f hands_from_ball_m=%.2f elbow_bend_deg=%.0f top_hand_over_m=%.2f hand_step_m=%.2f body_step_m=%.2f\n", team, at[n][0], at[n][1], kind, early, reach, bend, saveDives(&(AnimState){ .saveOn = kind }) ? over : 0.0f, quick, foot);
+        if (over < 0.04f || !kind || !right_way || early < 0.35f || reach > (kind >= SAVE_DIVE_LOW ? 0.24f : 0.26f) || (kind >= SAVE_DIVE_LOW && bend > 50.0f) || quick > 0.28f || foot > 0.22f || low < 0.0f || (n < 3 && held > 0.55f)) return 0;
     }
     return kinds[SAVE_STAND] && kinds[SAVE_HIGH] && kinds[SAVE_LOW] && kinds[SAVE_DIVE_LOW] && kinds[SAVE_DIVE_HIGH];
 }
@@ -1891,6 +1892,69 @@ static int validate_block(void)
         printf("block team=%d ahead_m=%.1f wide_m=%.2f palms_from_ball_m=%.2f,%.2f elbow_bend_deg=%.0f hands_apart_m=%.2f chest_beside_m=%.2f ball_in_front_m=%.2f hand_step_m=%.2f\n",
                1 - team, at[n][0], at[n][1], far[0], far[1], bend, apart, beside, front, quick);
         if (!seen || fmaxf(far[0], far[1]) > 0.21f || bend > 30.0f || apart > 0.30f || beside < 0.15f || front < 0.40f || quick > 0.28f) return 0;
+    }
+    return 1;
+}
+
+/* A defender who throws himself across at a kick has both hands where the rules put the block as it is struck, and
+ * the man holding him off has a palm on him. */
+static int validate_stretch(void)
+{
+    static const float at[][2] = { { 0.6f, 1.9f }, { 1.7f, 1.6f }, { 2.2f, -1.6f }, { 0.3f, 2.4f } };
+    const float dt = 1.0f / 60.0f, contact = game_action_contact(GAME_ACT_KICK);
+    if (!useMeshy || !haveModel) return 1;
+    for (int team = 0; team < 2; team++) for (int n = 0; n < 4; n++) {
+        AnimState *s = &as[(1 - team) * GAME_TEAM_SIZE + 5];
+        GamePlayer *k, *d;
+        float dir = team ? -1.0f : 1.0f, quick = 0.0f, foot = 0.0f, far = 9.0f, over = 0.0f, low = 1.0f;
+        Vector3 was[4] = { { 0 } };
+        game_init(&game);
+        game_start_half(&game, 1);
+        game.throw_in_active = 0; game.restart_pending = 0;
+        game.tactical_ai = 1; game.human_team[0] = game.human_team[1] = 0;
+        for (int t = 0; t < 2; t++) for (int i = 0; i < GAME_TEAM_SIZE; i++) game.players[t][i].x = 70.0f - dir * 40.0f;
+        k = &game.players[team][10]; d = &game.players[1 - team][5];
+        k->x = 70.0f; k->z = HW; k->release_dx = dir; k->release_dz = 0.0f; k->release_speed = 24.0f; k->release_lift = 7.0f; k->release_curve = 0.0f;
+        k->action = GAME_ACT_KICK; k->action_time = 0.0f; k->action_released = 0; k->vel_x = k->vel_z = 0.0f; k->release_event = GAME_EVENT_KICKED;
+        d->x = k->x + dir * at[n][0]; d->z = k->z + dir * at[n][1]; d->facing_x = 0.0f; d->facing_z = at[n][1] > 0.0f ? -dir : dir; d->action = GAME_ACT_NONE; d->jump_time = d->stumble_time = 0.0f;
+        game.ball_team = team; game.ball_player = 10;
+        memset(as, 0, sizeof as);
+        s->bodyYaw = s->faceYaw = s->drawFace = yawOf(d->facing_x, d->facing_z); s->yawInit = 1; s->blend = 1.0f; s->clip = s->prevClip = C_IDLE;
+        for (int tries = 0; tries < 80; tries++) {      /* a kick he goes for, and gets */
+            GameState probe = game;
+            for (int i = 0; i < 4 && game_kick_stretcher(&probe, team, 10) < 0; i++) game_update_two(&probe, 0, 0, dt);
+            if (game_kick_stretcher(&probe, team, 10) == 5 && game_stretch_gets_it(&probe, team, 10, 5)) break;
+            k->release_speed += 0.1f;
+        }
+        for (int i = 0; i < 125; i++) {
+            float w, t;
+            int clip;
+            if (k->action == GAME_ACT_KICK) k->vel_x = k->vel_z = 0.0f;
+            game_update_two(&game, 0, 0, dt);
+            if (d->action != GAME_ACT_DIVE && i > 6) break;
+            keeperGoes(s, 1 - team, 5, dt);
+            if (s->saveOn) { float err = wrapAngle(s->saveFace - s->bodyYaw); s->bodyYaw += Clamp(err, -7.5f * dt, 7.5f * dt); }
+            clip = C_IDLE; t = 0.4f;
+            if (s->saveOn) saveClip(s, &clip, &t);
+            w = updatePoseBlend(s, clip, t, dt);
+            sampleBlendedPose(s, clip, t, w);
+            keeperSave(s);
+            for (int b = 0; b < model.boneCount; b++) if (!finite3(s->pose[b].translation)) return 0;
+            for (int h = 0; h < 4; h++) {
+                Vector3 now = Vector3RotateByAxisAngle(s->pose[h == 0 ? boneHandL : h == 1 ? boneHandR : h == 2 ? bonePelvis : boneHead].translation, (Vector3){ 0, 1, 0 }, s->bodyYaw);
+                now.x += d->x + s->freeX; now.z += d->z + s->freeZ;
+                if (i > 1) { float step = Vector3Distance(now, was[h]); if (h < 2) quick = fmaxf(quick, step); else foot = fmaxf(foot, step); }
+                was[h] = now;
+            }
+            low = fminf(low, fminf(s->pose[boneFootL].translation.y, s->pose[boneFootR].translation.y));
+            if (s->saveOn && far > 8.0f && s->saveT >= 0.0f) {
+                Vector3 ball = { s->saveX, s->saveHigh, s->saveZ };
+                far = fmaxf(Vector3Distance(was[0], ball), Vector3Distance(was[1], ball));
+                over = (s->pose[boneHandR].translation.y - s->pose[boneHandL].translation.y) * (float)s->saveSide;
+            }
+        }
+        printf("stretch team=%d ahead_m=%.1f wide_m=%.1f hands_from_ball_m=%.2f top_hand_over_m=%.2f hand_step_m=%.2f body_step_m=%.2f contact=%.2f\n", 1 - team, at[n][0], at[n][1], far, over, quick, foot, contact);
+        if (far > 0.26f || over < 0.04f || quick > 0.32f || foot > 0.24f || low < 0.0f) return 0;
     }
     return 1;
 }
@@ -3329,7 +3393,7 @@ int main(int argc, char **argv)
         !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
         !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
         !validate_release_contacts() || !validate_action_review_fixtures() ||
-        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_run_gait(1.f/60, 9) || !validate_run_gait(1.f/30, 9) || !validate_run_gait(1.f/60, 7) || !validate_run_gait(1.f/60, 12) || !validate_leap(1.f/60) || !validate_leap(1.f/30) || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !validate_handpass_strike() || !validate_strike_starts() || !validate_kick_strike() || !validate_ground_strike() || !validate_free_strike() || !validate_keeper_saves() || !validate_block() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
+        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_run_gait(1.f/60, 9) || !validate_run_gait(1.f/30, 9) || !validate_run_gait(1.f/60, 7) || !validate_run_gait(1.f/60, 12) || !validate_leap(1.f/60) || !validate_leap(1.f/30) || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !validate_handpass_strike() || !validate_strike_starts() || !validate_kick_strike() || !validate_ground_strike() || !validate_free_strike() || !validate_keeper_saves() || !validate_block() || !validate_stretch() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }
