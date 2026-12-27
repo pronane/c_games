@@ -859,7 +859,7 @@ static void beside_the_kick(GameState *game, int team, int index, float delta_ti
         if (o->off || d > HAND_OFF_REACH || d < 0.2f || wide > -0.25f || ahead > 1.0f || ahead < -0.8f) continue;
         if (o->action != GAME_ACT_NONE && o->action != GAME_ACT_TACKLE) continue;
         if (!p->shielding && mark / 11u % 100u >= 75u) continue;
-        shove(o, x / d, z / d, 2.6f);
+        shove(o, x / d, z / d, 2.0f);
         p->hand_off = i + 1;
         break;
     }
@@ -909,6 +909,7 @@ static int block_kick(GameState *game, int team, int index)
     if (across >= 0) {          /* and it goes on the way he was going, clear of him */
         const GamePlayer *o = &game->players[def][across];
         back *= 0.25f;
+        p->vel_x *= 0.25f; p->vel_z *= 0.25f;       /* there is a man across his path: he pulls up */
         side = (fabsf(side) + 0.6f) * ((o->release_dz * p->release_dx - o->release_dx * p->release_dz) * (team == 0 ? 1.0f : -1.0f) > 0.0f ? 1.0f : -1.0f);
     }
     game->ball.x = across >= 0 ? x : p->x + p->release_dx / l * ahead;
