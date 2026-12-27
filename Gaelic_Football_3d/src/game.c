@@ -4262,6 +4262,22 @@ static void update_tackles(GameState *game, float delta_time)
         }
 }
 
+/* Also after the inertia pass: a man running past a dead ball is not carried inside the 13 m by his own momentum. He was
+ * outside it, so he slides along it. */
+static void hold_the_ring(GameState *game)
+{
+    int team, i, taker = game_restart_team(game);
+    if (!staged_restart(game) || !game->restart_pending || !game->restart_clear || taker < 0 || game->restart_type == GAME_RESTART_PENALTY) return;
+    for (team = 0; team < 2; team++)
+        for (i = 0; i < GAME_TEAM_SIZE; i++) {
+            GamePlayer *p = &game->players[team][i];
+            float x = p->x - game->ball.x, z = p->z - game->ball.z, d = am_hypotf(x, z), was = am_hypotf(p->last_x - game->ball.x, p->last_z - game->ball.z);
+            if (p->off || (team == taker && i == game->ball_player) || was < GAME_KICKOUT_ARC_RADIUS || d >= GAME_KICKOUT_ARC_RADIUS || d < 1.0f) continue;
+            p->x = clampf(game->ball.x + x / d * GAME_KICKOUT_ARC_RADIUS, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+            p->z = clampf(game->ball.z + z / d * GAME_KICKOUT_ARC_RADIUS, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+        }
+}
+
 /* After the inertia pass, which would otherwise smooth a knock away. */
 static void apply_shoves(GameState *game, float delta_time)
 {
@@ -7192,6 +7208,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
     update_scramble(game, delta_time);
     apply_running_inertia(game, delta_time);
     apply_shoves(game, delta_time);
+    hold_the_ring(game);
     if (!game->restart_pending) resolve_player_collisions(game);
     last_three_stay(game);
 
