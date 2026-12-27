@@ -314,6 +314,20 @@
    "loop": false,
    "library": "save",
    "prompt": "A Gaelic football player is a goalkeeper in the ready stance who dives full length to the right, both arms reaching out together to catch a shot in both hands at waist height, lands on the right side holding the ball and gets up."
+  },
+  "palm_goal": {
+   "category": "Shooting",
+   "duration": 2.5,
+   "loop": false,
+   "library": "jump",
+   "prompt": "A Gaelic football player runs forward three steps, jumps off one foot at the back post and palms a high ball down into the goal with one open hand above his head, then lands on both feet and jogs on."
+  },
+  "wrestle_ground": {
+   "category": "Contact",
+   "duration": 3.0,
+   "loop": false,
+   "library": "kick",
+   "prompt": "A Gaelic football player drops to his knees on a loose ball, wraps both arms around it against his chest and wrestles for it, twisting his shoulders hard from side to side, then pulls it free and gets up on one knee."
   }
  }
 }
