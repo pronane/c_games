@@ -59,8 +59,9 @@ fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy cli
 ## New in v11.54: kicks, hand-passes and a keeper's stance worked out in the Gaelic game (fed back from Gaelic)
 
 The Gaelic game now draws its hand-pass, kicks, frees, kick-outs and goalkeeper's set position from the GAA skill cards
-and coaching videos rather than from a captured take. Nine of those moves are in `motion_library_owned/` for any sport:
-`gf_hand_pass_right|left`, `gf_punt_right|left` (on the run), `gf_free_right|left` (with the run-up), `gf_kickout_grass`,
+and coaching videos rather than from a captured take. Thirteen of those moves are in `motion_library_owned/` for any sport:
+`gf_hand_pass_right|left`, `gf_punt_right|left` (on the run), `gf_free_right|left` and
+`gf_free_ground_right|left` (with the run-up), `gf_low_shot_right|left` (for goal), `gf_kickout_grass`,
 `gf_kickout_tee` and `gf_keeper_set`.
 
 * Each clip keeps where in its length the ball is struck (`events`) and where the ball is until then (`ball_track`).

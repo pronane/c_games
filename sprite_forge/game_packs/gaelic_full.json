@@ -374,6 +374,7 @@
    "name": "shoot_goal",
    "library": "shoot",
    "prefer": [
+    "gf_low_shot_right",
     "soccer_kick",
     "mz_gaelic_shoot_goal"
    ],
@@ -1518,6 +1519,7 @@
    },
    "desc": "places the ball, steps back, runs up and kicks it high over the bar.",
    "prefer": [
+    "gf_free_ground_right",
     "gf_kickout_grass",
     "mz_gaelic_free_from_ground"
    ]

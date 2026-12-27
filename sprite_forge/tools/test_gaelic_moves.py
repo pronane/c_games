@@ -38,7 +38,7 @@ def record(move):
     return json.load(open(os.path.join(OWNED, f"gf_{move}.json"), encoding="utf-8"))
 
 
-check("nine moves", len(MOVES) == 9, ", ".join(MOVES))
+check("thirteen moves", len(MOVES) == 13, ", ".join(MOVES))
 for m in MOVES:
     bad = validate_licence(record(m)["licence"])
     check(f"gf_{m} has its licence", not bad, str(bad) if bad else "")
@@ -54,10 +54,13 @@ for m in MOVES:
     ball = rec["ball_track"]
     check(f"gf_{m}: the ball is tracked until it is struck", 0.2 < at < 0.8 and abs(ball[-1][0] - at * rec["duration"]) < 0.08,
           f"struck at {at:.2f} of the clip")
-    if m.startswith(("punt", "free")):
+    if m.startswith(("punt", "free")) and "ground" not in m:
         check(f"gf_{m}: dropped from the hands to shin height", ball[0][2] > 0.8 and 0.2 < ball[-1][2] < 0.65,
               f"{ball[0][2]:.2f} m down to {ball[-1][2]:.2f} m")
-    if m.startswith("kickout"):
+    if m.startswith("low"):
+        check(f"gf_{m}: let go low and struck close to the grass", ball[0][2] > ball[-1][2] + 0.3 and ball[-1][2] < 0.45,
+              f"{ball[0][2]:.2f} m down to {ball[-1][2]:.2f} m")
+    if m.startswith("kickout") or "ground" in m:
         still = np.ptp(np.array(ball)[:, 1:], axis=0).max()
         check(f"gf_{m}: the ball stays put", still < 0.01 and ball[0][2] < 0.2, f"moves {still * 100:.1f} cm")
 grass, tee = record("kickout_grass")["ball_track"][0][2], record("kickout_tee")["ball_track"][0][2]
@@ -72,7 +75,7 @@ def swing(rec, limb):
     return float(np.linalg.norm(np.array(got[-1]) - np.array(got[0])))
 
 
-for left, right in (("free_left", "free_right"), ("punt_left", "punt_right"), ("hand_pass_left", "hand_pass_right")):
+for left, right in (("free_left", "free_right"), ("free_ground_left", "free_ground_right"), ("low_shot_left", "low_shot_right"), ("punt_left", "punt_right"), ("hand_pass_left", "hand_pass_right")):
     a, b = record(left), record(right)
     limb = "arm_" if "pass" in left else "leg_"
     al, ar, bl, br = (swing(x, limb + s) for x in (a, b) for s in "LR")
@@ -82,7 +85,7 @@ for left, right in (("free_left", "free_right"), ("punt_left", "punt_right"), ("
 
 pack = {m["name"]: m for m in json.load(open(os.path.join(ROOT, "game_packs", "gaelic_full.json"), encoding="utf-8"))["moves"]}
 for move, clip in {"hand_pass": "gf_hand_pass_right", "kick_from_hand_long": "gf_punt_right", "free_from_hand": "gf_free_right",
-                   "kickout_long": "gf_kickout_tee", "free_from_ground": "gf_kickout_grass", "gk_ready": "gf_keeper_set"}.items():
+                   "kickout_long": "gf_kickout_tee", "free_from_ground": "gf_free_ground_right", "shoot_goal": "gf_low_shot_right", "gk_ready": "gf_keeper_set"}.items():
     check(f"the Gaelic pack's {move} plays {clip}", pack[move]["prefer"][0] == clip and motionlib.has_move(clip))
 
 print("\n%s" % ("all passed" if not failed else f"{failed} failed"))
