@@ -100,9 +100,11 @@ like the CPU is glued to your back. It does not change the renderer to another e
   both arms out straight and level, the hands a little apart, and the ball comes off his palms out in front of him or away
   to a side (`blockGoes`, `blockKick`). He gets about half (`GAME_EVENT_KICK_BLOCKED`). Yours blocks if you press tackle
   as the other man kicks.
-- **Full-stretch blocks.** A defender beside the kicker, or coming across him, throws himself full length and gets both
-  hands to the ball just off the boot (`beside_the_kick`, `stretchGoes`): about two in a ten-minute match, half of them got.
-  Not from behind, and not through the kicker's body. Yours goes if you press tackle as he kicks.
+- **Stepping in.** A defender beside the kicker, or a step behind on the side he turns to, steps across and gets down with
+  both hands to the ball just off the boot (`can_step_in`, `blockGoes`): about three times in two ten-minute matches.
+  Not through the kicker's body. Yours goes if you press tackle as he kicks.
+- **Full-stretch blocks.** The last gasp: for a shot he cannot step across to, he goes full length, facing the kicker
+  (`beside_the_kick`, `stretchGoes`). Under one a match.
 - **Hand-offs.** A kicker with a man close on the side of his standing foot often holds him off with his free hand first
   (`hand_off`, `holdOff`), which costs that man the block.
 - **Reactions.** Arms up for a goal, one arm for a two-pointer, hands on the head for a miss or a save, an appeal against a

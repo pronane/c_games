@@ -1900,13 +1900,15 @@ static int validate_block(void)
  * the man holding him off has a palm on him. */
 static int validate_stretch(void)
 {
-    static const float at[][2] = { { 0.6f, 1.9f }, { 1.7f, 1.6f }, { 2.2f, -1.6f }, { 0.3f, 2.4f } };
+    static const float at[][2] = { { 0.2f, 2.4f }, { 2.2f, -1.6f }, { 1.4f, 2.45f }, { 0.8f, -2.15f },      /* full length */
+                                   { 0.6f, 1.9f }, { 1.7f, 1.6f }, { -0.6f, 1.1f }, { 0.2f, 1.2f } };   /* a step across */
     const float dt = 1.0f / 60.0f, contact = game_action_contact(GAME_ACT_KICK);
     if (!useMeshy || !haveModel) return 1;
-    for (int team = 0; team < 2; team++) for (int n = 0; n < 4; n++) {
+    for (int team = 0; team < 2; team++) for (int n = 0; n < 8; n++) {
         AnimState *s = &as[(1 - team) * GAME_TEAM_SIZE + 5];
         GamePlayer *k, *d;
-        float dir = team ? -1.0f : 1.0f, quick = 0.0f, foot = 0.0f, far = 9.0f, over = 0.0f, low = 1.0f;
+        int step = -1;
+        float sees = -1.0f, dir = team ? -1.0f : 1.0f, quick = 0.0f, foot = 0.0f, far = 9.0f, over = 0.0f, low = 1.0f;
         Vector3 was[4] = { { 0 } };
         game_init(&game);
         game_start_half(&game, 1);
@@ -1914,7 +1916,7 @@ static int validate_stretch(void)
         game.tactical_ai = 1; game.human_team[0] = game.human_team[1] = 0;
         for (int t = 0; t < 2; t++) for (int i = 0; i < GAME_TEAM_SIZE; i++) game.players[t][i].x = 70.0f - dir * 40.0f;
         k = &game.players[team][10]; d = &game.players[1 - team][5];
-        k->x = 70.0f; k->z = HW; k->release_dx = dir; k->release_dz = 0.0f; k->release_speed = 24.0f; k->release_lift = 7.0f; k->release_curve = 0.0f;
+        k->x = 70.0f + dir * 30.0f; k->z = HW; k->release_dx = dir; k->release_dz = 0.0f; k->release_speed = 24.0f; k->release_lift = 7.0f; k->release_curve = 0.0f;
         k->action = GAME_ACT_KICK; k->action_time = 0.0f; k->action_released = 0; k->vel_x = k->vel_z = 0.0f; k->release_event = GAME_EVENT_KICKED;
         d->x = k->x + dir * at[n][0]; d->z = k->z + dir * at[n][1]; d->facing_x = 0.0f; d->facing_z = at[n][1] > 0.0f ? -dir : dir; d->action = GAME_ACT_NONE; d->jump_time = d->stumble_time = 0.0f;
         game.ball_team = team; game.ball_player = 10;
@@ -1932,13 +1934,15 @@ static int validate_stretch(void)
             if (k->action == GAME_ACT_KICK) k->vel_x = k->vel_z = 0.0f;
             game_update_two(&game, 0, 0, dt);
             if (d->action != GAME_ACT_DIVE && i > 6) break;
+            if (step < 0 && d->action == GAME_ACT_DIVE) step = d->dive_step;
             keeperGoes(s, 1 - team, 5, dt);
-            if (s->saveOn) { float err = wrapAngle(s->saveFace - s->bodyYaw); s->bodyYaw += Clamp(err, -7.5f * dt, 7.5f * dt); }
+            blockGoes(s, 1 - team, 5, dt);
+            if (d->action == GAME_ACT_DIVE) { float err = wrapAngle((step ? yawOf(d->release_dx, d->release_dz) : s->saveFace) - s->bodyYaw); s->bodyYaw += Clamp(err, -11.0f * dt, 11.0f * dt); }
             clip = C_IDLE; t = 0.4f;
             if (s->saveOn) saveClip(s, &clip, &t);
             w = updatePoseBlend(s, clip, t, dt);
             sampleBlendedPose(s, clip, t, w);
-            keeperSave(s);
+            if (s->saveOn) keeperSave(s); else blockKick(s);
             for (int b = 0; b < model.boneCount; b++) if (!finite3(s->pose[b].translation)) return 0;
             for (int h = 0; h < 4; h++) {
                 Vector3 now = Vector3RotateByAxisAngle(s->pose[h == 0 ? boneHandL : h == 1 ? boneHandR : h == 2 ? bonePelvis : boneHead].translation, (Vector3){ 0, 1, 0 }, s->bodyYaw);
@@ -1947,14 +1951,16 @@ static int validate_stretch(void)
                 was[h] = now;
             }
             low = fminf(low, fminf(s->pose[boneFootL].translation.y, s->pose[boneFootR].translation.y));
-            if (s->saveOn && far > 8.0f && s->saveT >= 0.0f) {
+            if (far > 8.0f && (step ? s->blockStep && s->blockT > 0.0f : s->saveOn && s->saveT >= 0.0f)) {
                 Vector3 ball = { s->saveX, s->saveHigh, s->saveZ };
+                if (step) ball = (Vector3){ s->blockAt.x + HL, s->blockAt.y, s->blockAt.z + HW };
+                sees = (sinf(s->bodyYaw) * (ball.x - d->x - s->freeX) + cosf(s->bodyYaw) * (ball.z - d->z - s->freeZ)) / fmaxf(hypotf(ball.x - d->x - s->freeX, ball.z - d->z - s->freeZ), 0.01f);
                 far = fmaxf(Vector3Distance(was[0], ball), Vector3Distance(was[1], ball));
-                over = (s->pose[boneHandR].translation.y - s->pose[boneHandL].translation.y) * (float)s->saveSide;
+                over = step ? 1.0f : (s->pose[boneHandR].translation.y - s->pose[boneHandL].translation.y) * (float)s->saveSide;
             }
         }
-        printf("stretch team=%d ahead_m=%.1f wide_m=%.1f hands_from_ball_m=%.2f top_hand_over_m=%.2f hand_step_m=%.2f body_step_m=%.2f contact=%.2f\n", 1 - team, at[n][0], at[n][1], far, over, quick, foot, contact);
-        if (far > 0.26f || over < 0.04f || quick > 0.32f || foot > 0.24f || low < 0.0f) return 0;
+        printf("stretch team=%d full_length=%d ball_in_front=%.2f ahead_m=%.1f wide_m=%.1f hands_from_ball_m=%.2f top_hand_over_m=%.2f hand_step_m=%.2f body_step_m=%.2f contact=%.2f\n", 1 - team, !step, sees, at[n][0], at[n][1], far, over, quick, foot, contact);
+        if (step != (n >= 4) || sees < (step ? 0.6f : 0.0f) || far > 0.26f || over < 0.04f || quick > 0.32f || foot > 0.24f || low < 0.0f) return 0;
     }
     return 1;
 }

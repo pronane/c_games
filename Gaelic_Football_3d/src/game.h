@@ -212,6 +212,7 @@ typedef struct GamePlayer {
     int tackle_style;       /* GameTackleStyle of the current GAME_ACT_TACKLE */
     int tackle_due;         /* the swing has not landed: 1 fair approach, 2 going in from behind */
     int dive_at;            /* GAME_ACT_DIVE by an outfield man: at the kick of this opponent, counted from 1 */
+    int dive_step;          /* and he steps across and gets down to it, rather than going full length */
     int hand_off;           /* GAME_ACT_KICK: the opponent, counted from 1, he is holding off with his free hand */
     float held_time;        /* s a carrier is still held up by the men round him */
     float shove_x, shove_z; /* m/s a contest is still pushing him, dying away */
