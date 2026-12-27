@@ -90,6 +90,7 @@ typedef enum GameEvent {
     GAME_EVENT_THROW_IN_FOUL,   /* early entry across 45m throw-in zone */
     GAME_EVENT_HAND_GOAL,       /* Rule 4.13: put in the net from the hand, free out */
     GAME_EVENT_MARK_EXPIRED,    /* Rule 4.16: more than 15 s over a mark, free the other way */
+    GAME_EVENT_KICK_BLOCKED,    /* a defender got his hands to the kick as it left the boot; event_team is his */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -496,6 +497,12 @@ float game_distance_to_goal(int team, float x, float z);
 /* A shot on its way at `team`'s goal, under the bar and between the posts: when it reaches the goalkeeper and where.
  * It only looks ahead; the drawing uses it to have him move before the ball is there. */
 int game_shot_at_keeper(const GameState *game, int team, float *time, float *at_z, float *at_height);
+/* The defender in the way of this man's kick, near enough to go down and block it, or -1. */
+int game_kick_blocker(const GameState *game, int kicking_team, int kicker);
+/* Will he get it? Settled by the kick itself, so the drawing can have his hands there in time. */
+int game_kick_is_blocked(const GameState *game, int kicking_team, int kicker, int blocker);
+/* How far in front of the kicker's boot his palms meet it: at arm's length, not off his body. */
+float game_block_ahead(const GameState *game, int kicking_team, int kicker, int blocker);
 int game_in_small_rectangle(int defending_team, float x, float z);
 void game_set_teams(GameState *game, int home_team, int away_team, int starting_player);
 void game_select_player(GameState *game, int player_index);

@@ -583,6 +583,61 @@ static void frees_curl_off_the_boot(void)
     }
 }
 
+/* A man down in front of a kick can block it; one behind him, off to the side or too far away cannot. */
+static void kicks_are_blocked(void)
+{
+    static const struct { float ahead, wide; int can; } where[] = { { 1.6f, 0.1f, 1 }, { 1.2f, -0.3f, 1 }, { 3.0f, 0.0f, 0 }, { 1.5f, 1.4f, 0 }, { -1.5f, 0.0f, 0 } };
+    static GameState g;
+    int w, seed, side, total = 0, matches, ticks;
+    for (w = 0; w < 5; w++) {
+        int blocked = 0, loose = 0;
+        for (seed = 1; seed <= 40; seed++) for (side = 0; side < 2; side++) {
+            GamePlayer *k, *d;
+            float dir = side ? -1.0f : 1.0f;
+            int t, i, r;
+            game_init(&g);
+            g.tactical_ai = 1; g.human_team[0] = 0;
+            g.rng = (unsigned)seed * 7919u;
+            game_start_half(&g, 1);
+            g.throw_in_active = 0;
+            for (t = 0; t < 2; t++) for (i = 0; i < GAME_TEAM_SIZE; i++) { g.players[t][i].x = 70.0f - dir * 45.0f; g.players[t][i].z = 5.0f + 2.0f * i; }
+            k = &g.players[side][10]; d = &g.players[1 - side][5];
+            k->x = 70.0f + dir * 30.0f; k->z = GAME_PITCH_WIDTH * 0.5f;
+            d->x = k->x + dir * where[w].ahead; d->z = k->z + where[w].wide;
+            d->facing_x = -dir; d->facing_z = 0.0f;
+            g.ball_team = side; g.ball_player = 10; g.ball.in_flight = 0; g.ball.x = k->x; g.ball.z = k->z;
+            k->action = GAME_ACT_KICK; k->action_released = 0; k->action_time = game_action_contact(GAME_ACT_KICK) - 0.001f;
+            k->release_dx = dir; k->release_dz = 0.0f; k->release_speed = 24.0f + 0.13f * (float)seed; k->release_lift = 7.0f + 0.05f * (float)seed; k->release_curve = 0.0f; k->release_event = GAME_EVENT_KICKED;
+            r = game_kick_blocker(&g, side, 10);
+            check(r == (where[w].can ? 5 : -1), "the man in the way of the kick is the one who can block it");
+            r = game_kick_is_blocked(&g, side, 10, r);
+            for (t = 0; t < 3 && g.event != GAME_EVENT_KICK_BLOCKED; t++) game_update_two(&g, 0, 0, 1.0f / 60.0f);
+            check(r == (g.event == GAME_EVENT_KICK_BLOCKED), "what the drawing was told is what happens");
+            if (g.event != GAME_EVENT_KICK_BLOCKED) continue;
+            check(fabsf(g.ball.velocity_z) > 1.8f, "it goes off to a side, not back where it came from");
+            check((d->x - g.ball.x) * dir > 0.15f, "off his hands, out in front of him");
+            blocked++;
+            loose += g.ball_team < 0 && g.ball.velocity_x * dir < 0.0f && g.last_touch_team == 1 - side && g.event_team == 1 - side;
+        }
+        check(where[w].can ? blocked >= 24 && blocked <= 56 : blocked == 0, "about half of them are got, and none from where he cannot reach");
+        check(loose == blocked, "and the ball breaks back off his hands, loose");
+    }
+    for (matches = 0; matches < 30; matches++) {
+        GameEvent was = GAME_EVENT_NONE;
+        game_init(&g);
+        g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1; g.human_team[0] = 0;
+        game_start_half(&g, 1);
+        g.rng = 1000u + 7919u * (unsigned)matches;
+        for (ticks = 0; ticks < 36000; ticks++) {
+            game_update_two(&g, 0, 0, 1.0f / 60.0f);
+            total += g.event == GAME_EVENT_KICK_BLOCKED && was != GAME_EVENT_KICK_BLOCKED;
+            was = g.event;
+        }
+    }
+    printf("blocks: %d in %d ten-minute matches\n", total, matches);
+    check(total >= 3 && total <= 45, "a few a match, no more");
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -599,6 +654,7 @@ int main(void)
     grass_ahead_at_the_arc_means_on_he_goes();
     near_men_get_it_by_hand();
     frees_curl_off_the_boot();
+    kicks_are_blocked();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }

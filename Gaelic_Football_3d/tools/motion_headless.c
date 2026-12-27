@@ -1832,6 +1832,64 @@ static int validate_keeper_saves(void)
     return kinds[SAVE_STAND] && kinds[SAVE_HIGH] && kinds[SAVE_LOW] && kinds[SAVE_DIVE_LOW] && kinds[SAVE_DIVE_HIGH];
 }
 
+/* Blocks, from either side of the kick and near and far: both palms on the ball as it is struck, arms straight and side
+ * by side, out in front of him, and his chest beside the line and not on it. */
+static int validate_block(void)
+{
+    static const float at[][2] = { { 1.6f, 0.25f }, { 1.9f, -0.25f }, { 1.9f, 0.05f }, { 2.2f, 0.4f }, { 1.4f, -0.1f } };
+    const float dt = 1.0f / 60.0f, contact = game_action_contact(GAME_ACT_KICK);
+    if (!useMeshy || !haveModel) return 1;
+    for (int team = 0; team < 2; team++) for (int n = 0; n < 5; n++) {
+        AnimState *s = &as[(1 - team) * GAME_TEAM_SIZE + 5];
+        GamePlayer *k, *d;
+        float dir = team ? -1.0f : 1.0f, quick = 0.0f, far[2] = { 9, 9 }, bend = 0.0f, apart = 9.0f, beside = 0.0f, front = 0.0f;
+        Vector3 was[2] = { { 0 } };
+        int tries = 0, seen = 0;
+        game_init(&game);
+        game.tactical_ai = 1; game.human_team[0] = game.human_team[1] = 0;
+        k = &game.players[team][10]; d = &game.players[1 - team][5];
+        k->x = 70.0f; k->z = HW; k->release_dx = dir; k->release_dz = 0.0f; k->release_speed = 24.0f; k->release_lift = 7.0f; k->action = GAME_ACT_KICK;
+        d->x = k->x + dir * at[n][0]; d->z = k->z + at[n][1]; d->facing_x = -dir; d->facing_z = 0.0f; d->action = GAME_ACT_NONE; d->jump_time = d->stumble_time = 0.0f;
+        while (tries++ < 60 && !game_kick_is_blocked(&game, team, 10, 5)) k->release_speed += 0.1f;
+        game.restart_pending = 0; game.ball_team = team; game.ball_player = 10;
+        memset(s, 0, sizeof *s);
+        s->bodyYaw = s->faceYaw = yawOf(-dir, 0.0f); s->yawInit = 1; s->blend = 1.0f; s->clip = s->prevClip = C_IDLE;
+        for (int i = 0; (float)i * dt < contact + 0.10f; i++) {
+            float now = (float)i * dt - contact, w;
+            k->action_time = now + contact;
+            freeStance(s, 1 - team, 5, dt);
+            blockGoes(s, 1 - team, 5, dt);
+            w = updatePoseBlend(s, C_IDLE, 0.4f, dt);
+            sampleBlendedPose(s, C_IDLE, 0.4f, w);
+            blockKick(s);
+            for (int b = 0; b < model.boneCount; b++) if (!finite3(s->pose[b].translation)) return 0;
+            for (int h = 0; h < 2; h++) {
+                Vector3 hand = Vector3RotateByAxisAngle(s->pose[h ? boneHandR : boneHandL].translation, (Vector3){ 0, 1, 0 }, s->bodyYaw);
+                hand.x += s->freeX; hand.z += s->freeZ;
+                if (i > 1) quick = fmaxf(quick, Vector3Distance(hand, was[h]));
+                was[h] = hand;
+                if (fabsf(now) < 0.6f * dt) {
+                    Vector3 up = s->pose[h ? boneArmUR : boneArmUL].translation, el = s->pose[h ? boneArmLR : boneArmLL].translation, wr = s->pose[h ? boneHandR : boneHandL].translation;
+                    far[h] = Vector3Distance(Vector3Add(hand, W(d->x, 0, d->z)), s->blockAt);
+                    bend = fmaxf(bend, 180.0f - RAD2DEG * Vector3Angle(Vector3Subtract(up, el), Vector3Subtract(wr, el)));
+                }
+            }
+            if (fabsf(now) < 0.6f * dt) {
+                Vector3 chest = Vector3Lerp(s->pose[boneArmUL].translation, s->pose[boneArmUR].translation, 0.5f);
+                apart = Vector3Distance(was[0], was[1]);
+                chest = Vector3RotateByAxisAngle(chest, (Vector3){ 0, 1, 0 }, s->bodyYaw);
+                beside = fabsf(d->z + s->freeZ + chest.z - k->z);
+                front = fabsf(s->blockAt.x - (d->x + s->freeX + chest.x - HL));
+                seen = 1;
+            }
+        }
+        printf("block team=%d ahead_m=%.1f wide_m=%.2f palms_from_ball_m=%.2f,%.2f elbow_bend_deg=%.0f hands_apart_m=%.2f chest_beside_m=%.2f ball_in_front_m=%.2f hand_step_m=%.2f\n",
+               1 - team, at[n][0], at[n][1], far[0], far[1], bend, apart, beside, front, quick);
+        if (!seen || fmaxf(far[0], far[1]) > 0.21f || bend > 30.0f || apart > 0.30f || beside < 0.15f || front < 0.40f || quick > 0.28f) return 0;
+    }
+    return 1;
+}
+
 /* He starts a hand-pass or a kick from the way he was holding the ball: his hands do not jump. */
 static int validate_strike_starts(void)
 {
@@ -3214,7 +3272,7 @@ int main(int argc, char **argv)
         !validate_action(GAME_ACT_KICKOUT, 1.f/60.f) || !validate_action(GAME_ACT_KICKOUT, 1.f/30.f) ||
         !validate_action(GAME_ACT_GROUND_KICK, 1.f/60.f) || !validate_action(GAME_ACT_GROUND_KICK, 1.f/30.f) ||
         !validate_release_contacts() || !validate_action_review_fixtures() ||
-        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_run_gait(1.f/60, 9) || !validate_run_gait(1.f/30, 9) || !validate_run_gait(1.f/60, 7) || !validate_run_gait(1.f/60, 12) || !validate_leap(1.f/60) || !validate_leap(1.f/30) || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !validate_handpass_strike() || !validate_strike_starts() || !validate_kick_strike() || !validate_ground_strike() || !validate_free_strike() || !validate_keeper_saves() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
+        !validate_interruption() || !validate_leg_ik() || !validate_jog_arm_assist() || !validate_jog_hand_relax() || !validate_extra_hand_relax(2) || !validate_extra_hand_relax(3) || !validate_extra_hand_relax(4) || !validate_run_gait(1.f/60, 9) || !validate_run_gait(1.f/30, 9) || !validate_run_gait(1.f/60, 7) || !validate_run_gait(1.f/60, 12) || !validate_leap(1.f/60) || !validate_leap(1.f/30) || !report_jog_ground_proxy(1.f/30, 2.0f) || !report_jog_ground_proxy(1.f/60, 2.0f) || !report_jog_ground_proxy(1.f/30, 3.5f) || !report_jog_ground_proxy(1.f/60, 3.5f) || !validate_plant_envelope() || !validate_torso_and_grip() || !validate_grip_contact() || !validate_handpass_grip() || !validate_handpass_strike() || !validate_strike_starts() || !validate_kick_strike() || !validate_ground_strike() || !validate_free_strike() || !validate_keeper_saves() || !validate_block() || !compare_entry_poses(GAME_ACT_HANDPASS) ||
         !compare_entry_poses(GAME_ACT_SOLO) || !validate_contact_ik() || !benchmark_search()) {
         fprintf(stderr, "Action integration check failed\n"); return 1;
     }

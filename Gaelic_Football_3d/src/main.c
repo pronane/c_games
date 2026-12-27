@@ -133,6 +133,7 @@ enum { C_RUN, C_DROP_KICK, C_CATCH, C_IDLE, C_KICK_RUN, C_HAND_PASS, C_KICK_OUT,
        C_SAVE_OTHER, C_DIVE_OTHER,    /* the keeper's dives to the other side, mirrored */
        C_RISE,                /* getting up off the side he falls on: mirrored like the kicks */
        C_MZ_GET_UP, C_MZ_CATCH_GROUND,
+       C_RE_POINT, C_RE_GOAL, C_RE_HEAD, C_RE_APPLAUD, C_RE_APPEAL, C_RE_CALL,       /* what he makes of it: reactBody() */
        C_COUNT };
 #define C_REQUIRED C_MZ_0     /* clips the player must have; the Meshy slots are optional */
 static const char *CLIP_NAMES[C_COUNT] = {
@@ -232,6 +233,10 @@ static void initClipNames(void)
         else if (k == C_MZ_OUTSIDE_KICK) CLIP_NAMES[k] = "mz_outside_boot_kick";
         else if (k == C_MZ_GET_UP) CLIP_NAMES[k] = "mz_get_up";
         else if (k == C_MZ_CATCH_GROUND) CLIP_NAMES[k] = "mz_catch_ground";
+        else if (k >= C_RE_POINT && k <= C_RE_CALL) {
+            static const char *react[] = { "mz_celebrate_point", "mz_celebrate_goal", "mz_hands_on_head", "mz_applaud", "mz_appeal", "mz_call_for_ball" };
+            CLIP_NAMES[k] = react[k - C_RE_POINT];
+        }
         if (k == C_MZ_LAST && i >= MESHY_ACTION_COUNT && lowKickReview)
             CLIP_NAMES[k] = "mz_low_kick_pass";
     }
@@ -377,6 +382,12 @@ typedef struct {
     float freeX, freeZ;            /* where he is drawn from the ball while he takes a free: back, then on to it */
     int freeOn, groundOn;           /* any dead-ball kick drawn by strikeFromHands; and one off the grass or a tee */
     float setOn;                    /* the keeper, set for a shot */
+    int reactClip;                  /* arms up, hands on his head, an appeal: over whatever his legs are doing */
+    float reactT;                   /* seconds into it; less than nothing while he takes it in */
+    float blockOn;                  /* down in front of a kick with both hands */
+    Vector3 blockAt;                /* where his palms meet it, world */
+    float blockT;                   /* seconds since the boot struck it */
+    int blockLead, blockGot;        /* the side the ball is on, 0 his left; and whether he gets it */
     int saveOn, saveSide, saveGot;  /* and going for one: KeeperSave, 1 to his left or -1, 1 once he holds it */
     float saveAt;                   /* the moment in a dive that his hands meet it */
     float saveT, saveLead;          /* seconds from the ball reaching him: less than nothing until it does */
@@ -1196,7 +1207,7 @@ static KickStyle kickStyle(int team, int idx)
 static void freeStance(AnimState *s, int team, int idx, float dt)
 {
     float left = 0.0f, back = 0.0f, wx = 0.0f, wz = 0.0f, dx, dz, d, most;
-    if (s->saveOn) return;      /* keeperGoes() moves him */
+    if (s->saveOn || s->blockOn > 0.0f) return;     /* keeperGoes() or blockGoes() moves him */
     s->groundOn = groundKick(team, idx);
     s->freeOn = s->groundOn || freeFromHands(team, idx);
     if (!s->groundOn) s->runOn = 0;
@@ -3982,6 +3993,189 @@ static void keeperSave(AnimState *s)
     }
     if (s->saveGot && s->cradleValid && out < 1.0f) s->saveBall = Vector3Lerp(s->cradleCenter, s->saveBall, out);
 }
+/* ---- What he makes of it: both arms up for a goal, one for a two-pointer, hands on his head for a miss, an appeal
+ * against a free, a hand up for the ball. From the waist up only, so he goes on running. */
+static float reactFrom(int clip) { return clip == C_RE_CALL ? 0.85f : 0.20f; }
+static float reactLong(int clip) { return clip == C_RE_CALL ? 0.95f : clip == C_RE_APPEAL ? 1.30f : clip == C_RE_HEAD ? 1.55f : clip == C_RE_POINT ? 1.60f : 1.75f; }
+static void react(int team, int idx, int clip, float wait)
+{
+    AnimState *s;
+    if (team < 0 || team > 1 || idx < 0 || idx >= GAME_TEAM_SIZE || !useMeshy || clipIdx[clip] < 0 || game.players[team][idx].off) return;
+    s = &as[team * GAME_TEAM_SIZE + idx];
+    s->reactClip = clip;
+    s->reactT = -wait;
+}
+/* The men of a side nearest a place, nearest first; returns how many. */
+static int nearestMen(int team, float x, float z, int except, int *who, int most)
+{
+    int n = 0;
+    for (int k = 0; k < most; k++) {
+        float best = 1e9f;
+        int at = -1;
+        for (int i = 1; i < GAME_TEAM_SIZE; i++) {
+            const GamePlayer *p = &game.players[team][i];
+            float d = hypotf(p->x - x, p->z - z);
+            int had = i == except || p->off;
+            for (int j = 0; j < n; j++) had |= who[j] == i;
+            if (!had && d < best) { best = d; at = i; }
+        }
+        if (at < 0) break;
+        who[n++] = at;
+    }
+    return n;
+}
+static void reactTo(GameEvent ev, int by, int kicker)
+{
+    int who[3], n;
+    if (by < 0 || by > 1 || kicker < 0 || kicker >= GAME_TEAM_SIZE) return;
+    switch (ev) {
+    case GAME_EVENT_GOAL:
+        react(by, kicker, C_RE_GOAL, 0.15f);
+        n = nearestMen(by, game.players[by][kicker].x, game.players[by][kicker].z, kicker, who, 3);
+        for (int k = 0; k < n; k++) react(by, who[k], k == 1 ? C_RE_APPLAUD : C_RE_GOAL, 0.35f + 0.22f * (float)k);
+        react(1 - by, 0, C_RE_HEAD, 0.9f);
+        break;
+    case GAME_EVENT_TWO_POINT: react(by, kicker, C_RE_POINT, 0.2f); break;
+    case GAME_EVENT_WIDE: case GAME_EVENT_POST_HIT: case GAME_EVENT_KEEPER_SAVE:
+        if (game_distance_to_goal(by, game.players[by][kicker].x, game.players[by][kicker].z) < 42.0f) react(by, kicker, C_RE_HEAD, 0.25f);
+        break;
+    case GAME_EVENT_TACKLE_BEHIND: case GAME_EVENT_TACKLE_SHOULDER: case GAME_EVENT_FOUL_TACKLE:       /* never me, referee */
+        n = nearestMen(1 - game.event_team, game.ball.x, game.ball.z, -1, who, 1);
+        if (n) react(1 - game.event_team, who[0], C_RE_APPEAL, 0.35f);
+        break;
+    default: break;
+    }
+}
+/* Once a frame: whatever has just happened; and now and again a forward with nobody near him puts his hand up for it. */
+static void reactions(float dt)
+{
+    static float wait = 4.0f, seen;
+    static GameEvent last = GAME_EVENT_NONE;
+    if (game.event != GAME_EVENT_NONE && (game.event != last || game.event_time > seen + 0.05f)) reactTo(game.event, game.last_release_team, game.last_release_player);
+    last = game.event; seen = game.event_time;
+    int team = game.ball_team, from = game.ball_player, best = -1;
+    float most = 7.0f;
+    wait -= dt;
+    if (wait > 0.0f || team < 0 || from < 0 || game.restart_pending) return;
+    for (int i = 8; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *p = &game.players[team][i];
+        float d = hypotf(p->x - game.ball.x, p->z - game.ball.z), room = 99.0f;
+        if (i == from || p->off || p->action != GAME_ACT_NONE || d < 9.0f || d > 34.0f) continue;
+        for (int j = 0; j < GAME_TEAM_SIZE; j++) if (!game.players[1 - team][j].off) room = fminf(room, hypotf(game.players[1 - team][j].x - p->x, game.players[1 - team][j].z - p->z));
+        if (room > most) { most = room; best = i; }
+    }
+    if (best < 0) { wait = 0.5f; return; }
+    react(team, best, C_RE_CALL, 0.0f);
+    wait = 5.0f + (float)(best % 4);
+}
+static void reactBody(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), nb = MODEL_BONECOUNT(model);
+    const GamePlayer *p;
+    const Transform *at;
+    float w;
+    if (!s->reactClip || idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneSpine1 < 0) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    s->reactT += dt;
+    if (s->reactT >= reactLong(s->reactClip) || p->action != GAME_ACT_NONE || p->jump_time > 0.0f || p->stumble_time > 0.0f || s->freeOn || s->saveOn ||
+        (game.ball_team == idx / GAME_TEAM_SIZE && game.ball_player == idx % GAME_TEAM_SIZE)) { s->reactClip = 0; return; }
+    if (s->reactT <= 0.0f) return;
+    w = am_smoothstep(s->reactT / 0.28f) * (1.0f - am_smoothstep((s->reactT - reactLong(s->reactClip) + 0.35f) / 0.35f));
+    at = clipPose(s->reactClip, reactFrom(s->reactClip) + s->reactT);
+    {
+        Vector3 waist = s->pose[boneSpine1].translation;
+        int neck = boneNeck >= 0 ? boneNeck : boneHead;
+        Vector3 was = s->pose[neck].translation, up = Vector3Subtract(Vector3Lerp(was, Vector3Add(waist, Vector3Subtract(at[neck].translation, at[boneSpine1].translation)), w), was);
+        for (int b = 0; b < nb; b++) {
+            if (!boneUnder(b, boneSpine1)) continue;
+            if (boneUnder(b, neck)) { s->pose[b].translation = Vector3Add(s->pose[b].translation, up); continue; }     /* his head stays his own: the clips look at the sky */
+            s->pose[b].translation = Vector3Lerp(s->pose[b].translation, Vector3Add(waist, Vector3Subtract(at[b].translation, at[boneSpine1].translation)), w);
+            s->pose[b].rotation = QuaternionSlerp(s->pose[b].rotation, at[b].rotation, w);
+        }
+    }
+}
+/* Blocking a kick, as it is coached: he goes for the boot from beside the line of the kick, not with his body in front
+ * of it. Both arms out straight and level with each other, the hands a little apart, and the ball comes off the palms at
+ * arm's length. He goes for every kick he is near enough to; when he does not get it he is a touch late and low. */
+#define BLOCK_BESIDE 0.38f          /* the ball passes this far to the side of his chest */
+#define BLOCK_REACHES 0.62f         /* and his palms are this far out in front of his hips */
+static void blockGoes(AnimState *s, int team, int idx, float dt)
+{
+    const GamePlayer *p = &game.players[team][idx];
+    int on = 0;
+    float most = 3.6f * dt, d;
+    if (idx == 0 || !useMeshy || !haveModel || boneSpine1 < 0) return;
+    for (int k = 1; k < GAME_TEAM_SIZE; k++) {
+        const GamePlayer *o = &game.players[1 - team][k];
+        float left = game_action_contact(GAME_ACT_KICK) - o->action_time, l, ahead, dx, dz, fx, fz, side, tx, tz;
+        if (o->action != GAME_ACT_KICK || left < -0.16f || left > 0.32f || (left > 0.0f && game.restart_pending)) continue;
+        if (left > 0.0f ? game_kick_blocker(&game, 1 - team, k) != idx : s->blockOn < 0.3f) continue;
+        on = 1;
+        if (left <= 0.0f) { s->blockT = fmaxf(-left, 1e-4f); continue; }        /* it is struck: his hands stay where they were */
+        s->blockT = 0.0f;
+        l = fmaxf(hypotf(o->release_dx, o->release_dz), 0.1f);
+        dx = o->release_dx / l; dz = o->release_dz / l;
+        ahead = game_block_ahead(&game, 1 - team, k, idx);
+        s->blockAt = W(o->x + dx * ahead, 0.55f, o->z + dz * ahead);
+        s->blockGot = game_kick_is_blocked(&game, 1 - team, k, idx);
+        /* his own side of the line; facing back along it, his left is (-dz, dx) turned about */
+        side = (p->x - o->x) * dz - (p->z - o->z) * dx;
+        if (s->blockOn <= 0.0f) s->blockLead = fabsf(side) > 0.05f ? side < 0.0f : idx & 1;
+        fx = dz * (s->blockLead ? -1.0f : 1.0f); fz = -dx * (s->blockLead ? -1.0f : 1.0f);
+        tx = o->x + dx * (ahead + BLOCK_REACHES) + fx * BLOCK_BESIDE - p->x;
+        tz = o->z + dz * (ahead + BLOCK_REACHES) + fz * BLOCK_BESIDE - p->z;
+        d = hypotf(tx, tz);
+        if (d > 0.75f) { tx *= 0.75f / d; tz *= 0.75f / d; }
+        d = hypotf(tx - s->freeX, tz - s->freeZ);
+        if (d > 1e-4f) { float by = fminf(1.0f, most / d); s->freeX += (tx - s->freeX) * by; s->freeZ += (tz - s->freeZ) * by; }
+    }
+    if (p->action != GAME_ACT_NONE && p->action != GAME_ACT_TACKLE) on = 0;
+    s->blockOn = Clamp(s->blockOn + (on ? dt / 0.20f : -dt / 0.36f), 0.0f, 1.0f);
+}
+static void blockKick(AnimState *s)
+{
+    const int upper[2] = { boneArmUL, boneArmUR }, lower[2] = { boneArmLL, boneArmLR }, hand[2] = { boneHandL, boneHandR };
+    int idx = (int)(s - as), side;
+    float w, still, size = bodySize(s), sx = s->blockLead ? -1.0f : 1.0f;
+    const GamePlayer *p;
+    Vector3 ball, chest, out, across;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || s->blockOn <= 0.0f) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    w = am_smoothstep(s->blockOn);
+    still = w * (1.0f - 0.6f * am_smoothstep((s->speed - 3.0f) / 2.5f));      /* flat out, his legs keep going */
+    ball = Vector3Subtract(s->blockAt, W(p->x + s->freeX, 0, p->z + s->freeZ));
+    ball = Vector3Scale(Vector3RotateByAxisAngle(ball, (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / size);
+    if (!s->blockGot) ball = Vector3Add(ball, (Vector3){ -sx * 0.20f, -0.16f, -0.06f });
+    squareUp(s, 0.66f, w);
+    for (side = 0; side < 2; side++) {      /* a long step to the side the ball is on */
+        float fx = side ? -1.0f : 1.0f;
+        Vector3 foot = side == s->blockLead ? (Vector3){ fx * 0.24f, 0.095f, 0.38f } : (Vector3){ fx * 0.14f, 0.16f, -0.46f };
+        moveFoot(s, side == 0, foot, side == s->blockLead ? 0.05f : 0.70f, fx * 0.18f, fx * 0.12f, 0.0f, NULL, still);
+    }
+    uprightBody(s, 0.82f, -sx * 0.22f, sx * 0.60f, 0.10f, w);
+    chest = Vector3Lerp(s->pose[boneArmUL].translation, s->pose[boneArmUR].translation, 0.5f);
+    out = Vector3Normalize(Vector3Subtract(ball, chest));       /* both arms go this way, side by side */
+    across = Vector3Normalize(Vector3CrossProduct((Vector3){ 0, 1, 0 }, out));
+    for (side = 0; side < 2; side++) {
+        float hx = side ? -1.0f : 1.0f;
+        Transform before = s->pose[hand[side]];
+        Vector3 shoulder = s->pose[upper[side]].translation, to, fingers, back;
+        float arm = 0.985f * (Vector3Distance(shoulder, s->pose[lower[side]].translation) + Vector3Distance(s->pose[lower[side]].translation, before.translation));
+        /* palms to the ball: fingers up and spread, the backs of the hands towards him */
+        fingers = Vector3Normalize(Vector3Add(Vector3Scale(out, 0.25f), Vector3Add((Vector3){ 0, 0.95f, 0 }, Vector3Scale(across, hx * 0.18f))));
+        back = Vector3Normalize(Vector3Negate(Vector3Subtract(out, Vector3Scale(fingers, Vector3DotProduct(out, fingers)))));
+        /* the wrist: the palm behind the ball, half a ball to its own side */
+        to = Vector3Add(Vector3Subtract(ball, Vector3Scale(out, BALL_R + 0.034f)), Vector3Scale(across, hx * 0.085f));
+        to = Vector3Subtract(to, Vector3Scale(fingers, 0.080f));
+        if (Vector3Distance(shoulder, to) < arm)        /* and the arm straight, whatever is left over */
+            to = Vector3Add(shoulder, Vector3Scale(Vector3Normalize(Vector3Subtract(to, shoulder)), Lerp(Vector3Distance(shoulder, to), arm, s->blockGot ? 0.0f : 0.7f)));
+        solveArm(s->pose, upper[side], lower[side], hand[side], -1, Vector3Lerp(before.translation, to, w), (Vector3){ hx * 0.5f, -0.6f, -0.2f }, to);
+        orientHand(s->pose, hand[side], hx, s->pose[hand[side]].translation, fingers, back);
+        s->pose[hand[side]].rotation = QuaternionSlerp(before.rotation, s->pose[hand[side]].rotation, w);
+        if (w > 0.5f) openHand(s->pose, hand[side]);
+        else fingersFollowHand(s->pose, hand[side], before);
+    }
+}
 /* Last, when the feet are where they will be drawn: the ball falls from his hand on to the boot. */
 static void strikeBall(AnimState *s, int clip)
 {
@@ -4085,6 +4279,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     clearHandpassFingers(s);
     strikeFromHands(s, clip, dt);
     keeperSet(s, dt);
+    reactBody(s, dt);
     if (s->saveOn) keeperSave(s);
     else {
         lengthenStride(s);
@@ -4092,6 +4287,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
         plantKickingBase(s, clip);
         strikeBall(s, clip);
         coordinateTurn(s);
+        blockKick(s);
     }
     if (bodySize(s) != 1.0f) {      /* last of all: everything above is in the model's own size */
         float size = bodySize(s);
@@ -4298,6 +4494,19 @@ static Vector3 actionVisualOffset(const AnimState *s, int clip, float yaw)
       return actionVisualOffsetFor(s, clip, yaw, p->action, p->action_time); }
 }
 
+/* A ball turned away by hand: the rules send it off at once from about where he is. Drawn, it comes on to his palms,
+ * is there long enough to be seen, and goes from them. */
+#define TOUCH_STAYS 0.05f
+#define TOUCH_GOES 0.20f
+static Vector3 touchedBall(Vector3 at)
+{
+    for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
+        const AnimState *s = &as[i];
+        if (s->blockOn > 0.0f && s->blockGot && s->blockT > 0.0f && game.event == GAME_EVENT_KICK_BLOCKED && s->blockT < TOUCH_STAYS + TOUCH_GOES)
+            return Vector3Lerp(s->blockAt, at, am_smoothstep((s->blockT - TOUCH_STAYS) / TOUCH_GOES));
+    }
+    return at;
+}
 static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, float dt, int clip, float t)
 {
     if (!haveModel) {
@@ -4678,7 +4887,7 @@ static void hapticsTick(float dt)
             padHapticSlot(slot, PAD_HAPTIC_MISTIMED_JUMP, 0.6f); break;
         case GAME_EVENT_BREAKING_BALL:
             padHapticSlot(slot, PAD_HAPTIC_SPILLED_CATCH, 1.0f); break;
-        case GAME_EVENT_KEEPER_SAVE:
+        case GAME_EVENT_KEEPER_SAVE: case GAME_EVENT_KICK_BLOCKED:
             padHapticSlot(slot, PAD_HAPTIC_SPILLED_CATCH, 0.5f); break;
         case GAME_EVENT_SHOULDER_BARGE:
             padHapticSlot(slot, PAD_HAPTIC_SHOULDER, 1.0f); break;
@@ -7177,6 +7386,7 @@ static void drawWorld(float dt)
         }
     }
 
+    reactions(dt);
     for (int team = 0; team < 2; team++)
         for (int i = 0; i < GAME_TEAM_SIZE; i++) {
             GamePlayer *p = &game.players[team][i];
@@ -7185,6 +7395,7 @@ static void drawWorld(float dt)
             interpPlayerPos(team, i, &px, &pz);
             freeStance(s, team, i, dt);
             keeperGoes(s, team, i, dt);
+            blockGoes(s, team, i, dt);
             px += s->freeX;
             pz += s->freeZ;
             float dx = px - s->lastX, dz = pz - s->lastZ;
@@ -7263,7 +7474,7 @@ static void drawWorld(float dt)
         float simulated[3] = {bx - HL, fmaxf(bh, BALL_R), bz - HW};        float visual[3];
         int pending = releaseVisual.pending;
         ga_visual_position(&releaseVisual, simulated, dt, game.ball.in_flight && game.ball_team < 0, visual);
-        ballDrawPos = (Vector3){visual[0], fmaxf(visual[1], BALL_R), visual[2]};
+        ballDrawPos = touchedBall((Vector3){visual[0], fmaxf(visual[1], BALL_R), visual[2]});
         if (getenv("GF_KICK_REVIEW") && kickReleaseAssist && releaseFlash == 0) {
             printf("KICK_REVIEW first_draw pending=%d applied=%d visual_to_previous_m=%.4f visual_to_sim_m=%.4f\n",
                    pending, pending && releaseVisual.remaining > 0,
@@ -7394,13 +7605,13 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_TWO_POINT:
         commentarySay(ev, "From outside the arc! Two points for %s - what a strike from #%d!", T, kp + 1);
         scoreFlashT[t & 1] = 2.0f;
-        sfxPlay(SND_ROAR, 1.0f); crowdSurge(0.8f, 4.0f); celebTeam = kt; celebIdx = kp; celebT = 2.6f;
+        sfxPlay(SND_ROAR, 1.0f); crowdSurge(0.8f, 4.0f); if (!useMeshy || clipIdx[C_RE_GOAL] < 0) { celebTeam = kt; celebIdx = kp; celebT = 2.6f; }
         if (!training && replayAutoAllowed && replayCount >= 30 && !replayActive && !onlineActive) { replayPending = 1; replayDelay = 0.9f; }
         break;
     case GAME_EVENT_GOAL:
         commentarySay(ev, "GOAL! %s have the green flag waving - #%d buries it!", T, kp + 1);
         scoreFlashT[t & 1] = 2.4f;
-        sfxPlay(SND_NET_RATTLE, 1.0f); sfxPlay(SND_ROAR, 1.2f); crowdSurge(1.0f, 5.0f); celebTeam = kt; celebIdx = kp; celebT = 2.6f;
+        sfxPlay(SND_NET_RATTLE, 1.0f); sfxPlay(SND_ROAR, 1.2f); crowdSurge(1.0f, 5.0f); if (!useMeshy || clipIdx[C_RE_GOAL] < 0) { celebTeam = kt; celebIdx = kp; celebT = 2.6f; }
         if (!training && replayAutoAllowed && replayCount >= 30 && !replayActive && !onlineActive) { replayPending = 1; replayDelay = 0.9f; }
         break;
     case GAME_EVENT_WIDE: commentarySay(ev, "Wide. %s will be disappointed with that one.", O); sfxPlay(SND_GROAN, 0.7f); break;
@@ -7435,6 +7646,7 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_HAND_GOAL: commentarySay(ev, "It's in the net, but from the hand - no goal. Free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_MARK_EXPIRED: commentarySay(ev, "Fifteen seconds gone on the mark - free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_SQUARE_BALL: commentarySay(ev, "Square ball - attacker inside the small rectangle, free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
+    case GAME_EVENT_KICK_BLOCKED: commentarySay(ev, "Blocked! Brilliant defending from %s, down on the boot.", T); sfxPlay(SND_CHEER, 0.7f); break;
     case GAME_EVENT_KEEPER_SAVE: commentarySay(ev, "What a save by the %s goalkeeper!", T); sfxPlay(SND_ROAR, 0.55f); crowdSurge(0.5f, 2.0f); break;
     case GAME_EVENT_POST_HIT: commentarySay(ev, "Off the woodwork! Back out into play."); sfxPlay(SND_OOH, 0.65f); break;
     case GAME_EVENT_PENALTY: commentarySay(ev, "Penalty to %s!", T); sfxPlay(SND_WHISTLE_DOUBLE, 0.9f); crowdSurge(0.7f, 4.0f); break;
