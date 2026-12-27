@@ -167,6 +167,8 @@ def main():
         ("move", record("fall_standing", stand, dur=1.0)),
         ("move", record("celebrate_still", stand, dur=1.0)),
         ("move", record("dodge_upright", stand, dur=1.0)),
+        ("move", record("low_block_kick", stand, dur=1.0)),
+        ("move", record("save_low_upright", stand, dur=1.0)),
     ]
     for want, r in cases:
         res = CM.check_clip(r, r["name"])

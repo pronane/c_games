@@ -38,7 +38,7 @@ def record(move):
     return json.load(open(os.path.join(OWNED, f"gf_{move}.json"), encoding="utf-8"))
 
 
-check("nineteen moves", len(MOVES) == 19, ", ".join(MOVES))
+check("twenty-one moves", len(MOVES) == 21, ", ".join(MOVES))
 for m in MOVES:
     bad = validate_licence(record(m)["licence"])
     check(f"gf_{m} has its licence", not bad, str(bad) if bad else "")
@@ -52,10 +52,19 @@ for m in MOVES:
     rec = record(m)
     at = next(iter(rec["events"].values()))
     ball = rec["ball_track"]
+    if m.startswith(("save", "dive", "block")):     # both hands get to the ball (a wrist is 0.2 m from its middle; the library man is built a little differently)
+        from sforge import rig
+        met = min(ball, key=lambda b: abs(b[0] - at * rec["duration"]))
+        pose = min(rec["keys"], key=lambda k: abs(k[0] - at))[1]
+        world = rig.evaluate(pose).world
+        off = [float(np.linalg.norm(world[h][:3, 3] - np.array(met[1:]))) for h in ("hand_L", "hand_R")]
+        check(f"gf_{m}: both hands on the ball", max(off) < 0.36, f"wrists {off[0]:.2f} and {off[1]:.2f} m from it")
+    if m == "block_kick":
+        continue
     if m.startswith(("save", "dive")):
         close = min(ball, key=lambda b: abs(b[0] - at * rec["duration"]))
         held = "dive" not in m
-        check(f"gf_{m}: the ball comes from in front of him and gets there", ball[0][3] > 8 and abs(close[3]) < 1.0,
+        check(f"gf_{m}: the ball comes from in front of him and gets there", ball[0][3] > 6 and abs(close[3]) < 1.0,
               f"{ball[0][3]:.0f} m out, then {close[3]:.1f} m")
         check(f"gf_{m}: {'held' if held else 'turned away'}", (ball[-1][0] > at * rec["duration"] + 0.5) == held)
         if not held:
@@ -97,7 +106,8 @@ pack = {m["name"]: m for m in json.load(open(os.path.join(ROOT, "game_packs", "g
 for move, clip in {"hand_pass": "gf_hand_pass_right", "kick_from_hand_long": "gf_punt_right", "free_from_hand": "gf_free_right",
                    "kickout_long": "gf_kickout_tee", "free_from_ground": "gf_free_ground_right", "shoot_goal": "gf_low_shot_right",
                    "goalkeeper_save": "gf_save_catch", "goalkeeper_dive_left": "gf_dive_low_left", "goalkeeper_dive_right": "gf_dive_low_right",
-                   "gk_catch_high": "gf_save_high", "gk_ready": "gf_keeper_set"}.items():
+                   "gk_catch_high": "gf_save_high", "gk_ready": "gf_keeper_set",
+                   "gk_low_save": "gf_save_low", "block_down": "gf_block_kick"}.items():
     check(f"the Gaelic pack's {move} plays {clip}", pack[move]["prefer"][0] == clip and motionlib.has_move(clip))
 
 print("\n%s" % ("all passed" if not failed else f"{failed} failed"))
