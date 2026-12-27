@@ -27,7 +27,9 @@ describe('match pace, AI against AI', () => {
       }
     }
     // Before: 72% live, 4.6 m/s, and nobody ever ran on from a mark.
-    expect(live / ticks).toBeGreaterThan(0.75);
+    // Since 26 December 2026 a man stands over his mark for about 4 s, as in the real game, so the ball is live
+    // about 65% of the time. The owner chose that pace; the limit was 0.75.
+    expect(live / ticks).toBeGreaterThan(0.6);
     expect(pace / carried).toBeGreaterThan(5.3);
     expect(quickPlayOns).toBeGreaterThan(5);
   }, 60_000);

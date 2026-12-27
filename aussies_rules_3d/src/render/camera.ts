@@ -319,8 +319,9 @@ export class BroadcastCamera {
       this.desired.set(THREE.MathUtils.clamp(b.x * 0.85, -wing.x, wing.x), y, THREE.MathUtils.clamp(86 + b.z * 0.06, wing.zMin, wing.zMax));
       this.lookAt.set(b.x, 1 + b.y * 0.45, b.z - 6 * THREE.MathUtils.clamp((b.z - 45) / 25, 0, 1));
     } else if (view === 'tactical') {
-      this.desired.set(b.x * 0.55, y, b.z * 0.55 + 3);
-      this.lookAt.set(b.x * 0.55, 0, b.z * 0.55);
+      // Closer to the ball across the ground than along it: the picture is wide but not tall.
+      this.desired.set(b.x * 0.55, y, b.z * 0.62 + 3);
+      this.lookAt.set(b.x * 0.55, 0, b.z * 0.62);
     } else {
       const spot = clampInside(b.x - ux * shot.back, b.z - uz * shot.back, -CHASE_OUTSIDE);
       this.desired.set(spot.x, y, spot.z);
