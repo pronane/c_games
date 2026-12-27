@@ -7,6 +7,8 @@
     },
     "motion_us_per_frame_22_players": {
       "max_slowdown": 0.1,
+      "budget_us": 611,
+      "_budget": "FC 25 and eFootball run at 60 fps: 16.67 ms a frame. shared/arena_motion/budget_targets.json allows motion search 1.0 ms of that for 36 players, so 611 us for 22.",
       "label": "motion matching (us per frame, 22 players)"
     }
   },

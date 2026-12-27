@@ -6,8 +6,11 @@
         [--base-gameplay-real base_real.json --head-gameplay-real head_real.json] \
         [--targets Tools/benchmark_targets.json] [--summary FILE] [--out result.json]
 
-Performance: the median over all runs given (CI alternates base and head on one runner so drift
-hits both).  Fails if the head is more than max_slowdown slower than the base.
+Performance: the fastest over all runs given (CI alternates base and head on one runner so drift
+hits both).  Fails if the head is more than max_slowdown slower than the base, or goes over the
+measure's budget_us when the base was within it.  Fastest, not median: about one process in five runs
+the same code 20-25% slower from start to finish, so the median of three flipped by itself (a false
+failure in about 1 comparison in 10); the fastest of each side agreed within 2% on nine real CI runs.
 
 Gameplay: the matches are deterministic, so a difference is a real change in how the game plays.
 Each pace profile has its own yardstick: --*-gameplay (FC 25 pace) against the 'gameplay' section,
@@ -21,7 +24,6 @@ Exits 1 when a rule fails.
 import argparse
 import json
 import os
-import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -132,11 +134,11 @@ def main(argv=None):
 
     lines = ["## Benchmarks: %s", ""]
     # ---- performance
-    lines += ["### Performance (same runner, median of %d base / %d head runs)" % (len(bp), len(hp)), "",
+    lines += ["### Performance (same runner, fastest of %d base / %d head runs)" % (len(bp), len(hp)), "",
               "| | measure | base | this change | change | limit |", "|---|---|---|---|---|---|"]
     for key, rule in T["performance"].items():
-        h = statistics.median([get(x, key) for x in hp if get(x, key) is not None] or [0])
-        b = statistics.median([get(x, key) for x in bp if get(x, key) is not None] or [0]) if bp else None
+        h = min([get(x, key) for x in hp if get(x, key) is not None] or [0])
+        b = min([get(x, key) for x in bp if get(x, key) is not None] or [0]) if bp else None
         if b:
             ch = h / b - 1
             ok = ch <= rule["max_slowdown"]
@@ -150,6 +152,17 @@ def main(argv=None):
         else:
             lines.append("| ➖ | %s | n/a | %.1f | | no base |" % (rule["label"], h))
             rows.append(dict(kind="perf", key=key, base=None, head=h, ok=True))
+
+        most = rule.get("budget_us")
+        if most:
+            ok = h <= most or (b is not None and b > most)      # already over on this runner: shown, not blamed on this change
+            if not ok:
+                label = rule["label"] + " budget"
+                fails.append(label)
+                gate_annotate.error("benchmarks", label, h, b, "<= %g us" % most, "%.1f us" % h)
+            lines.append("| %s | %s: 60 fps budget | %s | %.1f | %.0f%% of it | <= %g us |" % (
+                "❌" if not ok else "✅" if h <= most else "🟡", rule["label"], "%.1f" % b if b else "n/a", h, 100 * h / most, most))
+            rows.append(dict(kind="perf_budget", key=key, base=b, head=h, budget=most, ok=ok))
 
     # ---- gameplay, one table per pace profile, each against its own yardstick
     hm = hg["per_match_mean"]

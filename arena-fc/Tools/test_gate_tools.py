@@ -70,6 +70,19 @@ def main():
     code, out = run([cb, "--base-perf", perf_b, "--head-perf", write(d, "ph.json", {"sim_us_per_tick": 150.0}),
                      "--base-gameplay", base, "--head-gameplay", base])
     expect("benchmarks: performance slowdown is caught", code, out, True, ["match simulation", "+50.0%"])
+    # benchmarks: one slow process on either side is the machine, not the change
+    slow = lambda n, *v: [write(d, "%s%d.json" % (n, i), {"motion_us_per_frame_22_players": x}) for i, x in enumerate(v)]
+    code, out = run([cb, "--base-perf", *slow("mb", 367, 368, 371), "--head-perf", *slow("mh", 377, 448, 446),
+                     "--base-gameplay", base, "--head-gameplay", base])
+    expect("benchmarks: slow processes alone pass", code, out, False)
+    # benchmarks: 12% slower in every process does not
+    code, out = run([cb, "--base-perf", *slow("mb", 367, 448, 371), "--head-perf", *slow("mh", 412, 502, 415),
+                     "--base-gameplay", base, "--head-gameplay", base])
+    expect("benchmarks: a slowdown in every process is caught", code, out, True, ["motion matching", "+12.3%"])
+    # benchmarks: over the 60 fps budget although within 10% of the base
+    code, out = run([cb, "--base-perf", *slow("mb", 590, 600, 600), "--head-perf", *slow("mh", 630, 640, 640),
+                     "--base-gameplay", base, "--head-gameplay", base])
+    expect("benchmarks: going over the 60 fps budget is caught", code, out, True, ["motion matching", "budget"])
     # benchmarks: identical head and base passes
     code, out = run([cb, "--base-gameplay", base, "--head-gameplay", base])
     expect("benchmarks: unchanged head passes", code, out, False)
