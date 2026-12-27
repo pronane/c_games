@@ -1356,7 +1356,8 @@ static void keeperGoes(AnimState *s, int team, int idx, float dt)
         hands = Vector3RotateByAxisAngle(hands, (Vector3){ 0, 1, 0 }, face);
         tx = Clamp(-hands.x, -0.9f, 0.9f);
         tz = Clamp(s->saveZ - hands.z - p->z, -1.7f, 1.7f);
-        u = am_smoothstep((s->saveT + fminf(s->saveLead, 0.42f)) / fminf(s->saveLead, 0.42f));
+        u = Clamp((s->saveT + s->saveLead) / s->saveLead, 0.0f, 1.0f);
+        u = Lerp(u, am_smoothstep(u), 0.45f);       /* off at once, and nobody covers ground faster than he can push */
     } else {
         tx = -dir * SAVE_FRONT;
         tz = Clamp(s->saveZ - p->z, -1.15f, 1.15f);
@@ -3145,6 +3146,7 @@ static float updatePoseBlend(AnimState *s, int clip, float t, float dt)
     int loco = (clip == C_RUN || clip == C_JOG || clip == C_IDLE || clip == C_RUN_BALL ||
                 clip == C_KEEPER_IDLE || clip == C_KEEPER_READY || clip == C_SIDESTEP);
     float blendTime = loco ? ((s->prevClip == C_IDLE || clip == C_IDLE) ? 0.40f : 0.24f) : 0.12f;
+    if (saveDives(s) && s->saveT < 0.0f) blendTime = 0.34f;      /* down into the dive, not dropped there */
     int clipChanged = (clip != s->clip);
     if (clipChanged) {
         s->prevClip = s->clip; s->prevT = s->t; s->blend = 0.0f;

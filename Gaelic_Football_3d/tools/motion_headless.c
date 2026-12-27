@@ -2438,15 +2438,15 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         { "kickout_tee", 0, 0, GAME_ACT_KICKOUT, GAME_RESTART_KICKOUT, 0 }, { "kickout_grass", 1, 0, GAME_ACT_KICKOUT, GAME_RESTART_KICKOUT, 0 },
         { "keeper_set", 0, 0, GAME_ACT_NONE, 0, 0 },
         { "save_catch", 0, 0, GAME_ACT_NONE, 0, 0 }, { "save_high", 0, 0, GAME_ACT_NONE, 0, 0 }, { "save_low", 0, 0, GAME_ACT_NONE, 0, 0 },
-        { "save_dive_low_left", 0, 0, GAME_ACT_NONE, 0, 0 }, { "save_dive_low_right", 0, 0, GAME_ACT_NONE, 0, 0 },
-        { "save_dive_high_left", 0, 0, GAME_ACT_NONE, 0, 0 }, { "save_dive_high_right", 0, 0, GAME_ACT_NONE, 0, 0 },
+        { "dive_low_left", 0, 0, GAME_ACT_NONE, 0, 0 }, { "dive_low_right", 0, 0, GAME_ACT_NONE, 0, 0 },
+        { "dive_high_left", 0, 0, GAME_ACT_NONE, 0, 0 }, { "dive_high_right", 0, 0, GAME_ACT_NONE, 0, 0 },
         { "block_kick", 0, 5, GAME_ACT_NONE, 0, 0 },
     };
     /* the shot each save is for: across the goal to his right (his left is the other way), how high, and whether he holds it */
     static const struct { const char *name; float across, high; int held; } shots[] = {
         { "save_catch", 0.05f, 1.55f, 1 }, { "save_high", 0.25f, 2.35f, 1 }, { "save_low", 0.05f, 0.35f, 1 },
-        { "save_dive_low_left", -2.7f, 0.40f, 0 }, { "save_dive_low_right", 2.7f, 0.40f, 0 },
-        { "save_dive_high_left", -2.6f, 1.80f, 0 }, { "save_dive_high_right", 2.6f, 1.80f, 0 },
+        { "dive_low_left", -2.7f, 0.40f, 0 }, { "dive_low_right", 2.7f, 0.40f, 0 },
+        { "dive_high_left", -2.6f, 1.80f, 0 }, { "dive_high_right", 2.6f, 1.80f, 0 },
     };
     const float dt = 1.0f / 60.0f;
     FILE *f;
