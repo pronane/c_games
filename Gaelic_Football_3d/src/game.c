@@ -2047,7 +2047,7 @@ static void award_penalty(GameState *game, int team)
  * right-footed one, so the ball curls in. In front of the posts, or too far out, whoever is nearest. */
 #define FREE_FROM 47.0f             /* metres from goal */
 #define FREE_WIDE 5.0f              /* metres to the side before the foot matters */
-#define FREE_FETCH 34.0f            /* metres a taker will come: he has to be there in six seconds */
+#define FREE_FETCH 42.0f            /* metres a taker will come */
 static int free_taker(const GameState *game, int team, float x, float z)
 {
     float off = (z - GAME_PITCH_WIDTH * 0.5f) * (team == 0 ? 1.0f : -1.0f), best = FREE_FETCH * FREE_FETCH;
@@ -4449,7 +4449,7 @@ static void hold_the_ring(GameState *game)
         for (i = 0; i < GAME_TEAM_SIZE; i++) {
             GamePlayer *p = &game->players[team][i];
             float x = p->x - game->ball.x, z = p->z - game->ball.z, d = am_hypotf(x, z), was = am_hypotf(p->last_x - game->ball.x, p->last_z - game->ball.z);
-            if (p->off || (team == taker && i == game->ball_player) || was < GAME_KICKOUT_ARC_RADIUS || d >= GAME_KICKOUT_ARC_RADIUS || d < 1.0f) continue;
+            if (p->off || (team == taker && (i == game->ball_player || i == game->restart_walk_player)) || was < GAME_KICKOUT_ARC_RADIUS || d >= GAME_KICKOUT_ARC_RADIUS || d < 1.0f) continue;
             p->x = clampf(game->ball.x + x / d * GAME_KICKOUT_ARC_RADIUS, 1.0f, GAME_PITCH_LENGTH - 1.0f);
             p->z = clampf(game->ball.z + z / d * GAME_KICKOUT_ARC_RADIUS, 1.0f, GAME_PITCH_WIDTH - 1.0f);
         }
