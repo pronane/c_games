@@ -56,6 +56,18 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.55: motion recipes, the main copy of a move that has to meet the ball
+
+`motion_recipes/gaelic_strikes.json` holds the timings and places of the Gaelic kicks: out of the hands, a free, a low
+shot, off the grass and off a tee. A clip plays the same way every time. A recipe is fitted by the game to its own ball,
+player and foot, frame by frame.
+
+* Change a kick here, run the build script named in the file, and every game that uses the recipe has the change.
+* Each track is a list of `[seconds from contact, x, y, z]` keys with a line saying what it is. `numbers` holds the
+  run-ups, distances and drop times.
+* The `gf_*` clips are the same moves already fitted to one player and one ball, for a game that only plays clips.
+  Export and import them again after changing a recipe (v11.54 below).
+
 ## New in v11.54: kicks, hand-passes and a keeper's stance worked out in the Gaelic game (fed back from Gaelic)
 
 The Gaelic game now draws its hand-pass, kicks, frees, kick-outs and goalkeeper's set position from the GAA skill cards

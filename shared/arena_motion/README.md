@@ -296,3 +296,17 @@ established. The existing struct API and Python reference remain available;
 hip volume, toes and fingers. They are worked out from the finished main pose each frame, after IK, so they follow any clip. Joints are found
 by name (see `arena_motion.h`), and a rig without them is left alone. This is presentation only and never feeds the simulation. Hurling uses
 it with 62 joints, 44 of them driven here. `sprite_forge/sforge/herofit.py` builds matching meshes.
+
+## Fitting a move to the ball
+
+`body_pose.h` (header only, pure C99, the companion of `run_gait.h` and `jump_arc.h`) puts a hand, a foot or the whole
+trunk where a move needs it on top of any clip: `arena_solve_limb`, `arena_place_foot` (the knee bends one way, the leg
+keeps its length), `arena_ankle_swing` (loose until the strike, firm on it), `arena_wrist_trail` and
+`arena_upright_body`. Fill an `ArenaRig` with your skeleton's bones. Include it after `raylib.h` and it uses raylib's own
+`Vector3`, `Quaternion` and `Transform`.
+
+`strike_moves.h` holds the Gaelic kicks as places in time: read one with `ARENA_TRACK_AT(ARENA_FREE_FOOT, t)`. It is
+generated. The main copy is `sprite_forge/motion_recipes/gaelic_strikes.json`: change it there, then run
+`python3 shared/arena_motion/build_strike_moves.py`. A game that is not in C can read the JSON itself.
+
+Tests: `tests/body_pose_tests.c` and `tests/test_strike_moves.py` (both in `make -C Gaelic_Football_3d test`).
