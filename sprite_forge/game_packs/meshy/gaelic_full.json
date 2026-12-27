@@ -320,7 +320,8 @@
    "duration": 2.5,
    "loop": false,
    "library": "jump",
-   "prompt": "A Gaelic football player runs forward three steps, jumps off one foot at the back post and palms a high ball down into the goal with one open hand above his head, then lands on both feet and jogs on."
+   "prompt": "A Gaelic football player runs forward three steps, jumps off one foot at the back post and palms a high ball down into the goal with one open hand above his head, then lands on both feet and jogs on.",
+   "mode": "prime"
   },
   "wrestle_ground": {
    "category": "Contact",

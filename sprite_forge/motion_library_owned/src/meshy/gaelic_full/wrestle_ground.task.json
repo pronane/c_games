@@ -1,0 +1,10 @@
+{
+ "id": "01a2b980-55c8-71b3-8196-ca1803528688",
+ "status": "SUCCEEDED",
+ "consumed_credits": 10,
+ "created_at": 1798408526244,
+ "finished_at": 1798408551083,
+ "prompt": "A Gaelic football player drops to his knees on a loose ball, wraps both arms around it against his chest and wrestles for it, twisting his shoulders hard from side to side, then pulls it free and gets up on one knee.",
+ "duration": 3.0,
+ "mode": "prime"
+}

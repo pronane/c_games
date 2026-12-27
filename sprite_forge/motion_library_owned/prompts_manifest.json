@@ -2537,6 +2537,14 @@
    "prompt": "An ice hockey player takes a slap shot: both hands on the stick, knees bent, bends forward from the waist, swings the stick back to hip height and then hard down and forward along the ground, hands low in front of the thighs at impact, following through low. One shot.",
    "source_url": "https://www.meshy.ai (Text to Motion)",
    "licence": "LicenseRef-Owned-Meshy"
+  },
+  "mz_gaelic_palm_goal.json": {
+   "generator": "meshy text-to-motion (Sprite Forge forge.py meshy)",
+   "move": "palm_goal",
+   "prompt_file": "game_packs/meshy/gaelic_full.json",
+   "prompt": "A Gaelic football player runs forward three steps, jumps off one foot at the back post and palms a high ball down into the goal with one open hand above his head, then lands on both feet and jogs on.",
+   "source_url": "https://www.meshy.ai (Text to Motion)",
+   "licence": "LicenseRef-Owned-Meshy"
   }
  },
  "updated_by": "tools/check_library_provenance.py --write-manifest"

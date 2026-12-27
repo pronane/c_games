@@ -281,7 +281,6 @@
    "name": "hand_pass",
    "library": "pass",
    "prefer": [
-    "gf_hand_pass_right",
     "gaa_hand_pass",
     "punch_straight",
     "mz_gaelic_hand_pass"
@@ -294,7 +293,7 @@
     "hit_start": -1,
     "hit_end": -1,
     "ball_contact": -1,
-    "throw_release": 2,
+    "throw_release": 3,
     "shoot": -1,
     "reload": -1,
     "footsteps": []
@@ -374,7 +373,6 @@
    "name": "shoot_goal",
    "library": "shoot",
    "prefer": [
-    "gf_low_shot_right",
     "soccer_kick",
     "mz_gaelic_shoot_goal"
    ],
@@ -778,7 +776,6 @@
    },
    "desc": "",
    "prefer": [
-    "gf_save_catch",
     "keeper_catch"
    ]
   },
@@ -800,7 +797,6 @@
    },
    "desc": "",
    "prefer": [
-    "gf_dive_low_left",
     "keeper_dive_left",
     "dive_left"
    ]
@@ -823,7 +819,6 @@
    },
    "desc": "",
    "prefer": [
-    "gf_dive_low_right",
     "keeper_dive_right",
     "dive_right"
    ]
@@ -1166,6 +1161,27 @@
    ]
   },
   {
+   "name": "palm_goal",
+   "library": "jump",
+   "frames": 10,
+   "fps": 12,
+   "loop": false,
+   "category": "Shooting",
+   "events": {
+    "hit_start": -1,
+    "hit_end": -1,
+    "ball_contact": 5,
+    "throw_release": -1,
+    "shoot": -1,
+    "reload": -1,
+    "footsteps": []
+   },
+   "desc": "A Gaelic football player runs forward three steps, jumps off one foot at the back post and palms a high ball down into t",
+   "prefer": [
+    "mz_gaelic_palm_goal"
+   ]
+  },
+  {
    "name": "shoulder_charge",
    "library": "walk",
    "frames": 8,
@@ -1335,6 +1351,24 @@
    ]
   },
   {
+   "name": "wrestle_ground",
+   "library": "kick",
+   "frames": 12,
+   "fps": 12,
+   "loop": false,
+   "category": "Contact",
+   "events": {
+    "hit_start": -1,
+    "hit_end": -1,
+    "ball_contact": -1,
+    "throw_release": -1,
+    "shoot": -1,
+    "reload": -1,
+    "footsteps": []
+   },
+   "desc": "A Gaelic football player drops to his knees on a loose ball, wraps both arms around it against his chest and wrestles fo"
+  },
+  {
    "name": "kickout_long",
    "library": "kick",
    "frames": 14,
@@ -1495,7 +1529,7 @@
    "events": {
     "hit_start": -1,
     "hit_end": -1,
-    "ball_contact": 8,
+    "ball_contact": 6,
     "throw_release": -1,
     "shoot": -1,
     "reload": -1,
