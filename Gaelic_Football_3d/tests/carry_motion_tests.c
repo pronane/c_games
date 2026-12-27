@@ -339,7 +339,7 @@ static void nobody_teleports_at_restarts(void)
             waited = 0.0f;
             for (k = 0; k < GAME_TEAM_SIZE; k++) {
                 const GamePlayer *b = &was.players[1 - was.ball_team][k];
-                if (was.restart_type != GAME_RESTART_PENALTY && !b->off &&
+                if (was.restart_type != GAME_RESTART_PENALTY && !b->off && k != game_stands_in(&was) &&     /* he is there on purpose, and pays for it: standing_in_at_a_free() */
                     hypotf(b->x - was.ball.x, b->z - was.ball.z) < GAME_KICKOUT_ARC_RADIUS - 0.5f) close_in++;
             }
         }
@@ -701,6 +701,39 @@ static void kicks_are_stretched_for(void)
     check(dives >= 10 && dives <= 150 && got_in_play >= 2, "it happens in a match, and not every minute");
 }
 
+/* Now and again a man does not go back from a free out the field. If it hits him the free is taken 50 m further on. */
+static void standing_in_at_a_free(void)
+{
+    static GameState g;
+    int m, ticks, frees = 0, stood = 0, hit = 0, forward = 0, wrong = 0;
+    for (m = 0; m < 60; m++) {
+        int was = 0, side = -1;
+        float from = 0.0f;
+        GameEvent ev = GAME_EVENT_NONE;
+        game_init(&g);
+        g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1; g.human_team[0] = 0;
+        game_start_half(&g, 1);
+        g.rng = 1000u + 7919u * (unsigned)m;
+        for (ticks = 0; ticks < 36000; ticks++) {
+            int now;
+            game_update_two(&g, 0, 0, 1.0f / 60.0f);
+            now = g.restart_pending && g.restart_type == GAME_RESTART_FREE;
+            frees += now && !was;
+            stood += now && !was && g.too_close;
+            was = now;
+            if (g.event == GAME_EVENT_KICK_BLOCKED && ev != GAME_EVENT_KICK_BLOCKED && g.too_close_call > 0.0f) { hit++; from = g.kick_origin_x; side = g.last_release_team; }
+            if (g.event == GAME_EVENT_TOO_CLOSE && ev != GAME_EVENT_TOO_CLOSE) {
+                forward++;
+                wrong += g.event_team != side || (g.ball.x - from) * (side ? -1.0f : 1.0f) < 20.0f || g.too_close;
+            }
+            ev = g.event;
+        }
+    }
+    printf("standing in at a free: %d of %d, hit %d, brought forward %d\n", stood, frees, hit, forward);
+    check(stood >= 5 && stood * 4 < frees, "now and again");
+    check(hit > 0 && hit <= stood && forward == hit && wrong == 0, "and it costs him fifty metres when it hits him");
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -719,6 +752,7 @@ int main(void)
     frees_curl_off_the_boot();
     kicks_are_blocked();
     kicks_are_stretched_for();
+    standing_in_at_a_free();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }

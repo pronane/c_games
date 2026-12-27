@@ -91,6 +91,7 @@ typedef enum GameEvent {
     GAME_EVENT_HAND_GOAL,       /* Rule 4.13: put in the net from the hand, free out */
     GAME_EVENT_MARK_EXPIRED,    /* Rule 4.16: more than 15 s over a mark, free the other way */
     GAME_EVENT_KICK_BLOCKED,    /* a defender got his hands to the kick as it left the boot; event_team is his */
+    GAME_EVENT_TOO_CLOSE,       /* he had not gone back from the free and it hit him: brought forward 50m */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -332,6 +333,8 @@ typedef struct GameState {
     float restart_walk_facing;                      /* which way he will face, +1 or -1 along the pitch */
     float restart_wait;     /* seconds since the whistle */
     int restart_clear;      /* 1 once everyone else is far enough away */
+    int too_close;          /* the opponent who has not gone back from this free, counted from 1 */
+    float too_close_call;   /* s until the whistle, once the kick has come off him */
     int kick_clean;         /* kicked, and no team-mate has touched it since: eligible for 2 pts (Rule 3.1) */
     float kick_origin_x, kick_origin_z;
     int kick_no_two;        /* 45s are worth one point */
@@ -508,6 +511,8 @@ int game_kick_stretcher(const GameState *game, int kicking_team, int kicker);
 void game_stretch_point(const GameState *game, int kicking_team, int kicker, float *x, float *z);
 int game_stretch_gets_it(const GameState *game, int kicking_team, int kicker, int blocker);
 /* How far in front of the kicker's boot his palms meet it: at arm's length, not off his body. */
+/* The opponent standing in too close at a free that is being kicked, or -1. */
+int game_stands_in(const GameState *game);
 float game_block_ahead(const GameState *game, int kicking_team, int kicker, int blocker);
 int game_in_small_rectangle(int defending_team, float x, float z);
 void game_set_teams(GameState *game, int home_team, int away_team, int starting_player);
