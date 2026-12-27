@@ -64,7 +64,7 @@ static void on_release(const GameState *g, int team, int player, int action, voi
             else if (before.type == GAME_RESTART_PENALTY) {
                 if (t != team && i == 0) look(KEEPER_LINE, fabsf(p->x - (team == 0 ? LONG : 0.0f)) > 0.6f);
                 else look(PENALTY_ROOM, near || fabsf(p->x - (team == 0 ? LONG : 0.0f)) < 19.9f);
-            } else look(FREE_ROOM, near);
+            } else look(FREE_ROOM, near && !(t != team && i == game_stands_in(g)));     /* he has been seen: if it hits him it goes on 50 m */
         }
     if (before.type == GAME_RESTART_KICKOUT)
         look(KICK_OUT_SPOT, gap(last.x, last.z, team == 0 ? 20.0f : LONG - 20.0f, WIDE * 0.5f) > 1.0f);

@@ -387,6 +387,7 @@ typedef struct {
     float blockOn;                  /* down in front of a kick with both hands */
     Vector3 blockAt;                /* where his palms meet it, world */
     float blockT;                   /* seconds since the boot struck it */
+    int blockStand;                 /* standing in at a free: upright, arms up, and it comes off him */
     int blockStep;                  /* from the side of the kicker: game_kick_stretcher() with dive_step */
     int blockLead, blockGot;        /* the side the ball is on, 0 his left; and whether he gets it */
     int saveOn, saveSide, saveGot;  /* and going for one: KeeperSave, 1 to his left or -1, 1 once he holds it */
@@ -4180,6 +4181,24 @@ static void blockGoes(AnimState *s, int team, int idx, float dt)
     int on = 0;
     float most = 3.6f * dt, d;
     if (idx == 0 || !useMeshy || !haveModel || boneSpine1 < 0) return;
+    if (game_stands_in(&game) == idx && 1 - team == (game.restart_pending ? game_restart_team(&game) : game.last_release_team)) {
+        const GamePlayer *o = &game.players[1 - team][game.restart_pending && game.ball_team == 1 - team ? game.ball_player : game.last_release_player];
+        float left = game_action_contact(GAME_ACT_FREE_KICK) - o->action_time;
+        if (game.restart_pending && o->action == GAME_ACT_FREE_KICK && left < 0.30f) {      /* hands up as he kicks */
+            float d = fmaxf(hypotf(p->x - o->x, p->z - o->z) - 0.45f, 0.5f), l = fmaxf(hypotf(o->release_dx, o->release_dz), 0.1f), t = d / fmaxf(o->release_speed, 5.0f);
+            s->blockStand = 1; s->blockT = 0.0f; s->blockLead = 0;
+            s->blockAt = W(o->x + o->release_dx / l * d, Clamp(GAME_BALL_REST + 0.17f + o->release_lift * t - 0.5f * GAME_BALL_GRAVITY * t * t, 0.7f, 2.45f), o->z + o->release_dz / l * d);
+            on = 1;
+        } else if (!game.restart_pending && s->blockStand) {
+            s->blockGot = game.too_close_call > 0.0f;
+            if (s->blockGot) s->blockT += dt;
+            on = game.too_close_call <= 0.0f || s->blockT < 0.30f;
+        }
+        s->blockOn = Clamp(s->blockOn + (on ? dt / 0.20f : -dt / 0.36f), 0.0f, 1.0f);
+        return;
+    }
+    if (s->blockStand && s->blockOn > 0.0f) { s->blockOn = fmaxf(0.0f, s->blockOn - dt / 0.36f); return; }
+    s->blockStand = 0;
     if (p->action == GAME_ACT_DIVE && p->dive_step && p->dive_at) {       /* across from the side of him, and down to it with both hands */
         const GamePlayer *o = &game.players[1 - team][p->dive_at - 1];
         float left = game_action_contact(GAME_ACT_KICK) - o->action_time, x, z, l = fmaxf(hypotf(o->release_dx, o->release_dz), 0.1f), dx = p->release_dx, dz = p->release_dz, tx, tz;
@@ -4248,14 +4267,16 @@ static void blockKick(AnimState *s)
     still = w * (1.0f - 0.6f * am_smoothstep((s->speed - 3.0f) / 2.5f));      /* flat out, his legs keep going */
     ball = Vector3Subtract(s->blockAt, W(p->x + s->freeX, 0, p->z + s->freeZ));
     ball = Vector3Scale(Vector3RotateByAxisAngle(ball, (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / size);
-    if (!s->blockGot) ball = Vector3Add(ball, (Vector3){ -sx * 0.20f, -0.16f, -0.06f });
-    squareUp(s, 0.66f, w);
+    if (!s->blockGot && !s->blockStand) ball = Vector3Add(ball, (Vector3){ -sx * 0.20f, -0.16f, -0.06f });
+    squareUp(s, s->blockStand ? 0.86f : 0.66f, w);
     for (side = 0; side < 2; side++) {      /* a long step to the side the ball is on */
         float fx = side ? -1.0f : 1.0f;
         Vector3 foot = side == s->blockLead ? (Vector3){ fx * 0.24f, 0.095f, 0.38f } : (Vector3){ fx * 0.14f, 0.16f, -0.46f };
-        moveFoot(s, side == 0, foot, side == s->blockLead ? 0.05f : 0.70f, fx * 0.18f, fx * 0.12f, 0.0f, NULL, still);
+        if (s->blockStand) foot = (Vector3){ fx * 0.20f, 0.095f, side ? -0.10f : 0.10f };
+        moveFoot(s, side == 0, foot, s->blockStand ? 0.0f : side == s->blockLead ? 0.05f : 0.70f, fx * 0.18f, fx * 0.12f, 0.0f, NULL, still);
     }
-    uprightBody(s, 0.82f, -sx * 0.22f, sx * 0.60f, 0.10f, w);
+    if (s->blockStand) uprightBody(s, 0.10f, 0.0f, 0.0f, 0.05f, w);
+    else uprightBody(s, 0.82f, -sx * 0.22f, sx * 0.60f, 0.10f, w);
     chest = Vector3Lerp(s->pose[boneArmUL].translation, s->pose[boneArmUR].translation, 0.5f);
     out = Vector3Normalize(Vector3Subtract(ball, chest));       /* both arms go this way, side by side */
     across = Vector3Normalize(Vector3CrossProduct((Vector3){ 0, 1, 0 }, out));
@@ -4271,7 +4292,7 @@ static void blockKick(AnimState *s)
         to = Vector3Add(Vector3Subtract(ball, Vector3Scale(out, BALL_R + 0.034f)), Vector3Scale(across, hx * 0.085f));
         to = Vector3Subtract(to, Vector3Scale(fingers, 0.080f));
         if (Vector3Distance(shoulder, to) < arm)        /* and the arm straight, whatever is left over */
-            to = Vector3Add(shoulder, Vector3Scale(Vector3Normalize(Vector3Subtract(to, shoulder)), Lerp(Vector3Distance(shoulder, to), arm, s->blockGot ? 0.0f : 0.7f)));
+            to = Vector3Add(shoulder, Vector3Scale(Vector3Normalize(Vector3Subtract(to, shoulder)), Lerp(Vector3Distance(shoulder, to), arm, s->blockGot || s->blockStand ? 0.0f : 0.7f)));
         solveArm(s->pose, upper[side], lower[side], hand[side], -1, Vector3Lerp(before.translation, to, w), (Vector3){ hx * 0.5f, -0.6f, -0.2f }, to);
         orientHand(s->pose, hand[side], hx, s->pose[hand[side]].translation, fingers, back);
         s->pose[hand[side]].rotation = QuaternionSlerp(before.rotation, s->pose[hand[side]].rotation, w);
@@ -5964,6 +5985,7 @@ static BcEventKind directorKind(GameEvent ev)
     case GAME_EVENT_ILLEGAL_BOUNCE:
     case GAME_EVENT_ADVANTAGE_CALLBACK:
     case GAME_EVENT_DISSENT:         return BC_EVENT_SET_PIECE;
+    case GAME_EVENT_TOO_CLOSE:       return BC_EVENT_SET_PIECE;
     case GAME_EVENT_HIGH_FIELD:
     case GAME_EVENT_ADVANCED_MARK:
     case GAME_EVENT_KICKOUT_MARK:
@@ -7794,7 +7816,9 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_HAND_GOAL: commentarySay(ev, "It's in the net, but from the hand - no goal. Free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_MARK_EXPIRED: commentarySay(ev, "Fifteen seconds gone on the mark - free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_SQUARE_BALL: commentarySay(ev, "Square ball - attacker inside the small rectangle, free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
-    case GAME_EVENT_KICK_BLOCKED: commentarySay(ev, "Blocked! Brilliant defending from %s, down on the boot.", T); sfxPlay(SND_CHEER, 0.7f); break;
+    case GAME_EVENT_TOO_CLOSE: commentarySay(ev, "He never went back from it! The free is brought forward fifty metres."); sfxPlay(SND_WHISTLE_DOUBLE, 0.8f); sfxPlay(SND_OOH, 0.6f); break;
+    case GAME_EVENT_KICK_BLOCKED: if (game.too_close_call > 0.0f) { commentarySay(ev, "Straight into the man in front of him!"); break; }
+        commentarySay(ev, "Blocked! Brilliant defending from %s, down on the boot.", T); sfxPlay(SND_CHEER, 0.7f); break;
     case GAME_EVENT_KEEPER_SAVE: commentarySay(ev, "What a save by the %s goalkeeper!", T); sfxPlay(SND_ROAR, 0.55f); crowdSurge(0.5f, 2.0f); break;
     case GAME_EVENT_POST_HIT: commentarySay(ev, "Off the woodwork! Back out into play."); sfxPlay(SND_OOH, 0.65f); break;
     case GAME_EVENT_PENALTY: commentarySay(ev, "Penalty to %s!", T); sfxPlay(SND_WHISTLE_DOUBLE, 0.9f); crowdSurge(0.7f, 4.0f); break;

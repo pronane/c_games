@@ -107,6 +107,8 @@ like the CPU is glued to your back. It does not change the renderer to another e
   (`beside_the_kick`, `stretchGoes`). Under one a match.
 - **Hand-offs.** A kicker with a man close on the side of his standing foot often holds him off with his free hand first
   (`hand_off`, `holdOff`), which costs that man the block.
+- **Too close at a free.** Out the field, about one free in twelve has an opponent who has not gone back (`who_stands_in`).
+  If the kick comes off him the free is brought forward 50 m (`GAME_EVENT_TOO_CLOSE`).
 - **Reactions.** Arms up for a goal, one arm for a two-pointer, hands on the head for a miss or a save, an appeal against a
   free and a hand up for the ball (`reactBody`), from the waist up so that he goes on running.
 - **Goalkeepers** set themselves when the ball is within about 55 m: tall, feet narrow, on their toes, hands at the
