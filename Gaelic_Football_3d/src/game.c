@@ -859,7 +859,7 @@ static void beside_the_kick(GameState *game, int team, int index, float delta_ti
         if (o->off || d > HAND_OFF_REACH || d < 0.2f || wide > -0.25f || ahead > 1.0f || ahead < -0.8f) continue;
         if (o->action != GAME_ACT_NONE && o->action != GAME_ACT_TACKLE) continue;
         if (!p->shielding && mark / 11u % 100u >= 75u) continue;
-        shove(o, x / d, z / d, 2.6f);
+        shove(o, x / d, z / d, 2.0f);
         p->hand_off = i + 1;
         break;
     }
@@ -909,6 +909,7 @@ static int block_kick(GameState *game, int team, int index)
     if (across >= 0) {          /* and it goes on the way he was going, clear of him */
         const GamePlayer *o = &game->players[def][across];
         back *= 0.25f;
+        p->vel_x *= 0.25f; p->vel_z *= 0.25f;       /* there is a man across his path: he pulls up */
         side = (fabsf(side) + 0.6f) * ((o->release_dz * p->release_dx - o->release_dx * p->release_dz) * (team == 0 ? 1.0f : -1.0f) > 0.0f ? 1.0f : -1.0f);
     }
     game->ball.x = across >= 0 ? x : p->x + p->release_dx / l * ahead;
@@ -4356,6 +4357,22 @@ static void update_tackles(GameState *game, float delta_time)
         }
 }
 
+/* Also after the inertia pass: a man running past a dead ball is not carried inside the 13 m by his own momentum. He was
+ * outside it, so he slides along it. */
+static void hold_the_ring(GameState *game)
+{
+    int team, i, taker = game_restart_team(game);
+    if (!staged_restart(game) || !game->restart_pending || !game->restart_clear || taker < 0 || game->restart_type == GAME_RESTART_PENALTY) return;
+    for (team = 0; team < 2; team++)
+        for (i = 0; i < GAME_TEAM_SIZE; i++) {
+            GamePlayer *p = &game->players[team][i];
+            float x = p->x - game->ball.x, z = p->z - game->ball.z, d = am_hypotf(x, z), was = am_hypotf(p->last_x - game->ball.x, p->last_z - game->ball.z);
+            if (p->off || (team == taker && i == game->ball_player) || was < GAME_KICKOUT_ARC_RADIUS || d >= GAME_KICKOUT_ARC_RADIUS || d < 1.0f) continue;
+            p->x = clampf(game->ball.x + x / d * GAME_KICKOUT_ARC_RADIUS, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+            p->z = clampf(game->ball.z + z / d * GAME_KICKOUT_ARC_RADIUS, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+        }
+}
+
 /* After the inertia pass, which would otherwise smooth a knock away. */
 static void apply_shoves(GameState *game, float delta_time)
 {
@@ -7286,6 +7303,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
     update_scramble(game, delta_time);
     apply_running_inertia(game, delta_time);
     apply_shoves(game, delta_time);
+    hold_the_ring(game);
     if (!game->restart_pending) resolve_player_collisions(game);
     last_three_stay(game);
 
