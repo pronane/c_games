@@ -493,6 +493,9 @@ void game_apply_match_settings(GameState *game, const GaaMatchSettings *settings
 int game_tackle_call(float cx, float cz, float fx, float fz,
                      float tx, float tz, float tfx, float tfz);
 float game_distance_to_goal(int team, float x, float z);
+/* A shot on its way at `team`'s goal, under the bar and between the posts: when it reaches the goalkeeper and where.
+ * It only looks ahead; the drawing uses it to have him move before the ball is there. */
+int game_shot_at_keeper(const GameState *game, int team, float *time, float *at_z, float *at_height);
 int game_in_small_rectangle(int defending_team, float x, float z);
 void game_set_teams(GameState *game, int home_team, int away_team, int starting_player);
 void game_select_player(GameState *game, int player_index);
