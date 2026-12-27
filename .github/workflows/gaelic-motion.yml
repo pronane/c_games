@@ -4,6 +4,7 @@ on:
     paths:
       - 'Gaelic_Football_3d/**'
       - 'shared/arena_motion/**'
+      - 'sprite_forge/motion_recipes/**'
       - 'shared/sports_core/**'
       - 'tools/check_make_deps.py'
       - 'tools/test_check_make_deps.py'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'Gaelic_Football_3d/**'
       - 'shared/arena_motion/**'
+      - 'sprite_forge/motion_recipes/**'
       - 'shared/sports_core/**'
       - 'tools/check_make_deps.py'
       - 'tools/test_check_make_deps.py'
