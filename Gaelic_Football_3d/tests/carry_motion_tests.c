@@ -607,11 +607,15 @@ static void kicks_are_blocked(void)
             d->facing_x = -dir; d->facing_z = 0.0f;
             g.ball_team = side; g.ball_player = 10; g.ball.in_flight = 0; g.ball.x = k->x; g.ball.z = k->z;
             k->action = GAME_ACT_KICK; k->action_released = 0; k->action_time = game_action_contact(GAME_ACT_KICK) - 0.001f;
-            k->release_dx = dir; k->release_dz = 0.0f; k->release_speed = 26.0f; k->release_lift = 8.0f; k->release_curve = 0.0f; k->release_event = GAME_EVENT_KICKED;
+            k->release_dx = dir; k->release_dz = 0.0f; k->release_speed = 24.0f + 0.13f * (float)seed; k->release_lift = 7.0f + 0.05f * (float)seed; k->release_curve = 0.0f; k->release_event = GAME_EVENT_KICKED;
             r = game_kick_blocker(&g, side, 10);
             check(r == (where[w].can ? 5 : -1), "the man in the way of the kick is the one who can block it");
+            r = game_kick_is_blocked(&g, side, 10, r);
             for (t = 0; t < 3 && g.event != GAME_EVENT_KICK_BLOCKED; t++) game_update_two(&g, 0, 0, 1.0f / 60.0f);
+            check(r == (g.event == GAME_EVENT_KICK_BLOCKED), "what the drawing was told is what happens");
             if (g.event != GAME_EVENT_KICK_BLOCKED) continue;
+            check(fabsf(g.ball.velocity_z) > 1.8f, "it goes off to a side, not back where it came from");
+            check((d->x - g.ball.x) * dir > 0.15f, "off his hands, out in front of him");
             blocked++;
             loose += g.ball_team < 0 && g.ball.velocity_x * dir < 0.0f && g.last_touch_team == 1 - side && g.event_team == 1 - side;
         }

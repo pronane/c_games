@@ -766,25 +766,46 @@ int game_kick_blocker(const GameState *game, int kicking_team, int kicker)
     }
     return found;
 }
-/* A kick in play with a man down in front of it: off his hands, and loose. */
+static unsigned kick_mark(const GamePlayer *p, int kicker)
+{
+    unsigned h = (unsigned)(fabsf(p->release_dz) * 8191.0f) * 2654435761u;
+    h ^= (unsigned)(fabsf(p->release_dx) * 8191.0f) * 2246822519u + (unsigned)(p->release_speed * 64.0f) * 3266489917u;
+    h ^= (unsigned)(p->release_lift * 64.0f) * 668265263u + (unsigned)kicker * 374761393u;
+    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+    return h;
+}
+int game_kick_is_blocked(const GameState *game, int kicking_team, int kicker, int blocker)
+{
+    float chance = BLOCK_CHANCE;
+    if (blocker < 0) return 0;
+    if (human_controls(game, 1 - kicking_team, blocker))       /* the tackle button, as he kicks */
+        chance = game->players[1 - kicking_team][blocker].action == GAME_ACT_TACKLE ? 0.85f : 0.20f;
+    return (float)(kick_mark(&game->players[kicking_team][kicker], kicker) % 1000u) < chance * 1000.0f;
+}
+float game_block_ahead(const GameState *game, int kicking_team, int kicker, int blocker)
+{
+    const GamePlayer *p = &game->players[kicking_team][kicker], *o = &game->players[1 - kicking_team][blocker];
+    float l = fmaxf(am_hypotf(p->release_dx, p->release_dz), 0.1f);
+    return clampf(((o->x - p->x) * p->release_dx + (o->z - p->z) * p->release_dz) / l - 1.0f, 0.70f, 1.30f);
+}
+/* A kick in play with a man in front of it: off the palms of his hands, out in front or away to a side, and loose. */
 static int block_kick(GameState *game, int team, int index)
 {
-    GamePlayer *p = &game->players[team][index], *o;
+    GamePlayer *p = &game->players[team][index];
     int def = 1 - team, i = game_kick_blocker(game, team, index);
-    float l, ahead, chance = BLOCK_CHANCE, side;
-    if (i < 0) return 0;
-    o = &game->players[def][i];
-    if (human_controls(game, def, i)) chance = o->action == GAME_ACT_TACKLE ? 0.85f : 0.20f;       /* the tackle button, as he kicks */
-    if (frand01(game) >= chance) return 0;
+    float l, ahead, back, side;
+    unsigned mark = kick_mark(p, index) / 1000u;
+    if (!game_kick_is_blocked(game, team, index, i)) return 0;
     l = am_hypotf(p->release_dx, p->release_dz);
-    ahead = clampf(((o->x - p->x) * p->release_dx + (o->z - p->z) * p->release_dz) / l - 0.35f, 0.3f, 1.6f);
-    side = gaa_lateral_offset(team, (frand01(game) - 0.5f) * 7.0f);
+    ahead = game_block_ahead(game, team, index, i);
+    back = 1.0f + 0.4f * (float)(mark % 5u);
+    side = gaa_lateral_offset(team, ((mark / 5u) & 1u ? 1.0f : -1.0f) * (2.2f + 0.5f * (float)(mark / 10u % 5u)));
     game->ball.x = p->x + p->release_dx / l * ahead;
     game->ball.z = p->z + p->release_dz / l * ahead;
     game->ball.height = 0.55f;
-    game->ball.velocity_x = -p->release_dx / l * (2.0f + 2.5f * frand01(game));
-    game->ball.velocity_z = -p->release_dz / l * 2.5f + side;
-    game->ball.velocity_y = 2.4f;
+    game->ball.velocity_x = (-p->release_dx * back - p->release_dz * side * (team == 0 ? 1.0f : -1.0f)) / l;
+    game->ball.velocity_z = (-p->release_dz * back + p->release_dx * side * (team == 0 ? 1.0f : -1.0f)) / l;
+    game->ball.velocity_y = 2.0f;
     game->ball.curve = 0.0f;
     game->pickup_delay = 0.30f;
     game->kick_touched = 1;
