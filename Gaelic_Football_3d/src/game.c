@@ -746,6 +746,55 @@ static int may_not_play_again(const GameState *game, int team, int index)
     return game->set_play_taker == index && game->last_release_team == team;
 }
 
+#define BLOCK_REACH 2.3f            /* metres off the kicker */
+#define BLOCK_CHANCE 0.50f          /* he goes down for it with both hands; about half are got */
+int game_kick_blocker(const GameState *game, int kicking_team, int kicker)
+{
+    const GamePlayer *p = &game->players[kicking_team][kicker];
+    float dx = p->release_dx, dz = p->release_dz, l = am_hypotf(dx, dz), best = BLOCK_REACH;
+    int i, found = -1;
+    if (l < 0.1f) return -1;
+    dx /= l; dz /= l;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *o = &game->players[1 - kicking_team][i];
+        float x = o->x - p->x, z = o->z - p->z, ahead = x * dx + z * dz, wide = fabsf(x * dz - z * dx);
+        if (o->off || o->jump_time > 0.0f || o->stumble_time > 0.0f || ahead < 0.4f || ahead >= best || wide > 0.45f + 0.18f * ahead) continue;
+        if (o->action != GAME_ACT_NONE && o->action != GAME_ACT_TACKLE) continue;
+        if (o->facing_x * dx + o->facing_z * dz > -0.2f) continue;       /* he has to be looking at it */
+        best = ahead;
+        found = i;
+    }
+    return found;
+}
+/* A kick in play with a man down in front of it: off his hands, and loose. */
+static int block_kick(GameState *game, int team, int index)
+{
+    GamePlayer *p = &game->players[team][index], *o;
+    int def = 1 - team, i = game_kick_blocker(game, team, index);
+    float l, ahead, chance = BLOCK_CHANCE, side;
+    if (i < 0) return 0;
+    o = &game->players[def][i];
+    if (human_controls(game, def, i)) chance = o->action == GAME_ACT_TACKLE ? 0.85f : 0.20f;       /* the tackle button, as he kicks */
+    if (frand01(game) >= chance) return 0;
+    l = am_hypotf(p->release_dx, p->release_dz);
+    ahead = clampf(((o->x - p->x) * p->release_dx + (o->z - p->z) * p->release_dz) / l - 0.35f, 0.3f, 1.6f);
+    side = gaa_lateral_offset(team, (frand01(game) - 0.5f) * 7.0f);
+    game->ball.x = p->x + p->release_dx / l * ahead;
+    game->ball.z = p->z + p->release_dz / l * ahead;
+    game->ball.height = 0.55f;
+    game->ball.velocity_x = -p->release_dx / l * (2.0f + 2.5f * frand01(game));
+    game->ball.velocity_z = -p->release_dz / l * 2.5f + side;
+    game->ball.velocity_y = 2.4f;
+    game->ball.curve = 0.0f;
+    game->pickup_delay = 0.30f;
+    game->kick_touched = 1;
+    game->kick_clean = 0;
+    game->last_touch_team = def;
+    game->event_team = def;
+    set_event(game, GAME_EVENT_KICK_BLOCKED);
+    return 1;
+}
+
 static void perform_release(GameState *game, int team, int index)
 {
     GamePlayer *player = &game->players[team][index];
@@ -813,6 +862,7 @@ static void perform_release(GameState *game, int team, int index)
     game->event_team = team;
     set_event(game, (GameEvent)player->release_event);
     if (game->on_release) game->on_release(game, team, index, action, game->user);
+    if (game->tactical_ai && action == GAME_ACT_KICK && !is_restart) block_kick(game, team, index);
     sync_selected_player(game);
 }
 
@@ -7088,6 +7138,7 @@ const char *game_event_text(GameEvent event)
         case GAME_EVENT_MARK_EXPIRED: return "Free - too long over the mark";
         case GAME_EVENT_SQUARE_BALL: return "Free - square ball (inside small rectangle)";
         case GAME_EVENT_KEEPER_SAVE: return "Save by the goalkeeper!";
+        case GAME_EVENT_KICK_BLOCKED: return "Blocked!";
         case GAME_EVENT_POST_HIT: return "Off the upright / crossbar!";
         case GAME_EVENT_SHOULDER_BARGE: return "Shoulder barge - ball spills!";
         case GAME_EVENT_ADVANTAGE: return "Advantage - play on!";

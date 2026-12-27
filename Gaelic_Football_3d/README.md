@@ -96,6 +96,11 @@ like the CPU is glued to your back. It does not change the renderer to another e
 - **Kick-outs, 45s and penalties** have a run-up. The far arm goes up high and sweeps out, he plants beside the ball,
   leans away from it and brings the leg round and across. The home keeper kicks off a tee, with a much higher
   follow-through, the away keeper off the grass (`STRIKE_*`, `GROUND_*` and `TEE_FOOT` in `src/main.c`).
+- **Blocks.** A defender in front of a kick and within about two metres goes down on the boot with both hands
+  (`blockKick`). He gets about half of them, and the ball breaks loose (`GAME_EVENT_KICK_BLOCKED`). Yours blocks if you
+  press tackle as the other man kicks.
+- **Reactions.** Arms up for a goal, one arm for a two-pointer, hands on the head for a miss or a save, an appeal against a
+  free and a hand up for the ball (`reactBody`), from the waist up so that he goes on running.
 - **Goalkeepers** set themselves when the ball is within about 55 m: tall, feet narrow, on their toes, hands at the
   waist, head forward (`keeperSet`).
 - **Saves.** The rules settle a save as the ball reaches the goalkeeper; the drawing reads the shot about half a second
