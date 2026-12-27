@@ -778,6 +778,7 @@
    },
    "desc": "",
    "prefer": [
+    "gf_save_catch",
     "keeper_catch"
    ]
   },
@@ -799,6 +800,7 @@
    },
    "desc": "",
    "prefer": [
+    "gf_dive_low_left",
     "keeper_dive_left",
     "dive_left"
    ]
@@ -821,6 +823,7 @@
    },
    "desc": "",
    "prefer": [
+    "gf_dive_low_right",
     "keeper_dive_right",
     "dive_right"
    ]
@@ -1434,6 +1437,7 @@
    },
    "desc": "A Gaelic football player is a goalkeeper jumping to catch a high ball above the head.",
    "prefer": [
+    "gf_save_high",
     "mz_gaelic_gk_catch_high"
    ]
   },

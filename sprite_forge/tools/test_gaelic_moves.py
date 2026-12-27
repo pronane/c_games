@@ -38,7 +38,7 @@ def record(move):
     return json.load(open(os.path.join(OWNED, f"gf_{move}.json"), encoding="utf-8"))
 
 
-check("thirteen moves", len(MOVES) == 13, ", ".join(MOVES))
+check("nineteen moves", len(MOVES) == 19, ", ".join(MOVES))
 for m in MOVES:
     bad = validate_licence(record(m)["licence"])
     check(f"gf_{m} has its licence", not bad, str(bad) if bad else "")
@@ -52,6 +52,16 @@ for m in MOVES:
     rec = record(m)
     at = next(iter(rec["events"].values()))
     ball = rec["ball_track"]
+    if m.startswith(("save", "dive")):
+        close = min(ball, key=lambda b: abs(b[0] - at * rec["duration"]))
+        held = "dive" not in m
+        check(f"gf_{m}: the ball comes from in front of him and gets there", ball[0][3] > 8 and abs(close[3]) < 1.0,
+              f"{ball[0][3]:.0f} m out, then {close[3]:.1f} m")
+        check(f"gf_{m}: {'held' if held else 'turned away'}", (ball[-1][0] > at * rec["duration"] + 0.5) == held)
+        if not held:
+            check(f"gf_{m}: goes to his {'left' if 'left' in m else 'right'}", close[1] > 2 if "left" in m else close[1] < -2,
+                  f"{abs(close[1]):.1f} m across")
+        continue
     check(f"gf_{m}: the ball is tracked until it is struck", 0.2 < at < 0.8 and abs(ball[-1][0] - at * rec["duration"]) < 0.08,
           f"struck at {at:.2f} of the clip")
     if m.startswith(("punt", "free")) and "ground" not in m:
@@ -85,7 +95,9 @@ for left, right in (("free_left", "free_right"), ("free_ground_left", "free_grou
 
 pack = {m["name"]: m for m in json.load(open(os.path.join(ROOT, "game_packs", "gaelic_full.json"), encoding="utf-8"))["moves"]}
 for move, clip in {"hand_pass": "gf_hand_pass_right", "kick_from_hand_long": "gf_punt_right", "free_from_hand": "gf_free_right",
-                   "kickout_long": "gf_kickout_tee", "free_from_ground": "gf_free_ground_right", "shoot_goal": "gf_low_shot_right", "gk_ready": "gf_keeper_set"}.items():
+                   "kickout_long": "gf_kickout_tee", "free_from_ground": "gf_free_ground_right", "shoot_goal": "gf_low_shot_right",
+                   "goalkeeper_save": "gf_save_catch", "goalkeeper_dive_left": "gf_dive_low_left", "goalkeeper_dive_right": "gf_dive_low_right",
+                   "gk_catch_high": "gf_save_high", "gk_ready": "gf_keeper_set"}.items():
     check(f"the Gaelic pack's {move} plays {clip}", pack[move]["prefer"][0] == clip and motionlib.has_move(clip))
 
 print("\n%s" % ("all passed" if not failed else f"{failed} failed"))

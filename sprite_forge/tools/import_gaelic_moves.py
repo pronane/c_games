@@ -33,6 +33,12 @@ MOVES = {
     "kickout_grass": ("Goalkeeper", "Kick-out off the grass: far arm thrown up, foot planted beside the ball, body leaning away, leg across him."),
     "kickout_tee": ("Goalkeeper", "Kick-out off a tee: the same strike with a much higher follow-through."),
     "keeper_set": ("Goalkeeper", "Goalkeeper set for a shot: tall, feet narrow, on his toes, hands at the waist, head forward."),
+    "save_catch": ("Goalkeeper", "Catch at head height: a step, both hands out in front of him, then into the chest."),
+    "save_high": ("Goalkeeper", "High catch: pushes off and takes it at the top, then into the chest."),
+    "dive_low_left": ("Goalkeeper", "Full-length dive along the ground to his left, both hands to the ball, and up again."),
+    "dive_low_right": ("Goalkeeper", "Full-length dive along the ground to his right."),
+    "dive_high_left": ("Goalkeeper", "Full-length dive to his left at chest height, and up again."),
+    "dive_high_right": ("Goalkeeper", "Full-length dive to his right at chest height."),
 }
 LICENCE = {
     "spdx": "LicenseRef-Owned-Meshy", "custom_text": "", "author": "c_games, Gaelic Football 3D",

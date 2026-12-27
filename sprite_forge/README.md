@@ -67,11 +67,13 @@ player and foot, frame by frame.
   run-ups, distances and drop times.
 * The `gf_*` clips are the same moves already fitted to one player and one ball, for a game that only plays clips.
   Export and import them again after changing a recipe (v11.54 below).
+* New goalkeeper clips: `gf_save_catch`, `gf_save_high`, `gf_dive_low_left|right` and `gf_dive_high_left|right`. The full
+  Gaelic pack plays the catches and the low dives first.
 
 ## New in v11.54: kicks, hand-passes and a keeper's stance worked out in the Gaelic game (fed back from Gaelic)
 
 The Gaelic game now draws its hand-pass, kicks, frees, kick-outs and goalkeeper's set position from the GAA skill cards
-and coaching videos rather than from a captured take. Thirteen of those moves are in `motion_library_owned/` for any sport:
+and coaching videos rather than from a captured take. The first thirteen of those moves are in `motion_library_owned/` for any sport:
 `gf_hand_pass_right|left`, `gf_punt_right|left` (on the run), `gf_free_right|left` and
 `gf_free_ground_right|left` (with the run-up), `gf_low_shot_right|left` (for goal), `gf_kickout_grass`,
 `gf_kickout_tee` and `gf_keeper_set`.
