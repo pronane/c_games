@@ -387,6 +387,7 @@ typedef struct {
     float blockOn;                  /* down in front of a kick with both hands */
     Vector3 blockAt;                /* where his palms meet it, world */
     float blockT;                   /* seconds since the boot struck it */
+    int blockStep;                  /* from the side of the kicker: game_kick_stretcher() with dive_step */
     int blockLead, blockGot;        /* the side the ball is on, 0 his left; and whether he gets it */
     int saveOn, saveSide, saveGot;  /* and going for one: KeeperSave, 1 to his left or -1, 1 once he holds it */
     float saveAt;                   /* the moment in a dive that his hands meet it */
@@ -1325,14 +1326,14 @@ static void stretchGoes(AnimState *s, int team, int idx, float dt)
 {
     const GamePlayer *p = &game.players[team][idx], *k;
     float left, tx, tz, u, d;
-    if (p->action != GAME_ACT_DIVE || !p->dive_at || p->off || dt > 0.25f) { s->saveOn = 0; return; }
+    if (p->action != GAME_ACT_DIVE || !p->dive_at || p->dive_step || p->off || dt > 0.25f) { s->saveOn = 0; return; }
     k = &game.players[1 - team][p->dive_at - 1];
     left = game_action_contact(GAME_ACT_KICK) - k->action_time;
     if (!s->saveOn) {
         float a = atan2f(-p->release_dz, p->release_dx), b = atan2f(p->release_dz, -p->release_dx);     /* it is on his left, or on his right */
         if (k->action != GAME_ACT_KICK || left <= 0.0f) return;
         s->saveOn = SAVE_DIVE_LOW;
-        s->saveSide = fabsf(wrapAngle(a - s->bodyYaw)) <= fabsf(wrapAngle(b - s->bodyYaw)) ? 1 : -1;
+        s->saveSide = sinf(a) * (k->x - p->x) + cosf(a) * (k->z - p->z) >= 0.0f ? 1 : -1;       /* facing the kicker, to see the ball and what he is doing */
         s->saveFace = s->saveSide > 0 ? a : b;
         s->saveLead = fmaxf(left, 0.12f);
         s->saveGot = 0;
@@ -1435,6 +1436,7 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     int keeper = idx == 0;
     s->useBounce = 0;
     if (s->saveOn) { saveClip(s, clip, t); return; }
+    if (p->action == GAME_ACT_DIVE && p->dive_step) { *clip = C_IDLE; *t = 0.4f; return; }      /* blockKick() has the rest */
     if (s->groundOn && (p->action != GAME_ACT_NONE || freeCountdown(team, idx) < GROUND_RUN_UP)) {       /* he runs up, and the strike is laid over the hook kick */
         float left = freeCountdown(team, idx);
         const KickTake *k = &KICK_CLIPS[KICK_HOOK];
@@ -3721,7 +3723,10 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
         left = side == 1;
         through = Clamp((p->release_speed - 13.0f) / 11.0f, 0.35f, 1.0f);       /* a short pass is stabbed */
         if (t > 0.0f && game.event == GAME_EVENT_KICK_BLOCKED && game.last_release_team == team && game.last_release_player == pi)
-            through = fminf(through, 0.30f);        /* it is stopped on his boot, and so is the boot */
+        {   /* it is stopped on his boot, and so is the boot: more so with a man in on top of it */
+            int by = game_kick_stretcher(&game, team, pi);
+            through = fminf(through, by >= 0 && game.players[1 - team][by].dive_step ? 0.10f : 0.30f);
+        }
         low = p->release_speed > 23.0f ? Clamp((5.6f - p->release_lift) / 1.4f, 0.0f, 1.0f) : 0.0f;    /* along the ground, for a goal */
     }
     placed = free_kick && !ground;
@@ -4175,6 +4180,34 @@ static void blockGoes(AnimState *s, int team, int idx, float dt)
     int on = 0;
     float most = 3.6f * dt, d;
     if (idx == 0 || !useMeshy || !haveModel || boneSpine1 < 0) return;
+    if (p->action == GAME_ACT_DIVE && p->dive_step && p->dive_at) {       /* across from the side of him, and down to it with both hands */
+        const GamePlayer *o = &game.players[1 - team][p->dive_at - 1];
+        float left = game_action_contact(GAME_ACT_KICK) - o->action_time, x, z, l = fmaxf(hypotf(o->release_dx, o->release_dz), 0.1f), dx = p->release_dx, dz = p->release_dz, tx, tz;
+        s->blockStep = 1;
+        if (o->action == GAME_ACT_KICK && left > 0.0f) {
+            game_stretch_point(&game, 1 - team, p->dive_at - 1, &x, &z);
+            s->blockT = 0.0f;
+            s->blockAt = W(x, 0.50f, z);
+            s->blockGot = game_stretch_gets_it(&game, 1 - team, p->dive_at - 1, idx);
+            /* off to the side the kick is going, so that he is not in on top of the kicker */
+            s->blockLead = dz * o->release_dx - dx * o->release_dz > 0.0f;
+            {
+                float kx = o->release_dx / l, kz = o->release_dz / l, along = kx * dx + kz * dz, off;
+                kx -= along * dx; kz -= along * dz;
+                off = 0.36f / fmaxf(hypotf(kx, kz), 0.35f);
+                tx = x - dx * 0.62f + kx * off - p->x;
+                tz = z - dz * 0.62f + kz * off - p->z;
+            }
+            d = hypotf(tx, tz);
+            if (d > 1.2f) { tx *= 1.2f / d; tz *= 1.2f / d; }
+            d = Clamp(dt / fmaxf(left, dt), 0.0f, 1.0f);         /* there as it is struck */
+            s->freeX += (tx - s->freeX) * d; s->freeZ += (tz - s->freeZ) * d;
+        } else s->blockT = fmaxf(s->blockT, 1e-4f) + dt;
+        s->blockOn = Clamp(s->blockOn + (s->blockT < 0.26f ? dt / 0.24f : -dt / 0.36f), 0.0f, 1.0f);
+        return;
+    }
+    if (s->blockStep && s->blockOn > 0.0f) { s->blockOn = fmaxf(0.0f, s->blockOn - dt / 0.36f); return; }
+    s->blockStep = 0;
     for (int k = 1; k < GAME_TEAM_SIZE; k++) {
         const GamePlayer *o = &game.players[1 - team][k];
         float left = game_action_contact(GAME_ACT_KICK) - o->action_time, l, ahead, dx, dz, fx, fz, side, tx, tz;
@@ -7523,6 +7556,7 @@ static void drawWorld(float dt)
             face = yawOf(p->facing_x, p->facing_z);
             if (p->off && s->speed > 0.6f && (dx * dx + dz * dz) > 1e-6f) face = yawOf(dx, dz);
             if (s->freeOn) face = freeYaw(team, i);
+            if (p->action == GAME_ACT_DIVE && p->dive_step) face = yawOf(p->release_dx, p->release_dz);
             if (s->saveOn) face = i ? s->saveFace : team == 0 ? PI / 2 : -PI / 2;
             else if (p->action == GAME_ACT_DIVE && !useMeshy) face += (float)game.keeper_guess * PI / 2 * (team == 0 ? 1.0f : -1.0f);
             if (!s->yawInit) { s->bodyYaw = s->faceYaw = s->drawFace = face; s->yawInit = 1; }
@@ -7534,7 +7568,8 @@ static void drawWorld(float dt)
             maxw = (s->turnRate > 2.0f ? 4.0f : 7.5f) * dt;
             s->bodyYaw += Clamp(err, -maxw, maxw);
             err = wrapAngle(face - s->bodyYaw);
-            if (s->leapOn || p->action == GAME_ACT_CATCH) s->bodyYaw += Clamp(err, -4.0f * dt, 4.0f * dt);  /* a man in the air cannot spin round */
+            if (i && p->action == GAME_ACT_DIVE) s->bodyYaw += Clamp(err, -6.0f * dt, 6.0f * dt);       /* round to face it as he goes */
+            else if (s->leapOn || p->action == GAME_ACT_CATCH) s->bodyYaw += Clamp(err, -4.0f * dt, 4.0f * dt);  /* a man in the air cannot spin round */
             else if (err > 0.45f) s->bodyYaw = face - 0.45f;
             else if (err < -0.45f) s->bodyYaw = face + 0.45f;
             float yaw = s->bodyYaw;
@@ -7556,7 +7591,7 @@ static void drawWorld(float dt)
             int clip; float t;
             desiredClip(team, i, p, s, dt, &clip, &t);
             { double matchT0 = benchMode ? GetTime() : 0.0;
-              if (!s->freeOn && !s->saveOn) matchAction(s, p, game.ball_team == team && game.ball_player == i, &clip, &t);
+              if (!s->freeOn && !s->saveOn && !(p->action == GAME_ACT_DIVE && p->dive_step)) matchAction(s, p, game.ball_team == team && game.ball_player == i, &clip, &t);
               if (benchMode) tMatch += GetTime() - matchT0; }
             if (p->action == GAME_ACT_NONE && p->jump_time <= 0.0f &&
                 !(game.mark_play_on && game.restart_pending && game.ball_team == team && game.ball_player == i))
