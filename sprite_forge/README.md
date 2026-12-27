@@ -67,11 +67,17 @@ player and foot, frame by frame.
   run-ups, distances and drop times.
 * The `gf_*` clips are the same moves already fitted to one player and one ball, for a game that only plays clips.
   Export and import them again after changing a recipe (v11.54 below).
+* New goalkeeper clips: `gf_save_catch`, `gf_save_high`, `gf_save_low`, `gf_dive_low_left|right` and
+  `gf_dive_high_left|right`; and `gf_block_kick`, a kick blocked on the palms with both arms out straight. The full Gaelic
+  pack plays the catches, the low save, the low dives and the block first. `tools/test_gaelic_moves.py` checks that both
+  hands get to the ball in each.
+* `tools/check_motion.py` knows a low save (`save_low` in the name) and a blocked kick (`block_kick`): the body comes
+  down with both hands low, together and in front. Every other save, catch and block still has to bring the hands up.
 
 ## New in v11.54: kicks, hand-passes and a keeper's stance worked out in the Gaelic game (fed back from Gaelic)
 
 The Gaelic game now draws its hand-pass, kicks, frees, kick-outs and goalkeeper's set position from the GAA skill cards
-and coaching videos rather than from a captured take. Thirteen of those moves are in `motion_library_owned/` for any sport:
+and coaching videos rather than from a captured take. The first thirteen of those moves are in `motion_library_owned/` for any sport:
 `gf_hand_pass_right|left`, `gf_punt_right|left` (on the run), `gf_free_right|left` and
 `gf_free_ground_right|left` (with the run-up), `gf_low_shot_right|left` (for goal), `gf_kickout_grass`,
 `gf_kickout_tee` and `gf_keeper_set`.

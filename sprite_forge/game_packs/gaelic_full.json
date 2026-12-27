@@ -778,6 +778,7 @@
    },
    "desc": "",
    "prefer": [
+    "gf_save_catch",
     "keeper_catch"
    ]
   },
@@ -799,6 +800,7 @@
    },
    "desc": "",
    "prefer": [
+    "gf_dive_low_left",
     "keeper_dive_left",
     "dive_left"
    ]
@@ -821,6 +823,7 @@
    },
    "desc": "",
    "prefer": [
+    "gf_dive_low_right",
     "keeper_dive_right",
     "dive_right"
    ]
@@ -1201,6 +1204,7 @@
    },
    "desc": "throws the body and the hands down in front of a kicker's boot.",
    "prefer": [
+    "gf_block_kick",
     "mz_gaelic_block_down"
    ]
   },
@@ -1434,6 +1438,7 @@
    },
    "desc": "A Gaelic football player is a goalkeeper jumping to catch a high ball above the head.",
    "prefer": [
+    "gf_save_high",
     "mz_gaelic_gk_catch_high"
    ]
   },
@@ -1455,6 +1460,7 @@
    },
    "desc": "A Gaelic football player is a goalkeeper diving down to save a low shot with the feet and body.",
    "prefer": [
+    "gf_save_low",
     "mz_gaelic_gk_low_save"
    ]
   },

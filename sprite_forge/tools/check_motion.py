@@ -20,7 +20,8 @@ the shared skeleton, frame by frame, and checked, with the reason when one fails
               a hit knocks the chest back, a fall or KO ends on the ground, a duck or dodge drops the head, a
               celebration lifts a hand over the head, a stop slows the hips, a sidestep moves sideways, a catch
               (or a keeper's save) takes the hands up, in front or overhead, a dive gets low and travels, a swing
-              whips a hand through an arc, a get-up ends standing
+              whips a hand through an arc, a get-up ends standing; a low save (`save_low`) and a blocked
+              kick (`block_kick`) bring the body down with both hands low, together and out in front of him (v11.55)
 Planted feet that slide are a warning, not a failure (mocap clean-up: `forge.py motion clean`).
 Exit 1 when anything fails."""
 from __future__ import annotations
@@ -41,6 +42,8 @@ JOINTS = ("hips", "chest", "head", "hand_L", "hand_R", "foot_L", "foot_R")
 
 # what a move must do, keyed by words in its name: the first pattern that matches applies
 MOVES = [
+    (r"save_low", "low_save"),                     # down on a ball along the ground: before "block" and "save", which want the hands up
+    (r"block_kick", "low_block"),                  # smothers a kick off the boot
     (r"block|guard|parry", "block"),
     (r"get_?up|stand_?up|rise", "get_up"),          # before "fall": a get-up ends standing
     (r"\bko\b|^ko|knock_?out|fall(?!en)|die|death|collapse", "fall"),
@@ -148,6 +151,8 @@ def check_clip(rec, name=None):
         res.append(("feet", "warn", "a planted foot slides at %.1f m/s (forge.py motion clean)" % max(slides)))
     # the move itself
     k = kind_of(name) or kind_of(rec.get("from_motion") or "") or kind_of(rec.get("category") or "")
+    if k in ("block", "catch") and kind_of(rec.get("name") or "") in ("low_block", "low_save"):
+        k = kind_of(rec["name"])                    # a pack's gk_low_save playing gf_save_low
     if k:
         res.append(("move", *signature(k, X, rel, h)))
     return res
@@ -200,6 +205,16 @@ def signature(k, X, rel, h):
         up = (hands[:, :, 1] > chest[:, None, 1] - 0.1) & ((hands[:, :, 2] > 0.2) | (hands[:, :, 1] > chest[:, None, 1] + 0.45))
         n = int(up.all(1).sum())
         return bool(n >= 2), "catch: both hands up, in front or overhead, for %d frames" % n
+    if k in ("low_save", "low_block"):
+        # the body comes down, and with it both hands: side by side, below the chest and well out in front of him.
+        # The save takes a ball off the grass; the block meets one just off the boot.
+        most = 0.45 if k == "low_save" else 0.85
+        height = hands[:, :, 1] + X[:, J("hips"), 1][:, None] - X[:, [J("foot_L"), J("foot_R")], 1].min(1).min()
+        down = hip_y < 0.85 * float(hip_y.max())
+        near = np.linalg.norm(hands[:, 0] - hands[:, 1], axis=1) < 0.45
+        ready = down & near & (height < most).all(1) & (hands[:, :, 1] < chest[:, None, 1]).all(1) & (hands[:, :, 2] > 0.25).all(1)
+        n = int(ready.sum())
+        return bool(n >= 3), "%s: down with both hands low, together and in front for %d frames" % (k.replace("_", " "), n)
     if k == "dive":
         low = float(hip_y.min()); top = float(np.percentile(hip_y, 90))
         trav = float(np.linalg.norm(np.ptp(X[:, J("hips"), :][:, [0, 2]], axis=0)))
