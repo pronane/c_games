@@ -820,7 +820,7 @@ void game_stretch_point(const GameState *game, int kicking_team, int kicker, flo
     *z = p->z + p->vel_z * left * 0.85f + dz * 0.95f + dx * side;
 }
 /* Is it a shot? The full-length block is kept for those. */
-static int going_for_a_score(const GameState *game, int team, const GamePlayer *p)
+static int going_for_a_score(int team, const GamePlayer *p)
 {
     float dir = team == 0 ? 1.0f : -1.0f, ahead = fabsf(goal_x_of(team) - p->x);
     if (game_distance_to_goal(team, p->x, p->z) > 48.0f || p->release_dx * dir < 0.15f) return 0;
@@ -885,7 +885,7 @@ static void beside_the_kick(GameState *game, int team, int index, float delta_ti
     float left = game_action_contact(GAME_ACT_KICK) - p->action_time, l = fmaxf(am_hypotf(p->release_dx, p->release_dz), 0.1f), best = 99.0f;
     float dx = p->release_dx / l, dz = p->release_dz / l, side = strike_side(team, index);
     unsigned mark = kick_mark(p, index);
-    int i, found = -1, first = p->action_time <= delta_time * 1.5f, step = 1, shot = going_for_a_score(game, team, p);
+    int i, found = -1, first = p->action_time <= delta_time * 1.5f, step = 1, shot = going_for_a_score(team, p);
     if (left <= 0.06f || game->restart_pending) return;
     if (first) for (i = 1; i < GAME_TEAM_SIZE; i++) {      /* the free hand holds off a man on his other side */
         GamePlayer *o = &game->players[1 - team][i];
