@@ -114,6 +114,9 @@ for left, right in (("free_left", "free_right"), ("free_ground_left", "free_grou
 
 under, over = record("wrestle_under"), record("wrestle_over")
 check("the two in the wrestle are on one clock", under["duration"] == over["duration"] and under["loop"] and over["loop"])
+carried = json.load(open(os.path.join(SRC, "moves.json"), encoding="utf-8"))["wrestle_under"]["ball_m"]
+check("the ball is in his arms, off the grass: no hands on it on the ground in Gaelic", min(b[1] for b in carried if b) > 0.2,
+      f"middle of it {min(b[1] for b in carried if b):.2f} m up")
 pack = {m["name"]: m for m in json.load(open(os.path.join(ROOT, "game_packs", "gaelic_full.json"), encoding="utf-8"))["moves"]}
 for move, clip in {"hand_pass": "gf_hand_pass_right", "kick_from_hand_long": "gf_punt_right", "free_from_hand": "gf_free_right",
                    "kickout_long": "gf_kickout_tee", "free_from_ground": "gf_free_ground_right", "shoot_goal": "gf_low_shot_right",
