@@ -158,6 +158,7 @@
     "hurl_strike"
    ],
    "prefer": [
+    "hg_strike",
     "mz_hurling_strike"
    ]
   },
@@ -171,7 +172,7 @@
    "events": {
     "hit_start": -1,
     "hit_end": -1,
-    "ball_contact": 4,
+    "ball_contact": 3,
     "throw_release": -1,
     "shoot": -1,
     "reload": -1,
@@ -182,6 +183,7 @@
     "hurl_ground"
    ],
    "prefer": [
+    "hg_ground_strike",
     "mz_hurling_ground_strike"
    ]
   },
@@ -195,7 +197,7 @@
    "events": {
     "hit_start": -1,
     "hit_end": -1,
-    "ball_contact": 4,
+    "ball_contact": 5,
     "throw_release": -1,
     "shoot": -1,
     "reload": -1,
@@ -206,6 +208,7 @@
     "hurl_puckout"
    ],
    "prefer": [
+    "hg_puckout",
     "mz_hurling_puckout"
    ]
   },
@@ -230,6 +233,7 @@
     "hurl_free"
    ],
    "prefer": [
+    "hg_free",
     "mz_hurling_free"
    ]
   },
@@ -254,6 +258,7 @@
     "hurl_lift"
    ],
    "prefer": [
+    "hg_lift",
     "mz_hurling_lift"
    ]
   },
@@ -302,6 +307,7 @@
     "hand_pass"
    ],
    "prefer": [
+    "hg_hand_pass",
     "mz_hurling_hand_pass"
    ]
   },
@@ -743,6 +749,7 @@
    },
    "desc": "A hurler holding a hurley (a short stick with a flat curved end, held like a hockey stick) in the right hand rolls the b",
    "prefer": [
+    "hg_lift",
     "mz_hurling_roll_lift"
    ]
   },
@@ -1029,7 +1036,7 @@
    "events": {
     "hit_start": -1,
     "hit_end": -1,
-    "ball_contact": 7,
+    "ball_contact": 10,
     "throw_release": -1,
     "shoot": -1,
     "reload": -1,
@@ -1037,6 +1044,7 @@
    },
    "desc": "balances the ball on the flat of the stick, flicks it up into the left hand, takes three running steps, tosses the ball ",
    "prefer": [
+    "hg_puckout",
     "mz_hurling_puckout_long"
    ]
   },
@@ -1071,7 +1079,7 @@
    "events": {
     "hit_start": -1,
     "hit_end": -1,
-    "ball_contact": 7,
+    "ball_contact": 9,
     "throw_release": -1,
     "shoot": -1,
     "reload": -1,
@@ -1079,6 +1087,7 @@
    },
    "desc": "lifts the ball, tosses it up and strikes it with a full swing over the bar.",
    "prefer": [
+    "hg_free",
     "mz_hurling_free_65"
    ]
   },

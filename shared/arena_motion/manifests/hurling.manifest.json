@@ -702,12 +702,12 @@
         ]
       },
       "events": {
-        "ball_contact_frac": 0.5714,
+        "ball_contact_frac": 0.4286,
         "hit_start_frac": -1.0,
         "hit_end_frac": -1.0,
         "footsteps_frac": []
       },
-      "seconds_until_contact": 1.4095,
+      "seconds_until_contact": 1.0572,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_ground_strike.json",
       "clip_sha256": "9559e711a50e1fc3599620f664c1c2cfb79c9b7446ea7323ae8cbbb7896b7486",
       "meshy": {
@@ -809,12 +809,12 @@
         ]
       },
       "events": {
-        "ball_contact_frac": 0.5714,
+        "ball_contact_frac": 0.7143,
         "hit_start_frac": -1.0,
         "hit_end_frac": -1.0,
         "footsteps_frac": []
       },
-      "seconds_until_contact": 1.6952,
+      "seconds_until_contact": 2.1191,
       "clip_path": "sprite_forge/motion_library_owned/mz_hurling_puckout.json",
       "clip_sha256": "2732e3cec46c49ee06cd8c435fc607bad5053747cb3c7a1a7e3059194e2e110e",
       "meshy": {
