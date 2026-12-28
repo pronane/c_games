@@ -13,7 +13,6 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, HERE)
 from sforge import headfit as HF  # noqa: E402
-from sforge import skinlod as SL  # noqa: E402
 from sforge import tailor as T  # noqa: E402
 
 
@@ -28,7 +27,7 @@ def jpg(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("glb"); ap.add_argument("out"); ap.add_argument("--sport", default="soccer"); ap.add_argument("--map", required=True)
-    ap.add_argument("--base", help="the player whose body they all get (default: the one replaced)"); ap.add_argument("--tris", type=int, default=12000); a = ap.parse_args()
+    ap.add_argument("--base", help="the player whose body they all get (default: the one replaced)"); ap.add_argument("--tris", type=int, default=11000); a = ap.parse_args()
     root = os.path.join(HERE, "library_owned", "src", "meshy", "hero", a.sport)
     marks = json.load(open(os.path.join(HERE, "game_packs", "meshy", "head_marks_%s.json" % a.sport)))["marks"]
     by, imgs, lums = {}, {}, {}
@@ -36,8 +35,7 @@ def main():
         hero, slot = pair.split("="); pre = slot + "_"
         body, sheets, rep = HF.fit_head(os.path.join(root, hero), a.glb, pre, HF.Marks(**marks[hero]), tris=a.tris, base=a.base and a.base + "_")
         old = T.read_parts(a.glb, pre); new = {"body": body}; new.update(HF.drops(old))
-        cur = {k: v for k, v in old.items() if "_lod" not in k and k not in new}; cur["body"] = body
-        new["body_lod1"], new["body_lod2"] = SL.lod_parts(cur, log=print)["body"]
+        new["body_lod1"], new["body_lod2"] = rep["lods"]
         by[pre] = new
         for k, v in sheets.items():
             imgs["skin_" + slot + k] = jpg(v) if k == "" else png(v)

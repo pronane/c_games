@@ -26,7 +26,9 @@ class Neck:
     rib: float = .020            # height of the collar
     stand: float = .0065         # how far the cloth stands off the skin
     thick: float = .0035
-    columns: int = 48
+    columns: int = 36
+    cloth: tuple = (.34, .67, 1.)                # rings between the shirt and the neckline
+    rib_rings: tuple = (0., .5, .95, 1.04, .5)   # outside up, over the edge and in again (the last two are inside)
     trim_uv: tuple = (.02, .48, .722, .745)      # a patch of the kit atlas that is all trim (the cuffs)
 
 
@@ -107,7 +109,7 @@ def _clip(p, s):
     V, N, UV, W, UV2 = (np.r_[c_, np.array(o).reshape(-1, c_.shape[1])] for c_, o in zip(cols, new))
     JJ = np.r_[p.J, np.array(J, int).reshape(-1, 4)]; FF = np.r_[F[keep], np.array(extra, np.int64).reshape(-1, 3)]
     u, inv = np.unique(FF, return_inverse=True)
-    return T.Part(p.name, V[u], N[u], UV[u], JJ[u], W[u], inv.reshape(-1, 3), material=p.material, UV2=UV2[u]), u >= n0
+    return T.Part(p.name, V[u], N[u], UV[u], JJ[u], W[u], inv.reshape(-1, 3), material=p.material, UV2=None if p.UV2 is None else UV2[u]), u >= n0
 
 
 def collar(shirt, body, joint, neck_id, cfg: Neck = Neck()):
@@ -130,7 +132,7 @@ def collar(shirt, body, joint, neck_id, cfg: Neck = Neck()):
     # ---- the loop of the cut, in order
     can = T.weld(kept.V); F = can[kept.F]; d = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
     _, inv, num = np.unique(np.sort(d, 1), axis=0, return_inverse=True, return_counts=True); o = d[num[inv.ravel()] == 1]
-    kt, kp, _ = _polar(kept.V, c); o = o[(np.abs(kp[o] - at(cut0, kt[o])) < .02).all(1) & (kept.V[o][..., 1] > joint[1] - .16).all(1)]
+    kt, kp, _ = _polar(kept.V, c); o = o[(np.abs(kp[o] - at(cut0, kt[o])) < .09).all(1) & (kept.V[o][..., 1] > joint[1] - .16).all(1)]
     loop = np.unique(o); loop = loop[np.argsort(kt[loop])]
     # ---- the body under it and the new neckline
     f = _surface(body.V, body.F, c); n = cfg.columns; th = -math.pi + (np.arange(n) + .5) * 2 * math.pi / n
@@ -156,12 +158,13 @@ def collar(shirt, body, joint, neck_id, cfg: Neck = Neck()):
     P1 = point(want, skin_at(want) + cfg.stand); P2 = point(want + .012, skin_at(want + .012) + cfg.stand); line, r1 = _polar(P1, c)[1:]; l2, r2 = _polar(P2, c)[1:]
     s1 = np.clip((r2 - r1) / np.maximum(line - l2, .02), -.25, .25); wide = start - line
     rows, kind = [], []
-    for a in (.25, .5, .75, 1.):
+    for a in cfg.cloth:
         p_ = start * (1 - a) + line * a; a2, a3 = a * a, a * a * a
         rr = (2 * a3 - 3 * a2 + 1) * lr + (a3 - 2 * a2 + a) * wide * s0 + (3 * a2 - 2 * a3) * r1 + (a3 - a2) * wide * s1
         skin = f(th, p_)[1]; skin = np.where(np.isfinite(skin), np.minimum(skin + cfg.stand, rr + .03), rr); rr = np.maximum(rr, _smooth(np.maximum.reduce([skin, np.roll(skin, 1), np.roll(skin, -1)]), 1)) if a < 1 else rr
         rows.append(c + _dir(th, p_) * rr[:, None]); kind.append("cloth")
-    for a, off in ((.0, cfg.stand + cfg.thick), (.5, cfg.stand + cfg.thick * 1.25), (.93, cfg.stand + cfg.thick), (1.04, cfg.stand + cfg.thick * .4), (.9, cfg.stand - .001), (.5, cfg.stand - .003)):
+    for i, a in enumerate(cfg.rib_rings):
+        k = len(cfg.rib_rings) - i; off = cfg.stand - .003 if k == 1 else cfg.stand + cfg.thick * (.4 if k == 2 else 1.25 if 0 < a < .9 else 1.)
         y = want + cfg.rib * a; rows.append(point(y, skin_at(y) + off)); kind.append("rib")
     # ---- triangles: ragged loop -> even columns -> rib
     V = [kept.V]; UV = [kept.UV]; J = [kept.J]; W = [kept.W]; tri = []; count = len(kept.V)
@@ -184,7 +187,7 @@ def collar(shirt, body, joint, neck_id, cfg: Neck = Neck()):
         return ids
     is_back = np.cos(th) < 0
     lp = kept.V[loop]; L = [add(lp, uv_of(lp, b_), 0) for b_ in (False, True)]
-    cloth = [r for r, k_ in zip(rows, kind) if k_ == "cloth"]; ids = [[add(r, uv_of(r, b_), .3 * (i + 1) / 4) for b_ in (False, True)] for i, r in enumerate(cloth)]
+    cloth = [r for r, k_ in zip(rows, kind) if k_ == "cloth"]; ids = [[add(r, uv_of(r, b_), .3 * (i + 1) / len(cloth)) for b_ in (False, True)] for i, r in enumerate(cloth)]
     # the first strip joins two rings with different numbers of points
     a, b_ = 0, 0; la = np.r_[kt[loop], kt[loop][0] + 2 * math.pi]; lb = np.r_[th, th[0] + 2 * math.pi]; m = len(loop)
     while a < m or b_ < n:
@@ -211,6 +214,8 @@ def collar(shirt, body, joint, neck_id, cfg: Neck = Neck()):
     first = new[: m + n]; flip = (np.cross(e1, e2)[: m + n] * (V[first].mean(1) - c)).sum(1).mean() < 0
     if flip:
         FF[len(kept.F):] = new[:, ::-1]
+    q = np.arange(len(kept.F), len(FF)); q = q[(FF[q] < rid[0][0][0]).all(1)]; t_ = FF[q]                       # on coarse cloth the cut doubles back here and there: no triangle may face in
+    back = (np.cross(V[t_[:, 1]] - V[t_[:, 0]], V[t_[:, 2]] - V[t_[:, 0]]) * (V[t_].mean(1) - c)).sum(1) < 0; FF[q[back]] = t_[back][:, ::-1]
     N = np.r_[kept.N, np.zeros((len(V) - len(kept.V), 3))]; rib_from = rid[0][0][0]; cl = T.weld(V); shell = FF[(FF < rib_from).all(1)]
     # the join is ironed: the cloth between the neckline and a hand's breadth into the shirt relaxes, everything else stays
     pt, pp, _ = _polar(V, c); w_ = np.clip((at(cut0, pt) + math.radians(16) - pp) / math.radians(8), 0, 1) * (V[:, 1] > joint[1] - .16)
@@ -233,3 +238,12 @@ def hide_skin(body, shirt, joint, margin=.007):
     line = np.interp(np.arctan2(V[:, 0], V[:, 2] - z), th, want, period=2 * math.pi)
     near = (V[:, 1] > joint[1] - .20) & (np.abs(V[:, 0]) < .20)
     return _clip(body, np.where(near, V[:, 1] - (line - margin), 1.))[0]                  # cut along the line: a big triangle left whole came out through the shoulder
+
+
+def fill_throat(far, near, shirt, joint):
+    """A far level of a body had no skin where the old, higher shirt covered it: the near level's skin round the neckline is added."""
+    th, want, z = shirt.extras["neckline"]; m = near.V[near.F].mean(1)
+    line = np.interp(np.arctan2(m[:, 0], m[:, 2] - z), th, want, period=2 * math.pi); r = np.hypot(m[:, 0], m[:, 2] - z)
+    F = near.F[(m[:, 1] > line - .012) & (m[:, 1] < joint[1] + .040) & (r < .13) & (m[:, 2] > z - .02)]; u, inv = np.unique(F, return_inverse=True)
+    c2 = lambda a: np.concatenate([getattr(far, a), getattr(near, a)[u]])            # noqa: E731
+    return T.Part(far.name, c2("V"), c2("N"), c2("UV"), c2("J"), c2("W"), np.r_[far.F, inv.reshape(-1, 3) + len(far.V)], material=far.material)

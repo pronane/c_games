@@ -135,7 +135,35 @@ def mend_hair(P, rgb, crown, seed=5):
     return rgb, out
 
 
-def fit_head(folder, glb, prefix, marks: Marks, tris=12000, size=2048, log=print, base=None):
+SPLIT = .75                    # the head's own share of its half of the sheet (from the top); its far levels have the rest
+
+
+def far_levels(head, sheets, tris=(3600, 1500), px=512):
+    """Far levels of a baked head: thinned freely (its UV seams would keep most of it), unwrapped again and painted from the
+    near one.  `sheets`: the head's square half of each map -> the same with the near head in the top part and the levels under it."""
+    import open3d as o3d
+    import xatlas
+    from scipy.spatial import cKDTree
+    S = next(iter(sheets.values())).shape[0]; out = {}; top = int(S * SPLIT); levels = []
+    for k, im in sheets.items():
+        o = np.empty_like(im); o[:] = im[-1, -1]; o[:top] = cv2.resize(im, (S, top), interpolation=cv2.INTER_AREA); out[k] = o
+    sc = o3d.t.geometry.RaycastingScene(); sc.add_triangles(o3d.core.Tensor(head.V.astype(np.float32)), o3d.core.Tensor(head.F.astype(np.uint32))); tree = cKDTree(head.V)
+    cn = T.weld(head.V); F = cn[head.F]; F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
+    for i, n in enumerate(tris):
+        m = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(head.V), o3d.utility.Vector3iVector(F)).simplify_quadric_decimation(n, boundary_weight=1.0)
+        m.remove_degenerate_triangles(); m.remove_duplicated_triangles(); m.remove_unreferenced_vertices()
+        V, f = np.asarray(m.vertices), np.asarray(m.triangles).astype(np.uint32); N = T.vertex_normals(V, f.astype(np.int64))
+        vm, ix, uv = xatlas.parametrize(V.astype(np.float32), f, N.astype(np.float32)); ix = ix.astype(np.int64); tid, bc = _raster(uv, ix, px); have = tid >= 0
+        P = (V[vm][ix[tid[have]]] * bc[have][..., None]).sum(1); q = sc.compute_closest_points(o3d.core.Tensor(P.astype(np.float32)))
+        g = head.F[q["primitive_ids"].numpy().astype(np.int64)]; w = q["primitive_uvs"].numpy(); w = np.stack([1 - w.sum(1), w[:, 0], w[:, 1]], 1)[..., None]; huv = (head.UV[g] * w).sum(1)
+        for k, im in sheets.items():
+            t = np.zeros((px, px, 3), np.float32); t[have] = _sample(im, huv) if k != "_normal" else (.5, .5, 1.); t = _pad(t, have, 6); void = t.sum(2) == 0; t[void] = im[-1, -1]; out[k][top:top + px, i * px:(i + 1) * px] = t
+        _, nn = tree.query(V[vm])
+        levels.append(T.Part(head.name, V[vm], N[vm], np.stack([(uv[:, 0] + i) * px / S, SPLIT + uv[:, 1] * px / S], 1), head.J[nn], head.W[nn], ix, material=head.material))
+    return T.Part(head.name, head.V, head.N, head.UV * [1, SPLIT], head.J, head.W, head.F, material=head.material), out, levels
+
+
+def fit_head(folder, glb, prefix, marks: Marks, tris=11000, size=2048, log=print, base=None):
     """-> (parts {"body": Part, head-only parts removed: None}, images {"": rgb, "_normal": rgb, "_orm": rgb}, report)."""
     import open3d as o3d
     import xatlas
@@ -256,8 +284,13 @@ def fit_head(folder, glb, prefix, marks: Marks, tris=12000, size=2048, log=print
         left = skin if k == "" else old.get(k, np.full((size, size, 3), blank, np.float32))
         sheets[k] = np.concatenate([left, im], 1)
     # ---- the body without its head, and the two together
-    gone = body.V[:, 1] > foot_y(np.arctan2(body.V[:, 0], body.V[:, 2] - at["Neck"][2] - .012)) + .002
-    bF, bV, bN, bUV, bJ, bW = _compact(body.F[~gone[body.F].any(1)], body.V, body.N, body.UV, body.J, body.W)
+    def headless(p):
+        gone = p.V[:, 1] > foot_y(np.arctan2(p.V[:, 0], p.V[:, 2] - at["Neck"][2] - .012)) + .002
+        return _compact(p.F[~gone[p.F].any(1)], p.V, p.N, p.UV, p.J, p.W)
+
+    def join(p, h):
+        bF, bV, bN, bUV, bJ, bW = headless(p)
+        return T.Part(prefix + "body", np.r_[bV, h.V], np.r_[bN, h.N], np.r_[bUV * [.5, 1], h.UV * [.5, 1] + [.5, 0]], np.r_[bJ, h.J], np.r_[bW, h.W], np.r_[bF, h.F + len(bV)], material="skin_" + prefix.rstrip("_"))
     from scipy.spatial import cKDTree
     HV, HN, Huv, HF_ = PV[vmap], PN[vmap], uv, idx
     free = cv2.distanceTransform((cv2.dilate(have.astype(np.uint8), np.ones((25, 25), np.uint8)) == 0).astype(np.uint8), cv2.DIST_L2, 5)
@@ -286,12 +319,13 @@ def fit_head(folder, glb, prefix, marks: Marks, tris=12000, size=2048, log=print
     t = np.where((height(HV) > -.002) & (np.hypot(HV[:, 0], HV[:, 2] - at["Neck"][2]) > .075), 1., t)         # long hair goes with the head, not the neck
     HW = HW * (1 - t)[:, None]; r_ = np.arange(len(HV)); has = (HJ == ids["Head"]) & (HW > 0); slot = np.where(has.any(1), has.argmax(1), HW.argmin(1))
     HJ[r_, slot] = ids["Head"]; HW[r_, slot] = np.where(has.any(1), HW[r_, slot], 0) + t; HW /= HW.sum(1, keepdims=True)
-    n0 = len(bV)
-    out = T.Part(prefix + "body", np.r_[bV, HV], np.r_[bN, HN], np.r_[bUV * [.5, 1], Huv * [.5, 1] + [.5, 0]],
-                 np.r_[bJ, HJ], np.r_[bW, HW], np.r_[bF, HF_ + n0], material="skin_" + prefix.rstrip("_"))
-    rep = {"scale": round(float(s), 3), "scale_chin": round(float(s_chin), 3), "scale_eyes": round(float(s_eyes), 3), "head_tris": len(idx), "body_tris": len(bF),
-           "skin_gain": gain.round(3).tolist(), "skin_linear": head_c.round(4).tolist(), "top": round(float(HV[:, 1].max()), 3), "head_from": n0, "hair_mended": round(float(mended.sum() / max(crown.sum(), 1)), 3)}
-    log(rep)
+    head, right, far = far_levels(T.Part("head", HV, HN, Huv, HJ, HW, HF_), {k: v[:, size:] for k, v in sheets.items()})
+    sheets = {k: np.concatenate([v[:, :size], right[k]], 1) for k, v in sheets.items()}
+    sheets = {k: v if k == "" else cv2.resize(v, (size, size // 2), interpolation=cv2.INTER_AREA) for k, v in sheets.items()}       # relief and shine at half size: a new face costs what an old one did
+    out = join(body, head); lods = [join(parts["body_lod%d" % (i + 1)], h) for i, h in enumerate(far) if "body_lod%d" % (i + 1) in parts]
+    rep = {"scale": round(float(s), 3), "scale_chin": round(float(s_chin), 3), "scale_eyes": round(float(s_eyes), 3), "tris": [len(x.F) for x in [out] + lods], "head_tris": [len(x.F) for x in [head] + far],
+           "skin_gain": gain.round(3).tolist(), "skin_linear": head_c.round(4).tolist(), "top": round(float(HV[:, 1].max()), 3), "hair_mended": round(float(mended.sum() / max(crown.sum(), 1)), 3), "lods": lods}
+    log({k: v for k, v in rep.items() if k != "lods"})
     return out, sheets, rep
 
 
