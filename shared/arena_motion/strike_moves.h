@@ -10,8 +10,10 @@
 #define ARENA_KICK_DROP (-0.25f)    /* Seconds from contact at which the ball leaves his hand, in play. */
 #define ARENA_FREE_DROP (-0.33f)    /* The same for a free. */
 #define ARENA_FREE_RUN_UP 1.55f    /* Seconds from his first step to the ball, a free out of the hands. */
-#define ARENA_FREE_BACK 3.9f    /* Metres off the ball he starts. */
+#define ARENA_FREE_BACK 4.4f    /* Metres off the ball he starts. */
 #define ARENA_FREE_ANGLE 0.5f    /* Radians to the side of straight back. */
+#define ARENA_FREE_COMES_IN 0.3f    /* Radians to the side of straight back on his last stride to a free out of the hands. */
+#define ARENA_FREE_BEND 0.9f    /* And this much further round where he starts: he jogs across, bends his run and comes on to the ball facing the posts. */
 #define ARENA_GROUND_RUN_UP 1.75f    /* Seconds from his first step to the ball, a free off the grass. */
 #define ARENA_GROUND_BACK 3.0f    /* Metres back for a goalkeeper's kick-out. */
 #define ARENA_GROUND_BACK_FREE 4.6f    /* Metres back for a free off the grass. */

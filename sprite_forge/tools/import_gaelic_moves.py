@@ -10,12 +10,13 @@ hand-pass) and the ball's place until then (`ball_track`: metres, z towards the 
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from sforge import motionlib  # noqa: E402
+from sforge import motionlib, rig  # noqa: E402
 
 OWNED = os.path.join(ROOT, "motion_library_owned")
 SRC = os.path.join(OWNED, "src", "gaelic_game")
@@ -60,6 +61,36 @@ LICENCE = {
 }
 
 
+def man(move, rec, t):
+    """His hips `t` seconds in, as the game had them and as the import has them, and how far his hands then are from them."""
+    text = open(os.path.join(SRC, move + ".bvh"), encoding="utf-8").read()
+    rows = text.split("Frame Time:")[1].splitlines()[1:]
+    was = [float(v) / 100 for v in rows[min(round(t * 30), len(rows) - 1)].split()[:3]]
+    world = rig.evaluate(min(rec["keys"], key=lambda k: abs(k[0] * rec["duration"] - t))[1]).world
+    hips, left, right = ([float(world[n][k, 3]) for k in range(3)] for n in ("hips", "hand_L", "hand_R"))
+    return was, hips, math.dist(hips, [(a + b) / 2 for a, b in zip(left, right)])
+
+
+PALM = 0.13         # metres from between his wrists to the middle of the ball on his palms
+
+
+def with_him(move, rec, note):
+    """The import slides a man back over the middle and has him on another body: the ball goes with him."""
+    ball, hit = rec["ball_track"], note["contact_s"]
+    if move.startswith("dive"):                     # as far out as this man gets his hands, and the same way
+        was, now, reach = man(move, rec, hit)
+        met = min(ball, key=lambda b: abs(b[0] - hit))[1:]
+        arm = (reach + PALM) / math.dist(met, was)
+        by = [now[k] + (met[k] - was[k]) * arm - met[k] for k in range(3)]
+        for b in ball:
+            u = min(max((b[0] - hit + 0.35) / 0.35, 0.0), 1.0)
+            b[1:] = [round(b[1] + by[0], 4), round(b[2] + by[1] * u * u * (3 - 2 * u), 4), round(b[3] + by[2], 4)]
+    elif move.startswith(("free_", "kickout")):     # in his hands it stays there; on the grass it stays where his boot meets it
+        for b in ball:
+            was, now, _ = man(move, rec, b[0] if move in ("free_left", "free_right") else hit)
+            b[1], b[3] = round(b[1] + now[0] - was[0], 4), round(b[3] + now[2] - was[2], 4)
+
+
 def main():
     notes = json.load(open(os.path.join(SRC, "moves.json"), encoding="utf-8"))
     for move, (category, desc) in MOVES.items():
@@ -73,6 +104,7 @@ def main():
             at = round(note["contact_s"] / rec["duration"], 4)
             rec["events"] = {"throw_release" if "hand_pass" in move else "ball_contact": at}
             rec["ball_track"] = [[round(i / note["fps"], 4)] + b for i, b in enumerate(note["ball_m"]) if b]
+            with_him(move, rec, note)
         with open(path, "w", encoding="utf-8") as f:
             json.dump(rec, f, indent=1)
             f.write("\n")
