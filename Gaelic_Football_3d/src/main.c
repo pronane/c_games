@@ -1208,7 +1208,7 @@ static float freeYaw(int team, int idx)
     }
     /* side on to it, still open when he meets the ball, and round to the posts as the leg comes through */
     return yawOf(gx, gz) + (freeLeftFoot(idx) ? 0.48f : -0.48f) * am_smoothstep((freeCountdown(team, idx) + 0.26f) / 0.40f) -
-           (freeLeftFoot(idx) ? 0.42f : -0.42f) * am_smoothstep((-freeCountdown(team, idx) - 0.04f) / 0.26f);       /* the leg takes him round */
+           (freeLeftFoot(idx) ? 0.80f : -0.80f) * am_smoothstep((-freeCountdown(team, idx) - 0.02f) / 0.26f);       /* the leg takes him round */
 }
 /* No two men kick it quite the same. Numbers from -1 to 1 that belong to the player, not to the kick. */
 typedef struct { float high, back, across, lean, arm, wide, angle, run, loose; } KickStyle;
@@ -4067,7 +4067,7 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
                            - 0.05f * routine.look * sinf(Clamp(-t - FREE_RUN_UP - SHIMMY_TIME, 0.0f, LOOK_TIME) / LOOK_TIME * PI);        /* a breath */
         if (folds) over = 0.40f + 0.38f * am_smoothstep((t + GROUND_RUN_UP) / 0.35f) - 0.76f * am_smoothstep((t + 0.45f) / 0.40f) + 0.66f * fold;
         if (low > 0.0f) over = Lerp(over, 0.72f - 0.34f * am_smoothstep((t + 0.16f) / 0.16f) - 0.10f * am_smoothstep((t - 0.10f) / 0.25f), low);
-        float away = (ground ? 0.52f : 0.10f) * k * am_smoothstep((t + 0.20f) / 0.20f) * (1.0f - am_smoothstep((t - 0.20f) / 0.25f));
+        float away = (ground ? 0.52f : placed ? 0.20f : 0.12f) * k * am_smoothstep((t + 0.20f) / 0.20f) * (1.0f - am_smoothstep((t - 0.20f) / 0.25f));
         float twist = 0.26f * k * am_smoothstep((t + 0.30f) / 0.22f);
         float eyes = Lerp(0.02f, 0.66f, am_smoothstep((t + 0.85f) / 0.40f)) * (1.0f - 0.85f * am_smoothstep((t - 0.20f) / 0.28f));
         if (ground && t < -0.5f) eyes = 0.42f;
@@ -4093,7 +4093,7 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
         float leg = am_smoothstep((t + 0.34f) / 0.12f) * (1.0f - am_smoothstep(ground ? (t - 0.53f) / 0.07f : free_kick ? (t - 0.49f) / 0.06f : (t - 0.38f) / 0.14f));
         if (leg > 0.0f) {
             Vector3 f = ground ? (tee ? ARENA_TRACK_AT(ARENA_TEE_FOOT, t) : ARENA_TRACK_AT(ARENA_GROUND_FOOT, t)) : placed ? ARENA_TRACK_AT(ARENA_FREE_FOOT, t) : ARENA_TRACK_AT(ARENA_KICK_FOOT, t);
-            Vector3 e = ground ? ARENA_TRACK_AT(ARENA_GROUND_TOE, t) : ARENA_TRACK_AT(ARENA_KICK_TOE, t);
+            Vector3 e = ground ? ARENA_TRACK_AT(ARENA_GROUND_TOE, t) : placed ? ARENA_TRACK_AT(ARENA_FREE_TOE, t) : ARENA_TRACK_AT(ARENA_KICK_TOE, t);
             if (low > 0.0f) f = Vector3Lerp(f, ARENA_TRACK_AT(ARENA_LOW_FOOT, t), low);
             if (folds && !tee) f.y -= 0.16f * fold;
             {       /* his own way of doing it; the strike itself is where the ball is */
@@ -4136,7 +4136,7 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
     ball = Vector3Lerp(rest, to, am_smoothstep((t + 0.40f) / 0.15f));
     if (placed) {       /* waist high while he stands, down at his thighs as he runs, and out in front to let it go */
         rest = Vector3Add(hips, (Vector3){ 0.0f, Lerp(0.12f, -0.04f, am_smoothstep((t + FREE_RUN_UP) / 0.35f)), 0.40f });
-        to = Vector3Add(hips, Vector3RotateByAxisAngle((Vector3){ k * 0.11f, 0.00f, 0.50f }, (Vector3){ 0, 1, 0 }, aim));
+        to = Vector3Add(hips, Vector3RotateByAxisAngle((Vector3){ k * 0.15f, 0.00f, 0.50f }, (Vector3){ 0, 1, 0 }, aim));
         ball = Vector3Lerp(rest, to, am_smoothstep((t + 0.60f) / 0.24f));
     }
     if (low > 0.0f) ball.y -= 0.16f * low;
@@ -4624,10 +4624,10 @@ static void strikeBall(AnimState *s, int clip)
         /* falls, and does not chase the boot round behind him */
         at.y = Lerp(s->kickBall.y, to.y, 0.45f * u + 0.55f * u * u);
         if (u < 1.0f) {
-            Vector3 meet = Vector3Add(s->pose[bonePelvis].translation, Vector3RotateByAxisAngle((Vector3){ (left ? 1.0f : -1.0f) * 0.08f, 0, 0.62f }, (Vector3){ 0, 1, 0 },
+            Vector3 meet = Vector3Add(s->pose[bonePelvis].translation, Vector3RotateByAxisAngle((Vector3){ (left ? 1.0f : -1.0f) * (s->freeOn ? 0.19f : 0.14f), 0, 0.62f }, (Vector3){ 0, 1, 0 },
                                       Clamp(wrapAngle(atan2f(game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].release_dx,
                                                              game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].release_dz) - s->bodyYaw), -0.65f, 0.65f)));
-            float on = am_smoothstep((u - 0.75f) / 0.25f), y = Lerp(0.44f, to.y, on);
+            float on = am_smoothstep((u - 0.84f) / 0.16f), y = Lerp(0.44f, to.y, on);
             meet = Vector3Lerp((Vector3){ meet.x, 0, meet.z }, to, on);
             at.x = Lerp(s->kickBall.x, meet.x, u);
             at.z = Lerp(s->kickBall.z, meet.z, u);
