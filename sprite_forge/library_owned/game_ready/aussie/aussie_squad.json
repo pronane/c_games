@@ -1,0 +1,78 @@
+{
+ "asset": "aussie_squad.glb",
+ "sha256": "fb4bf402c89617fada7e27a26d5b956821be49b1af640f41d942b807eff32c26",
+ "what": "Ten Australian rules footballers, ready for a game: one 52-joint skeleton, 49 clips, three levels of detail each. Skin and hair, guernsey, shorts, socks and boots are separate parts; the kit is plain so a game can paint its own.",
+ "made_by": "aussies_rules_3d/tools/build_sforge_players.py, on sprite_forge/sforge/herofit.py",
+ "needs": "a reader with KHR_mesh_quantization (three.js has it)",
+ "looks": [
+  {
+   "part_prefix": "v0_",
+   "source": "sprite_forge/library_owned/src/meshy/hero/gaelic/v0/rigged.glb"
+  },
+  {
+   "part_prefix": "v1_",
+   "source": "sprite_forge/library_owned/src/meshy/hero/gaelic/v1/rigged.glb"
+  },
+  {
+   "part_prefix": "v2_",
+   "source": "sprite_forge/library_owned/src/meshy/hero/gaelic/v2/rigged.glb"
+  },
+  {
+   "part_prefix": "v3_",
+   "source": "sprite_forge/library_owned/src/meshy/hero/gaelic/v3/rigged.glb"
+  },
+  {
+   "part_prefix": "v4_",
+   "source": "sprite_forge/library_owned/src/meshy/hero/gaelic/v4/rigged.glb"
+  },
+  {
+   "part_prefix": "v5_",
+   "source": "sprite_forge/library_owned/src/meshy/hero/aussie/v5/rigged.glb"
+  },
+  {
+   "part_prefix": "v6_",
+   "source": "sprite_forge/library_owned/src/meshy/hero/aussie/v6/rigged.glb"
+  },
+  {
+   "part_prefix": "v7_",
+   "source": "sprite_forge/library_owned/src/meshy/hero/aussie/v7/rigged.glb"
+  },
+  {
+   "part_prefix": "v8_",
+   "source": "sprite_forge/library_owned/src/meshy/hero/aussie/v8/rigged.glb"
+  },
+  {
+   "part_prefix": "v9_",
+   "source": "sprite_forge/library_owned/src/meshy/hero/aussie/v9/rigged.glb"
+  }
+ ],
+ "recipe": {
+  "sock_top_metres": [
+   0.455,
+   0.3,
+   0.44,
+   0.47,
+   0.32,
+   0.46,
+   0.33,
+   0.45,
+   0.31,
+   0.44
+  ],
+  "shorts_hem_metres": {
+   "v5": 0.825,
+   "v7": 0.79
+  },
+  "sleeves_taken_off": [
+   "v0",
+   "v1",
+   "v2",
+   "v3",
+   "v4"
+  ]
+ },
+ "licence": "LicenseRef-Owned-Meshy",
+ "ai_generated_not_scan": true,
+ "no_real_likeness": true,
+ "review": "pending owner review"
+}

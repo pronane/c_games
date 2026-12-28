@@ -1,0 +1,9 @@
+{
+ "prompt": "One full-body, original fictional adult Australian rules footballer, age 21-33, with a distinctive invented face that does not resemble any real person. Big strong key forward, thick chest and arms, short blond hair. Neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Close-fitting blank sleeveless guernsey with a round neck, shoulders and arms completely bare, short blank shorts well above the knee, plain socks, plain boots. No ball; no text, numbers, jewelry, tattoos, tape or props. A single complete human with coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, deformation-friendly loops at shoulders, elbows, hips and knees. Full figure in frame.",
+ "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, realistic short sandy-blond hair and a moustache, lightly tanned skin, blue eyes. Completely blank kit: solid plain white sleeveless guernsey, solid plain white shorts, solid plain white socks, plain matte black boots. No trim, stripes or collars in any colour. Nothing is printed, stitched or embroidered anywhere. Bare arms and shoulders in one even skin tone, no sleeves, armbands or wristbands. Separate clean material regions for skin, hair, eyes, guernsey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows.",
+ "issue_prompt": null,
+ "identity": {
+  "identity": "Big strong key forward, thick chest and arms, short blond hair.",
+  "identity_texture": "realistic short sandy-blond hair and a moustache, lightly tanned skin, blue eyes."
+ }
+}

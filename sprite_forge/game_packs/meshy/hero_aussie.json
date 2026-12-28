@@ -26,6 +26,10 @@
    "jersey_white": {
     "hex": "#eeeeec",
     "inpaint": false
+   },
+   "boots_black": {
+    "hex": "#0c0c0e",
+    "inpaint": false
    }
   }
  },
@@ -73,6 +77,7 @@
    "real person's photo, name or likeness",
    "real club, county or team reference",
    "logos, crests, sponsors"
-  ]
+  ],
+  "review": "v9 came back with a sportswear mark on the chest although the prompt forbids it, and v6, v8 and v9 with small label shapes on boots, socks or shorts. All were painted out from reviewer boxes; look at every new take close up before it is used."
  }
 }
