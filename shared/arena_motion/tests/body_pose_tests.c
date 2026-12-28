@@ -135,6 +135,27 @@ static void shoulder(void)
     }
 }
 
+/* He looks where he is asked, as far round as a neck goes, and nothing below the neck moves. */
+static void eyes(void)
+{
+    static const float rounds[] = { -2.8f, -1.0f, 0.0f, 0.7f, 1.6f }, ups[] = { -1.0f, -0.3f, 0.0f, 0.4f, 1.2f }, leans[] = { 0.0f, 0.4f };
+    int i, j, k;
+    for (i = 0; i < 5; i++) for (j = 0; j < 5; j++) for (k = 0; k < 2; k++) {
+        ArenaBone p[BONES], was[BONES];
+        float round, up, want = fmaxf(-ARENA_LOOK_ROUND, fminf(ARENA_LOOK_ROUND, rounds[i])), high = fmaxf(-ARENA_LOOK_DOWN, fminf(ARENA_LOOK_UP, ups[j]));
+        memcpy(p, tall, sizeof p);
+        arena_upright_body(&rig, p, leans[k], 0.0f, 0.0f, 0.2f, 1.0f);
+        memcpy(was, p, sizeof p);
+        arena_look_toward(&rig, p, WAIST, rounds[i], ups[j], 1.0f);
+        arena_look_now(&rig, p, &round, &up);
+        assert(close_to(round, want, 0.06f) && close_to(up, high, 0.06f));
+        assert(!memcmp(&p[WAIST], &was[WAIST], sizeof *p) && !memcmp(&p[FOOT_L], &was[FOOT_L], sizeof *p));
+        memcpy(p, was, sizeof p);
+        arena_look_toward(&rig, p, WAIST, rounds[i], ups[j], 0.0f);
+        assert(!memcmp(p, was, sizeof p));
+    }
+}
+
 static float top(const ArenaKey *k, int n) { float y = -9; while (n--) y = fmaxf(y, k[n].y); return y; }
 #define TOP(track) top(track, (int)(sizeof track / sizeof *track))
 
@@ -174,6 +195,7 @@ int main(void)
     ankle();
     trunk();
     shoulder();
+    eyes();
     strikes();
     printf("body_pose_tests: all ok\n");
     return 0;
