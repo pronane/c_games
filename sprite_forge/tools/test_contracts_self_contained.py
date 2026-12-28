@@ -71,6 +71,12 @@ def test_asset_budgets_557() -> None:
         assert not fails, f"Budget failure: {fails}"
         assert info["triangles"] == 1
         assert info["models_and_textures_mb"] <= 20.0
+        # one squad file may have its own limit, and only that file
+        budgets = json.loads(CB.BUDGETS_PATH.read_text(encoding="utf-8"))
+        budgets["scene"]["broadcast_25_people_triangles_max"] = 0
+        assert CB.check_glb_budget(p, budgets=budgets, squad_variant=True)[1]
+        budgets["scene"]["squad_file_triangles_max"] = {p.name: 1}
+        assert not CB.check_glb_budget(p, budgets=budgets, squad_variant=True)[1]
 
 
 if __name__ == "__main__":
