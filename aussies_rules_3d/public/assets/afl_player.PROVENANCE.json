@@ -1,11 +1,11 @@
 {
   "asset": "afl_player.glb",
-  "size_mb": 13.19,
-  "sha256": "87ae0bc0732d4bedaeec5ed4521dd51ca3f5023ce20cbf5424a6b9f3df8b679d",
-  "nodes": 137,
-  "meshes": 75,
-  "materials": 33,
-  "images": 15,
+  "size_mb": 19.44,
+  "sha256": "fb4bf402c89617fada7e27a26d5b956821be49b1af640f41d942b807eff32c26",
+  "nodes": 212,
+  "meshes": 150,
+  "materials": 63,
+  "images": 30,
   "skins": 1,
   "joints": 52,
   "clips": 49,
@@ -14,7 +14,12 @@
     "v1",
     "v2",
     "v3",
-    "v4"
+    "v4",
+    "v5",
+    "v6",
+    "v7",
+    "v8",
+    "v9"
   ],
   "pipeline": "aussies_rules_3d/tools/build_sforge_players.py",
   "sources": [
@@ -54,6 +59,46 @@
       "component": "player v4 (body, kit cut, skin texture)",
       "source": "sprite_forge/library_owned/src/meshy/hero/gaelic/v4/rigged.glb",
       "source_sha256": "f226670556cfa6dba8fe752b5c9a28861915bebd9885f868b1a477ae75651f81",
+      "upstream": "Meshy text-to-3D (AI-generated fictional athlete, not a scan, no real likeness)",
+      "license": "LicenseRef-Owned-Meshy",
+      "redistribution": "yes"
+    },
+    {
+      "component": "player v5 (body, kit cut, skin texture)",
+      "source": "sprite_forge/library_owned/src/meshy/hero/aussie/v5/rigged.glb",
+      "source_sha256": "46c8b9d823fecd0541b3ca5acb02c9240c5280cfc90f37d0503498bd7247872c",
+      "upstream": "Meshy text-to-3D (AI-generated fictional athlete, not a scan, no real likeness)",
+      "license": "LicenseRef-Owned-Meshy",
+      "redistribution": "yes"
+    },
+    {
+      "component": "player v6 (body, kit cut, skin texture)",
+      "source": "sprite_forge/library_owned/src/meshy/hero/aussie/v6/rigged.glb",
+      "source_sha256": "f7a0eb9cf80f22504b9c010cf84e107650ce7154db2f8a7add238995bc8f5ccd",
+      "upstream": "Meshy text-to-3D (AI-generated fictional athlete, not a scan, no real likeness)",
+      "license": "LicenseRef-Owned-Meshy",
+      "redistribution": "yes"
+    },
+    {
+      "component": "player v7 (body, kit cut, skin texture)",
+      "source": "sprite_forge/library_owned/src/meshy/hero/aussie/v7/rigged.glb",
+      "source_sha256": "01cb99a33276fa7a8ae514ae30d27b3c38ddb448a92706fe5402f36321cedea9",
+      "upstream": "Meshy text-to-3D (AI-generated fictional athlete, not a scan, no real likeness)",
+      "license": "LicenseRef-Owned-Meshy",
+      "redistribution": "yes"
+    },
+    {
+      "component": "player v8 (body, kit cut, skin texture)",
+      "source": "sprite_forge/library_owned/src/meshy/hero/aussie/v8/rigged.glb",
+      "source_sha256": "4c8ced9fa536c087b90e22f1529b0dfef3f7a8002c064e8b0d9aceb783e47810",
+      "upstream": "Meshy text-to-3D (AI-generated fictional athlete, not a scan, no real likeness)",
+      "license": "LicenseRef-Owned-Meshy",
+      "redistribution": "yes"
+    },
+    {
+      "component": "player v9 (body, kit cut, skin texture)",
+      "source": "sprite_forge/library_owned/src/meshy/hero/aussie/v9/rigged.glb",
+      "source_sha256": "4c1d1ad9baadd9c9ecdf589a6488cd322d70febe9c23df6bec98445a31175dda",
       "upstream": "Meshy text-to-3D (AI-generated fictional athlete, not a scan, no real likeness)",
       "license": "LicenseRef-Owned-Meshy",
       "redistribution": "yes"
