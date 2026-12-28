@@ -89,6 +89,9 @@ player and foot, frame by frame.
 * A hand to it at the posts: `gf_palm_goal` (open palm) and `gf_punch_goal` (closed fist), up on the run with the ball
   coming across. And two men fighting for a ball on the ground: `gf_wrestle_under` and `gf_wrestle_over`, both loops on
   one clock. Start them together, with the second man half a metre to the side of the ball.
+* Getting a loose ball up: `gf_toe_lift` (bent over it, toe under it, up into the hands), `gf_chip_up_run` (the same at a
+  run, upright, without breaking stride), `gf_gather_bounce` (a bouncing ball taken low in both hands on the run), and two men at it: `gf_shield_ball` and `gf_shield_behind`, both loops on one clock.
+  Put the second man 0.62 m behind the first and 0.18 m to one side. The full Gaelic pack's ground pick-up plays the toe-lift first.
 * `tools/check_motion.py` knows a low save (`save_low` in the name) and a blocked kick (`block_kick`): the body comes
   down with both hands low, together and in front. Every other save, catch and block still has to bring the hands up.
 

@@ -178,7 +178,7 @@
    },
    "desc": "",
    "prefer": [
-    "gaa_toe_lift",
+    "gf_toe_lift", "gaa_toe_lift",
     "catch_low",
     "mz_gaelic_pick_up_ground"
    ]

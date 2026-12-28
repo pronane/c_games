@@ -45,6 +45,11 @@ MOVES = {
     "punch_goal": ("Attacking", "The same with a closed fist: cocked at the ear and driven through it, knuckles to the ball."),
     "wrestle_under": ("Ground, kneeling", "Down on his knees curled round the ball, which is in his arms and off the grass, rocking and twisting. Goes round; plays with wrestle_over."),
     "wrestle_over": ("Ground, kneeling", "On one knee against the side of him, an arm over his back and a hand in at the ball. Goes round; plays with wrestle_under, same clock."),
+    "shield_ball": ("Ground, standing", "Bent over a ball on the grass with his back to the man behind him, feet wide, hands off it, shifting from foot to foot. Goes round; plays with shield_behind."),
+    "shield_behind": ("Defending", "The man at his back: leaning on him, a forearm on his back and the other hand going round him. Goes round; plays with shield_ball, same clock."),
+    "toe_lift": ("Ground, standing", "Bent over the ball, he gets his toe under it and flicks it up into his hands, then straightens with it at his chest."),
+    "gather_bounce": ("Ground, standing", "On the run: bends to a ball bouncing at his shins, takes it in both hands and brings it to his chest."),
+    "chip_up_run": ("Ground, standing", "At a run, upright and never breaking stride: a short sharp dig of the toe under a ball on the grass and it pops up to his waist, into both hands."),
 }
 LICENCE = {
     "spdx": "LicenseRef-Owned-Meshy", "custom_text": "", "author": "c_games, Gaelic Football 3D",
@@ -60,7 +65,7 @@ def main():
     for move, (category, desc) in MOVES.items():
         name = "gf_" + move
         motionlib.import_file(os.path.join(SRC, move + ".bvh"), name=name, library=OWNED, licence=LICENCE,
-                              loop=move == "keeper_set" or move.startswith("wrestle"), category=category, cycle=False)
+                              loop=move == "keeper_set" or move.startswith(("wrestle", "shield")), category=category, cycle=False)
         path = os.path.join(OWNED, name + ".json")
         rec, note = json.load(open(path, encoding="utf-8")), notes[move]
         rec["desc"], rec["category"] = desc, category
