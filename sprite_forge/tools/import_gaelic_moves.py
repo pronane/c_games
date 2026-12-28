@@ -49,6 +49,7 @@ MOVES = {
     "shield_behind": ("Defending", "The man at his back: leaning on him, a forearm on his back and the other hand going round him. Goes round; plays with shield_ball, same clock."),
     "toe_lift": ("Ground, standing", "Bent over the ball, he gets his toe under it and flicks it up into his hands, then straightens with it at his chest."),
     "gather_bounce": ("Ground, standing", "On the run: bends to a ball bouncing at his shins, takes it in both hands and brings it to his chest."),
+    "chip_up_run": ("Ground, standing", "At a run, upright and never breaking stride: a short sharp dig of the toe under a ball on the grass and it pops up to his waist, into both hands."),
 }
 LICENCE = {
     "spdx": "LicenseRef-Owned-Meshy", "custom_text": "", "author": "c_games, Gaelic Football 3D",

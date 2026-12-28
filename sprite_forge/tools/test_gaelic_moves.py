@@ -38,7 +38,7 @@ def record(move):
     return json.load(open(os.path.join(OWNED, f"gf_{move}.json"), encoding="utf-8"))
 
 
-check("twenty-nine moves", len(MOVES) == 29, ", ".join(MOVES))
+check("thirty moves", len(MOVES) == 30, ", ".join(MOVES))
 for m in MOVES:
     bad = validate_licence(record(m)["licence"])
     check(f"gf_{m} has its licence", not bad, str(bad) if bad else "")
@@ -49,7 +49,7 @@ check("all pass check_motion", r.returncode == 0, r.stdout.strip().splitlines()[
 for m in MOVES:
     if m == "keeper_set" or m.startswith(("wrestle", "shield")):
         continue
-    if m in ("toe_lift", "gather_bounce"):      # it ends in both his hands, and not before his toe or the bounce has it up
+    if m in ("toe_lift", "gather_bounce", "chip_up_run"):      # it ends in both his hands, and not before his toe or the bounce has it up
         from sforge import rig
         rec = record(m)
         last = [b for b in rec["ball_track"] if b[0] < rec["duration"] * 0.86][-1]
@@ -133,6 +133,9 @@ still = lift[:int(hit * notes["toe_lift"]["fps"])]
 check("the ball lies still on the grass until his toe is under it, then comes up into his hands",
       max(b[1] for b in still) < 0.12 and max(b[2] for b in still) - min(b[2] for b in still) < 0.01 and lift[-1][1] > 0.8,
       f"{still[-1][1]:.2f} m, then {lift[-1][1]:.2f} m")
+chip, hit = [b for b in notes["chip_up_run"]["ball_m"] if b], notes["chip_up_run"]["contact_s"]
+check("chipped up on the run it is on the grass until his toe is under it, and at his waist a fifth of a second later",
+      max(b[1] for b in chip[:int(hit * notes["chip_up_run"]["fps"])]) < 0.12 and chip[int((hit + 0.2) * notes["chip_up_run"]["fps"])][1] > 0.85)
 bounce = [b for b in notes["gather_bounce"]["ball_m"] if b]
 check("a bouncing ball is taken off the grass", min(b[1] for b in bounce) > 0.3 and bounce[-1][1] > 0.9)
 pack = {m["name"]: m for m in json.load(open(os.path.join(ROOT, "game_packs", "gaelic_full.json"), encoding="utf-8"))["moves"]}
