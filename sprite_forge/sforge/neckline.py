@@ -224,8 +224,10 @@ def collar(shirt, body, joint, neck_id, cfg: Neck = Neck()):
     for _ in range(14):
         m_ = np.zeros_like(X); np.add.at(m_, e[:, 0], X[e[:, 1]]); np.add.at(m_, e[:, 1], X[e[:, 0]]); X = X + (w_[:, None] * .6 * (m_ / deg - X))[cl] * (deg[cl] > 1); X = X[cl]
     V[:rib_from] = X[:rib_from]
-    vn = T.vertex_normals(V, cl[shell])[cl]; pt, pp, _ = _polar(V, c); mend = (np.arange(len(V)) < rib_from) & ((np.arange(len(V)) >= len(kept.V)) | (pp < at(cut0, pt) + .012) & (V[:, 1] > joint[1] - .16))
-    N[mend] = vn[mend]; rf = FF[(FF >= rib_from).any(1)]; rn = T.vertex_normals(V, rf); N[rib_from:] = rn[rib_from:]
+    vn = T.vertex_normals(V, cl[shell])[cl]; pt, pp, _ = _polar(V, c)
+    # light: the new cloth has its own smooth normals, and they pass into the old shirt's over a hand's breadth (a hard edge there showed as a ragged line)
+    mix = np.clip((at(cut0, pt) + math.radians(30) - pp) / math.radians(28), 0, 1); mix = mix * mix * (3 - 2 * mix) * (V[:, 1] > joint[1] - .20); mix[len(kept.V):] = 1; mix[rib_from:] = 0
+    N = N * (1 - mix[:, None]) + vn * mix[:, None]; rf = FF[(FF >= rib_from).any(1)]; rn = T.vertex_normals(V, rf); N[rib_from:] = rn[rib_from:]
     u, inv = np.unique(FF, return_inverse=True)
     UV2 = np.r_[kept.UV2 if kept.UV2 is not None else np.zeros((len(kept.V), 2)), np.zeros((len(V) - len(kept.V), 2))]
     return T.Part(shirt.name, V[u], N[u], UV[u], J[u], W[u], inv.reshape(-1, 3), material=shirt.material, UV2=UV2[u], extras={"neckline": (th, want, float(c[2]))})
