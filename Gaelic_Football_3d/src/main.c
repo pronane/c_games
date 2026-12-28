@@ -4579,7 +4579,7 @@ static void fightBody(AnimState *s)
         squareUp(s, 0.48f + 0.025f * rock, w);
         for (side = 0; side < 2; side++) {      /* on his knees, his boots behind him */
             float fx = side ? -1.0f : 1.0f;
-            moveFoot(s, side == 0, (Vector3){ fx * 0.17f, 0.10f, -0.50f }, 0.95f, fx * 0.10f, fx * 0.22f, 0.0f, NULL, w);
+            moveFoot(s, side == 0, (Vector3){ fx * 0.17f, 0.075f, -0.52f }, 2.3f, fx * 0.10f, fx * 0.22f, 0.0f, NULL, w);
         }
         uprightBody(s, 1.40f + 0.05f * lag, 0.20f * rock, 0.30f * rock, 1.05f, w);
         for (side = 0; side < 2; side++) {      /* both arms round it */
@@ -4593,8 +4593,8 @@ static void fightBody(AnimState *s)
         squareUp(s, 0.56f, w);
         for (side = 0; side < 2; side++) {      /* one knee down */
             float fx = side ? -1.0f : 1.0f;
-            Vector3 foot = side == in ? (Vector3){ fx * 0.27f, 0.095f, 0.16f } : (Vector3){ fx * 0.18f, 0.13f, -0.45f };
-            moveFoot(s, side == 0, foot, side == in ? 0.0f : 0.85f, fx * 0.25f, fx * 0.25f, 0.0f, NULL, w);
+            Vector3 foot = side == in ? (Vector3){ fx * 0.27f, 0.095f, 0.16f } : (Vector3){ fx * 0.18f, 0.075f, -0.50f };
+            moveFoot(s, side == 0, foot, side == in ? 0.0f : 2.3f, fx * 0.25f, fx * 0.25f, 0.0f, NULL, w);
         }
         uprightBody(s, 1.10f + 0.07f * lag, (s->fightLeft ? -1.0f : 1.0f) * 0.14f * lag, (s->fightLeft ? -1.0f : 1.0f) * (0.15f + 0.26f * lag), 0.55f, w);
         side = in;

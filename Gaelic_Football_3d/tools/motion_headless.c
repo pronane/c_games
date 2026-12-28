@@ -2557,6 +2557,27 @@ static int read_bind(const char *path, Transform *bind)
     return left == 0;
 }
 
+/* The other man in a move for two, kept going alongside. */
+static void export_partner(int team, int idx, float dt)
+{
+    AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
+    const GamePlayer *p = &game.players[team][idx];
+    float px, pz, face, t, w;
+    int clip;
+    fightGoes(s, team, idx, dt);
+    px = p->x + s->freeX; pz = p->z + s->freeZ;
+    s->speed = 0.0f; s->lastX = px; s->lastZ = pz;
+    face = yawOf(p->facing_x, p->facing_z);
+    fightFace(s, &face);
+    s->bodyYaw += Clamp(wrapAngle(face - s->bodyYaw), -7.5f * dt, 7.5f * dt); s->faceYaw = face;
+    advanceGait(s, p, dt);
+    desiredClip(team, idx, p, s, dt, &clip, &t);
+    w = updatePoseBlend(s, clip, t, dt);
+    sampleBlendedPose(s, clip, t, w);
+    fightBody(s);
+    s->poseValid = 1; s->poseClip = clip;
+}
+
 /* The moves the game works out as it draws them, written out frame by frame so they can go into Sprite Forge as
  * clips (tools/export_moves.py). z is towards the target and the ball, or the man himself, is at the origin. */
 static int export_moves(const char *asset, const char *out, const char *bindpath)
@@ -2574,6 +2595,8 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         { "dive_low_left", 0, 0, GAME_ACT_NONE, 0, 0 }, { "dive_low_right", 0, 0, GAME_ACT_NONE, 0, 0 },
         { "dive_high_left", 0, 0, GAME_ACT_NONE, 0, 0 }, { "dive_high_right", 0, 0, GAME_ACT_NONE, 0, 0 },
         { "block_kick", 0, 5, GAME_ACT_NONE, 0, 0 },
+        { "palm_goal", 0, 14, GAME_ACT_NONE, 0, 4.0f }, { "punch_goal", 0, 13, GAME_ACT_NONE, 0, 4.0f },
+        { "wrestle_under", 0, 9, GAME_ACT_NONE, 0, 0 }, { "wrestle_over", 1, 9, GAME_ACT_NONE, 0, 0 },
     };
     /* the shot each save is for: across the goal to his right (his left is the other way), how high, and whether he holds it */
     static const struct { const char *name; float across, high; int held; } shots[] = {
@@ -2602,6 +2625,7 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         float contact = act ? game_action_contact(act) : 0.0f, length = act ? game_action_duration(act) : 1.0f, lead = moves[m].restart > 0 ? 6.0f : 0.6f;
         float dir = moves[m].team ? -1.0f : 1.0f, keep = act == GAME_ACT_FREE_KICK ? 1.40f : act ? 0.10f : 0.0f, contact_at = -1.0f;
         int low = !strncmp(moves[m].name, "low", 3), shot = -1, block = !strcmp(moves[m].name, "block_kick");
+        int up = strstr(moves[m].name, "_goal") != NULL, down = !strncmp(moves[m].name, "wrestle", 7);     /* a hand to it at the posts; on the ground */
         for (int k = 0; k < (int)(sizeof shots / sizeof *shots); k++) if (!strcmp(moves[m].name, shots[k].name)) shot = k;
         game_init(&game);
         game.tactical_ai = 1; game.human_team[0] = game.human_team[1] = 0;
@@ -2631,6 +2655,22 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             k->x = p->x + 1.7f; k->z = p->z; k->release_dx = -1.0f; k->release_dz = 0.0f; k->facing_x = -1.0f; k->facing_z = 0.0f;
             game.ball_team = 1; game.ball_player = 10; game.ball.x = k->x;
             keep = 0.35f; length = 0.50f; contact_at = keep;
+        }
+        if (up) {       /* across from his right, on to his hand at now = 0 */
+            p->x = GAME_PITCH_LENGTH - 6.0f; s->lastX = p->x;
+            game.ball_team = game.ball_player = -1; game.ball.in_flight = 1; game.last_release_team = 0; game.last_release_player = 8;
+            lead = 1.4f; keep = 0.70f; length = 0.70f; contact_at = keep;
+        }
+        if (down) {     /* two of his rocks, once they are both down at it, so that the clip goes round */
+            GamePlayer *a = &game.players[0][9], *b = &game.players[1][9];
+            for (int k = 0; k < 2; k++) for (int j = 0; j < GAME_TEAM_SIZE; j++) game.players[k][j].x += 60.0f * (k ? -1.0f : 1.0f);
+            a->x = 70.0f; a->z = HW; b->x = 70.6f; b->z = HW + 0.45f; a->facing_x = 1.0f; b->facing_x = -1.0f; a->facing_z = b->facing_z = 0.0f; a->action = b->action = GAME_ACT_NONE;
+            for (int k = 0; k < 2; k++) {
+                AnimState *q = &as[k * GAME_TEAM_SIZE + 9]; const GamePlayer *z = &game.players[k][9];
+                q->bodyYaw = q->faceYaw = yawOf(z->facing_x, z->facing_z); q->yawInit = 1; q->blend = 1.0f; q->clip = q->prevClip = C_IDLE; q->lastX = z->x; q->lastZ = z->z;
+            }
+            game.ball_team = game.ball_player = -1; game.ball.x = 70.35f; game.ball.z = HW; game.ball.height = GAME_BALL_REST;
+            dir = 1.0f; lead = 1.6f; keep = 0.0f; length = 2.0f / FIGHT_ROCKS;
         }
         if (m) fputc(',', f);
         fputs("{\"name\":", f); write_json_string(f, moves[m].name); fputs(",\"frames\":[", f);
@@ -2662,14 +2702,37 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             }
             if (shot >= 0 && p->action == GAME_ACT_DIVE) p->action_time = fmaxf(now, 0.0f);
             if (block) { GamePlayer *k = &game.players[1][10]; k->action = GAME_ACT_KICK; k->action_time = game_action_contact(GAME_ACT_KICK) + now; if (k->action_time < 0.0f) k->action = GAME_ACT_NONE; }
+            if (up) {
+                const float away = moves[m].speed;      /* he runs on the spot here, so the ball is placed as he sees it */
+                p->jump_time = now > -0.42f && now < 0.28f ? 0.28f - now : 0.0f;
+                p->palm_time = now >= 0.0f && now < GAME_PALM_FOLLOWS ? GAME_PALM_FOLLOWS - now : 0.0f;
+                if (now < 0.0f) {
+                    game.ball.velocity_x = away + 0.6f; game.ball.velocity_z = -11.0f; game.ball.velocity_y = -2.6f - GAME_BALL_GRAVITY * now * -1.0f;
+                    game.ball.x = p->x + 0.20f + 0.6f * now; game.ball.z = p->z + 0.10f - 11.0f * now; game.ball.height = 2.36f - 2.6f * now - 0.5f * GAME_BALL_GRAVITY * now * now;
+                } else {
+                    if (game.event != GAME_EVENT_PALMED) { game.event = GAME_EVENT_PALMED; game.last_release_player = moves[m].idx; }
+                    game.ball.velocity_x = 13.0f; game.ball.velocity_z = -2.0f; game.ball.velocity_y = -3.0f;
+                    game.ball.x = p->x + 0.20f + (13.0f - away) * now; game.ball.z = p->z + 0.10f - 2.0f * now; game.ball.height = 2.36f - 3.0f * now;
+                }
+            }
+            if (down) {
+                GamePlayer *a = &game.players[0][9];
+                float lies = 0.52f * game_action_duration(GAME_ACT_FALL);
+                int other = moves[m].team ? 0 : 1;
+                a->action = GAME_ACT_FALL; a->action_time = fminf(now + lead, lies);
+                game.scramble_time = 2.0f / FIGHT_ROCKS + 0.40f - now;
+                export_partner(other, 9, dt);
+            }
             p->vel_x = moves[m].speed * dir; p->movement = moves[m].speed > 0.0f ? 0.8f : 0.0f;
             freeStance(s, moves[m].team, moves[m].idx, dt);
             keeperGoes(s, moves[m].team, moves[m].idx, dt);
             blockGoes(s, moves[m].team, moves[m].idx, dt);
+            fightGoes(s, moves[m].team, moves[m].idx, dt);
             px = p->x + s->freeX; pz = p->z + s->freeZ;
             sp = hypotf(px - s->lastX, pz - s->lastZ) / dt + moves[m].speed;
             s->prevSpeed = s->speed; s->speed = Lerp(s->speed, sp > 15.0f ? 0.0f : sp, 0.35f); s->accel = 0.0f;
-            face = s->freeOn ? freeYaw(moves[m].team, moves[m].idx) : yawOf(dir, 0.0f);
+            face = s->freeOn ? freeYaw(moves[m].team, moves[m].idx) : yawOf(p->facing_x, p->facing_z);
+            fightFace(s, &face);
             s->bodyYaw += Clamp(wrapAngle(face - s->bodyYaw), -7.5f * dt, 7.5f * dt); s->faceYaw = face;
             { float vx = (px - s->lastX) / dt + moves[m].speed * dir, vz = (pz - s->lastZ) / dt, cy = cosf(s->bodyYaw), sy = sinf(s->bodyYaw);
               s->localVx = vx * cy - vz * sy; s->localVz = vx * sy + vz * cy; s->desiredVx = s->localVx; s->desiredVz = s->localVz; }
@@ -2678,10 +2741,10 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             desiredClip(moves[m].team, moves[m].idx, p, s, dt, &clip, &t);
             w = updatePoseBlend(s, clip, t, dt);
             sampleBlendedPose(s, clip, t, w);
-            runGait(s, clip); shapeKick(s); balanceTorso(s, clip); shapeRunningTorso(s, clip, dt);
+            runGait(s, clip); shapeKick(s); if (up) leapBody(s); balanceTorso(s, clip); shapeRunningTorso(s, clip, dt);
             cradleBall(s, clip); strikeHandpass(s); clearHandpassFingers(s); strikeFromHands(s, clip, dt); keeperSet(s, dt);
             if (s->saveOn) keeperSave(s);
-            else { plantKickingBase(s, clip); strikeBall(s, clip); blockKick(s); }
+            else { plantKickingBase(s, clip); strikeBall(s, clip); blockKick(s); if (down) fightBody(s); }
             s->poseValid = 1; s->poseClip = clip;
             if (now < -keep || (i & 1)) continue;       /* thirty a second */
             toward = yawOf(dir, 0.0f);
@@ -2698,6 +2761,10 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
                 fprintf(f, "[%.6g,%.6g,%.6g]", ball.x, game.ball.height, ball.z);
             } else if (block && s->blockOn > 0.0f && fabsf(now) < 0.6f * dt) {        /* on his palms */
                 ball = Vector3RotateByAxisAngle(Vector3Subtract(s->blockAt, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -toward);
+                fprintf(f, "[%.6g,%.6g,%.6g]", ball.x, ball.y, ball.z);
+            } else if ((up && now < 0.5f * dt) || down) {
+                ball = touchedBall(W(game.ball.x, down ? BALL_R : game.ball.height, game.ball.z));
+                ball = Vector3RotateByAxisAngle(Vector3Subtract(ball, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -toward);
                 fprintf(f, "[%.6g,%.6g,%.6g]", ball.x, ball.y, ball.z);
             } else fputs("null", f);
             fputs(",\"pose\":", f); if (!write_pose(f, s->pose, model.boneCount)) { fclose(f); return 0; }
