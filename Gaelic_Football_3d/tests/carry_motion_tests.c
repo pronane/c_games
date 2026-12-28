@@ -496,6 +496,37 @@ static void grass_ahead_at_the_arc_means_on_he_goes(void)
     check(slowest > 5.0f, "and does not slow down to look round");
 }
 
+/* Owner, 28 Dec: "when players first receive the ball they normally solo or bounce it". */
+static void solos_it_when_he_gets_it(void)
+{
+    GameState g;
+    int seed, t, got = 0, played = 0;
+    float when = 0.0f;
+    for (seed = 1; seed <= 20; seed++) {
+        int who = -1, done = 1;
+        float had = 0.0f;
+        game_apply_canonical_action_timing();
+        game_init(&g);
+        g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1;
+        game_start_half(&g, 1);
+        g.rng = (unsigned)seed * 2654435761u;
+        for (t = 0; t < 60 * 150; t++) {
+            int now, act;
+            game_update_two(&g, NULL, NULL, DT);
+            now = g.ball_team >= 0 && !g.restart_pending ? g.ball_team * GAME_TEAM_SIZE + g.ball_player : -1;
+            if (now < 0) { who = -1; continue; }
+            if (now != who) { who = now; had = 0.0f; done = now % GAME_TEAM_SIZE == 0; got += !done; }
+            if (done) continue;
+            had += DT;
+            act = g.players[now / GAME_TEAM_SIZE][now % GAME_TEAM_SIZE].action;
+            if (act == GAME_ACT_SOLO || act == GAME_ACT_BOUNCE) { played++; when += had; done = 1; }
+            else if (act == GAME_ACT_HANDPASS || act == GAME_ACT_KICK) done = 1;
+        }
+    }
+    printf("got the ball %d times: soloed or bounced it first %d, %.2f s after he had it\n", got, played, when / (float)(played ? played : 1));
+    check(played * 10 > got * 7 && when < 1.0f * (float)played, "a man who gets it plays it off his foot or the ground within a stride or two");
+}
+
 /* Owner, 26 Dec: he seldom kicks a pass when a man is within hand-passing range, five to seven metres. */
 static void near_men_get_it_by_hand(void)
 {
@@ -792,6 +823,7 @@ int main(void)
     three_stay_up_and_kickouts_are_clear();
     counters_marks_and_frees();
     grass_ahead_at_the_arc_means_on_he_goes();
+    solos_it_when_he_gets_it();
     near_men_get_it_by_hand();
     frees_curl_off_the_boot();
     kicks_are_blocked();

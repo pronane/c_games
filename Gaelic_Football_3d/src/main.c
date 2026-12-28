@@ -1136,6 +1136,8 @@ static int kickTakeFor(int team, int idx, const GamePlayer *p, int *left)
 #define FREE_BACK ARENA_FREE_BACK              /* metres off the ball */
 #define FREE_BACK_PLAYED 1.1f       /* when a person is kicking nobody knows when he will */
 #define FREE_ANGLE ARENA_FREE_ANGLE            /* radians to the side of straight back */
+#define FREE_COMES_IN ARENA_FREE_COMES_IN      /* the same on his last stride: he starts further round and bends his run */
+#define FREE_BEND ARENA_FREE_BEND
 #define FREE_RUN_UP ARENA_FREE_RUN_UP           /* seconds from the first step to the ball */
 #define GROUND_RUN_UP ARENA_GROUND_RUN_UP         /* the same for a free off the ground */
 static int ballOnTheGrass(int team, int idx);
@@ -1197,6 +1199,13 @@ static float freeYaw(int team, int idx)
     const GamePlayer *p = &game.players[team][idx];
     float gx = (team == 0 ? GAME_PITCH_LENGTH : 0.0f) - p->x, gz = HW - p->z;
     if (p->action == freeAction(team, idx) && fabsf(p->release_dx) + fabsf(p->release_dz) > 0.2f) { gx = p->release_dx; gz = p->release_dz; }
+    if (!game.human_team[team] && as[team * GAME_TEAM_SIZE + idx].freeOn && !as[team * GAME_TEAM_SIZE + idx].groundOn && freeCountdown(team, idx) > 0.0f) {
+        /* the way he is running: across at first, and round to face the posts as he gets to it */
+        float left = freeCountdown(team, idx), v = powf(Clamp(left / FREE_RUN_UP, 0.0f, 1.0f), 1.25f), way = FREE_COMES_IN + FREE_BEND * v + atanf(FREE_BEND * v);
+        float runs = am_smoothstep((FREE_RUN_UP - left + 0.10f) / 0.46f), open = 0.48f * am_smoothstep((left + 0.26f) / 0.40f);
+        way = Lerp(Lerp(0.10f, way, runs), open, 1.0f - am_smoothstep((left - 0.12f) / 0.38f));     /* he stands looking at them; and opens up for the strike */
+        return yawOf(gx, gz) - (freeLeftFoot(idx) ? -1.0f : 1.0f) * way;
+    }
     /* side on to it, still open when he meets the ball, and round to the posts as the leg comes through */
     return yawOf(gx, gz) + (freeLeftFoot(idx) ? 0.48f : -0.48f) * am_smoothstep((freeCountdown(team, idx) + 0.26f) / 0.40f) -
            (freeLeftFoot(idx) ? 0.42f : -0.42f) * am_smoothstep((-freeCountdown(team, idx) - 0.04f) / 0.26f);       /* the leg takes him round */
@@ -1267,6 +1276,7 @@ static void freeStance(AnimState *s, int team, int idx, float dt)
         left = freeCountdown(team, idx);
         back = left > 0.0f ? (person ? FREE_BACK_PLAYED : FREE_BACK * (1.0f + 0.12f * own.run)) *
                              powf(Clamp(left / (person ? game_action_contact(GAME_ACT_FREE_KICK) : FREE_RUN_UP), 0.0f, 1.0f), 1.25f) : 0.0f;
+        if (!person) a = (freeLeftFoot(idx) ? -1.0f : 1.0f) * (FREE_COMES_IN + 0.10f * own.angle + FREE_BEND * powf(Clamp(left / FREE_RUN_UP, 0.0f, 1.0f), 1.25f));
         gx /= l; gz /= l;
         ux = gx * cosf(a) - gz * sinf(a);
         uz = gx * sinf(a) + gz * cosf(a);

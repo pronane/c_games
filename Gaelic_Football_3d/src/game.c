@@ -5534,6 +5534,7 @@ static void start_solo(GameState *game, GamePlayer *carrier)
     begin_action(carrier, GAME_ACT_SOLO);
     game->steps_carried = 0;
     game->step_time = 0.0f;
+    game->touched_by = 1 + game->ball_team * GAME_TEAM_SIZE + game->ball_player;
     game->last_was_bounce = 0;
     set_event(game, GAME_EVENT_SOLOED);
 }
@@ -5547,11 +5548,15 @@ static int start_bounce(GameState *game, int team, GamePlayer *carrier)
     begin_action(carrier, GAME_ACT_BOUNCE);
     game->steps_carried = 0;
     game->step_time = 0.0f;
+    game->touched_by = 1 + game->ball_team * GAME_TEAM_SIZE + game->ball_player;
     game->last_was_bounce = 1;
     set_event(game, GAME_EVENT_BOUNCED);
     return 1;
 }
 
+#define FIRST_TOUCH_ROOM 1.5f   /* metres of room he wants to solo it as soon as he has it */
+#define FIRST_TOUCH_STEPS 2
+#define FIRST_BOUNCES 3u        /* in eight of them it is a bounce */
 #define CARRY_ACCEL 7.0f    /* m/s^2 */
 #define CARRY_TURN 7.0f     /* how fast a carrier can bend his run, 1/s */
 
@@ -6441,13 +6446,17 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
              * One planner branch owns the carry waypoint and immediate transition;
              * record that composite decision once rather than filtering a second
              * callback or changing the action/step order. */
-            if (hands_free(carrier) && game->steps_carried >= 3) {
+            /* A man who has just got it plays it off his foot or the ground within a stride or two (owner, 28 Dec), unless
+             * somebody is on top of him. After that it is every fourth step. */
+            int fresh = game->tactical_ai && carrier->held_time <= 0.0f && pressure > FIRST_TOUCH_ROOM &&
+                        game->touched_by != 1 + team * GAME_TEAM_SIZE + game->ball_player;
+            if (hands_free(carrier) && (game->steps_carried >= 3 || (fresh && game->steps_carried >= FIRST_TOUCH_STEPS))) {
                 set_ai_intent(game, carrier, GAME_AI_CARRY_SOLO_OR_BOUNCE,
                               "carry toward scoring zone; solo/bounce to reset steps");
                 /* The player still advanced this tick: retain the observed carry
                  * target instead of mislabelling the composite branch as a hold. */
                 /* Mostly solos, as in a real match, with the odd hop mixed in. */
-                if (!game->last_was_bounce && (!game->tactical_ai || ((game->rng >> 13) & 3u) == 0u))
+                if (!game->last_was_bounce && (!game->tactical_ai || ((game->rng >> 13) & 7u) < (unsigned)(fresh ? FIRST_BOUNCES : 2u)))
                     start_bounce(game, team, carrier);
                 else start_solo(game, carrier);
             } else {
@@ -6496,6 +6505,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
     float previous_velocity_y = game->ball.velocity_y;
     int was_in_flight = game->ball.in_flight;
     float flight_dt = release_flight_dt >= 0.0f ? release_flight_dt : delta_time;
+    if (game->ball_team < 0) game->touched_by = 0;
 
     if (restart_walking(game)) return;      /* dead on its spot until he gets there */
 
