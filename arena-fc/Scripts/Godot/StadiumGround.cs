@@ -19,7 +19,7 @@ public partial class Stadium
     public string GroundPreset { get; private set; } = "";
     public int CrowdShown { get; private set; }
     private ShaderMaterial? _crowdFigMat, _ledMat;
-    /// <summary>Staged shots: the LED boards run on a fixed frame step (set by Boot for --freeze-sim).</summary>
+    /// <summary>Staged shots: the LED boards and the crowd's chant run on a fixed frame step (set by Boot for --freeze-sim).</summary>
     public static bool StagedBoardClock;
     private float _boardTime;     // the LED boards' own clock (frame time since the stadium went live)
     private float _goalFlash;
@@ -279,7 +279,7 @@ void fragment() {
         if (_crowdFigMat != null)
         {
             _crowdFigMat.SetShaderParameter("excite", excite);
-            _crowdFigMat.SetShaderParameter("chant", .55f + .45f * MathF.Sin(Time.GetTicksMsec() / 9000f));
+            _crowdFigMat.SetShaderParameter("chant", .55f + .45f * MathF.Sin((StagedBoardClock ? _boardTime : Time.GetTicksMsec() / 1000f) / 9f));
         }
         _goalFlash = MathF.Max(0f, _goalFlash - dt * .35f);
         // a staged graphics shot (--freeze-sim) steps the LED boards a fixed 1/60 s a frame, so frame N always shows the same
