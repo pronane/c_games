@@ -711,7 +711,7 @@ static void palming_it_in(void)
     static GameState g;
     int m, ticks, palmed = 0, goals = 0, wrong = 0, late = 0, across = 0;
     float far = 0.0f, low = 9.0f, high = 0.0f;
-    for (m = 0; m < 60; m++) {
+    for (m = 0; m < 100; m++) {
         GameEvent was = GAME_EVENT_NONE;
         int by = -1, team = 0, age = 0;
         game_init(&g);
@@ -738,7 +738,7 @@ static void palming_it_in(void)
             was = g.event;
         }
     }
-    printf("palmed at goal in 60 ten-minute matches: %d, from %d put across for it; %d goals; at most %.2f m from him, %.2f to %.2f m high\n", palmed, across, goals, far, low, high);
+    printf("palmed at goal in 100 ten-minute matches: %d, from %d put across for it; %d goals; at most %.2f m from him, %.2f to %.2f m high\n", palmed, across, goals, far, low, high);
     check(palmed >= 6 && palmed <= 60 && across >= 4, "it happens now and then");
     check(goals >= 3 && goals < palmed, "some go in and some do not");
     check(wrong == 0 && late == 0, "in the air, off one of his own, turned at goal, and the goal stands");
