@@ -158,6 +158,10 @@ int main(int argc, char **argv)
             if (g.ball_team < 0 && (int)g.event == GAME_EVENT_BREAKING_BALL && (was_event != (int)g.event || g.event_time > was_event_time)) {
                 if (g.last_touch_team == last.team) touched_by_mate = 1; else by_defender = 1;
             }
+            if (g.event == GAME_EVENT_PALMED && was_event != GAME_EVENT_PALMED) {       /* struck in the air by a team-mate who never had it: a goal is allowed */
+                look(HAND_GOALS, was_team >= 0 || g.ball_team >= 0 || g.last_release_team != last.team || g.last_release_player == last.player);
+                touched_by_mate = 1;
+            }
             if (g.event == GAME_EVENT_KEEPER_SAVE || g.event == GAME_EVENT_POST_HIT) by_defender = 1;
             for (t = 0; t < 2; t++) {
                 int dg = g.team_goals[t] - goals[t], dp = g.team_points[t] - points[t], on = 0, k, own = 0, opp = 0, off = 0;
