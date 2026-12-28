@@ -298,6 +298,7 @@ test-motion-model: motion_headless
 	python3 tests/hand_mesh_tests.py ./motion_headless assets/models/gaelic_player.glb
 	python3 tests/hand_transition_tests.py ./motion_headless assets/models/gaelic_player.glb
 	python3 tests/hand_grip_tests.py ./motion_headless assets/models/gaelic_player.glb
+	python3 tests/ground_ball_hands_tests.py ./motion_headless assets/models/gaelic_player.glb
 	python3 ../shared/arena_motion/tests/test_capture_harness.py
 
 run: $(TARGET)

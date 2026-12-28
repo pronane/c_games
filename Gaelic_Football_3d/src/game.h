@@ -93,6 +93,7 @@ typedef enum GameEvent {
     GAME_EVENT_KICK_BLOCKED,    /* a defender got his hands to the kick as it left the boot; event_team is his */
     GAME_EVENT_TOO_CLOSE,       /* he had not gone back from the free and it hit him: brought forward 50m */
     GAME_EVENT_PALMED,          /* up at the posts, one hand to it, open or a fist: turned at goal without being caught */
+    GAME_EVENT_GROUND_HAND,     /* Rule 4.5: a hand on the ball on the ground, free to the other side */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -444,6 +445,8 @@ typedef struct GameState {
     int arc_side;           /* +1 / -1: the way round the arc the ball is going (towards +z / -z) */
     float scramble_time;    /* seconds left of a fight for a ball on the ground; 0 none */
     int scramble_team;      /* the side that had it, or got there first */
+    int scramble_held;      /* 1 + the man of scramble_team who went down with it and has it in his arms, off the grass; 0 it is on the ground */
+    int ground_hand_team, ground_hand_player;       /* who last put a hand on it there */
     int scramble_winner;    /* once it is over: 1 + the side that comes up with it, 0 nobody */
     float team_tackle_time[2];
     int team_tackle_plan[2];
@@ -525,6 +528,9 @@ int game_stands_in(const GameState *game);
 int game_palms(const GameState *game, int team, int player);
 /* Some men turn it in with an open palm and some punch it with a closed fist: each has his own way. */
 int game_punches(int player);
+/* Rule 1.2: a ball on the ground is played with anything but the hands, except by a goalkeeper in his own small rectangle.
+ * (A man who falls with it may also knock it away with his hand: scramble_held.) */
+int game_hand_on_ground_ball_allowed(const GameState *game, int team, int player);
 float game_block_ahead(const GameState *game, int kicking_team, int kicker, int blocker);
 int game_in_small_rectangle(int defending_team, float x, float z);
 void game_set_teams(GameState *game, int home_team, int away_team, int starting_player);

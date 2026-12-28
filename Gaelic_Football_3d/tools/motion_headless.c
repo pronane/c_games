@@ -2574,8 +2574,71 @@ static void export_partner(int team, int idx, float dt)
     desiredClip(team, idx, p, s, dt, &clip, &t);
     w = updatePoseBlend(s, clip, t, dt);
     sampleBlendedPose(s, clip, t, w);
+    runGait(s, clip); leapBody(s);
     fightBody(s);
     s->poseValid = 1; s->poseClip = clip;
+}
+
+/* Rule 1.2 as it is drawn: whole computer matches, everybody near a loose ball posed as the game poses him, and no part of a
+ * hand on a ball that is drawn on the grass, bar a goalkeeper's in his own small rectangle. */
+#define ON_THE_GRASS (BALL_R + 0.03f)
+#define HAND_ROOM (BALL_R + 0.02f)      /* from the middle of the ball to a joint of the hand */
+static int ground_hands(const char *asset, const char *bindpath, int matches)
+{
+    static Transform bind[MAX_BONES];
+    const float dt = 1.0f / 60.0f;
+    long looked[4] = { 0 }, wrong[4] = { 0 };
+    float nearest[4] = { 9, 9, 9, 9 };
+    static const char *when[4] = { "fighting for it with their feet", "down with it in his arms", "lifting it with the boot", "goalkeeper in his square" };
+    if (!load_model_animation(asset) || !read_bind(bindpath, bind)) return 0;
+    applyKickTakePolicy(); detectContacts(); detectJogDirection(); initActionMetadata();
+    model.bindPose = bind;
+    boneThighL = findBone("thigh_l"); boneThighR = findBone("thigh_r"); boneCalfL = findBone("calf_l"); boneCalfR = findBone("calf_r");
+    boneArmUL = findBone("upperarm_l"); boneArmUR = findBone("upperarm_r"); boneArmLL = findBone("lowerarm_l"); boneArmLR = findBone("lowerarm_r");
+    boneMidL = findBone("middle_01_l"); boneMidR = findBone("middle_01_r");
+    buildLeftKicks();
+    for (int m = 0; m < matches; m++) {
+        game_init(&game);
+        game.enforce_three_v_three = game.ai_support = game.tactical_ai = 1; game.human_team[0] = game.human_team[1] = 0;
+        game_start_half(&game, 1);
+        game.rng = 1000u + 7919u * (unsigned)m;
+        memset(as, 0, sizeof as);
+        for (int tick = 0; tick < 18000; tick++) {
+            int loose, over;
+            game_update_two(&game, NULL, NULL, dt);
+            loose = game.ball_team < 0 && !game.restart_pending && (game.scramble_time > 0.0f || game.pickup_team >= 0);
+            for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
+                AnimState *s = &as[i];
+                const GamePlayer *p = &game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
+                if (!s->yawInit) { s->bodyYaw = s->faceYaw = yawOf(p->facing_x, p->facing_z); s->yawInit = 1; s->blend = 1.0f; s->clip = s->prevClip = C_IDLE; s->lastX = p->x; s->lastZ = p->z; }
+                if (p->off || hypotf(p->x - game.ball.x, p->z - game.ball.z) > 5.0f) { s->yawInit = 0; s->fightOn = 0.0f; s->fightRole = 0; s->freeX = s->freeZ = 0.0f; s->poseValid = 0; continue; }
+                export_partner(i / GAME_TEAM_SIZE, i % GAME_TEAM_SIZE, dt);
+            }
+            if (!loose) continue;
+            Vector3 ball = touchedBall(W(game.ball.x, fmaxf(game.ball.height, BALL_R), game.ball.z));
+            int under = fightMen(&over);
+            for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
+                AnimState *s = &as[i];
+                int team = i / GAME_TEAM_SIZE, k = i % GAME_TEAM_SIZE, kind;
+                const GamePlayer *p = &game.players[team][k];
+                float least = 9.0f;
+                if (!s->poseValid || hypotf(p->x - game.ball.x, p->z - game.ball.z) > 1.8f) continue;
+                if (p->action == GAME_ACT_FALL && s->fightOn < 0.99f) continue;     /* still going down with it, or getting up */
+                kind = game_hand_on_ground_ball_allowed(&game, team, k) ? 3 : i == under || i == over ? 1 : game.pickup_team == team && game.pickup_player == k ? 2 : 0;
+                for (int b = 0; b < model.boneCount; b++)
+                    if (b == boneHandL || b == boneHandR || boneUnder(b, boneHandL) || boneUnder(b, boneHandR))
+                        least = fminf(least, Vector3Distance(ball, boneWorld(s, b, p->x + s->freeX, p->z + s->freeZ, s->bodyYaw)));
+                if (kind != 2 && s->blend < 0.999f) continue;
+                looked[kind]++;
+                if (ball.y > ON_THE_GRASS) continue;
+                nearest[kind] = fminf(nearest[kind], least);
+                wrong[kind] += least < HAND_ROOM;
+            }
+        }
+    }
+    for (int k = 0; k < 4; k++)
+        printf("ground ball, %s: %ld frames, a hand on it on the grass in %ld, nearest %.2f m\n", when[k], looked[k], wrong[k], nearest[k]);
+    return looked[0] > 200 && looked[1] > 200 && looked[2] > 1000 && wrong[0] + wrong[1] + wrong[2] == 0;
 }
 
 /* The moves the game works out as it draws them, written out frame by frame so they can go into Sprite Forge as
@@ -3333,6 +3396,7 @@ int main(int argc, char **argv)
     if (argc >= 2 && !strcmp(argv[1], "--capture-harness")) {
         return run_capture_harness_cli(argc, argv);
     }
+    if (argc == 5 && !strcmp(argv[1], "--ground-hands")) return ground_hands(argv[2], argv[3], atoi(argv[4])) ? 0 : 1;
     if (argc == 5 && !strcmp(argv[1], "--export-moves")) return export_moves(argv[2], argv[3], argv[4]) ? 0 : 1;
     if ((argc==5 || argc==6 || argc==9 || argc==10 || argc==11 || argc==12 || argc==13) && !strcmp(argv[1],"--export-grip-poses")) {
         float clearance=0, follow=0, curl=0; Vector3 offset={0}; char *end=NULL; int replant=0, coherent=0;
