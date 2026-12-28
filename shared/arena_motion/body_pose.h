@@ -191,6 +191,49 @@ static inline void arena_solve_limb(ArenaBone *pose, int root, int mid, int end,
     pose[end].translation = target;
 }
 
+/* ---- the shoulder ---- */
+
+/* An arm does not go up on its own: past about thirty degrees the shoulder comes up with it, a degree for every two or
+ * three of the arm's. Left where it hangs, the shirt caves in between the neck and the sleeve. This turns the collar bone
+ * up, by weight `w`, as far as an arm pointing along `arm` wants it, and no further than it wants if the pose had it up
+ * already. All that hangs from it goes too. `chest` is the bone the collar hangs from. Returns the angle added. */
+#define ARENA_COLLAR_MOST 0.60f
+static inline float arena_raise_collar(const ArenaRig *r, ArenaBone *pose, int chest, int collar, int upper, ArenaVec3 arm, float w)
+{
+    ArenaVec3 up, out, rest;
+    float raised, u, has, add;
+    if (chest < 0 || collar < 0 || upper < 0 || w <= 0.0f || arena_v3_length(arm) < 1e-4f) return 0.0f;
+    up = arena_quat_turn(arena_v3(0, 1, 0), arena_quat_mul(pose[chest].rotation, arena_quat_inverse(r->tall[chest].rotation)));
+    out = arena_v3_unit(arena_v3_sub(pose[upper].translation, pose[collar].translation));
+    rest = arena_v3_unit(arena_v3_sub(r->tall[upper].translation, r->tall[collar].translation));
+    raised = acosf(fmaxf(-1.0f, fminf(1.0f, -arena_v3_dot(arena_v3_unit(arm), up))));      /* 0 hanging, pi straight up */
+    u = fmaxf(0.0f, fminf(1.0f, (raised - 0.50f) / 1.65f));
+    has = asinf(fmaxf(-1.0f, fminf(1.0f, arena_v3_dot(out, up)))) - asinf(fmaxf(-1.0f, fminf(1.0f, rest.y)));
+    add = (ARENA_COLLAR_MOST * u * u * (3.0f - 2.0f * u) - has) * w;
+    out = arena_v3_cross(out, up);
+    if (add <= 0.0f || arena_v3_length(out) < 1e-3f) return 0.0f;
+    arena_turn_from(r, pose, collar, arena_quat_about(arena_v3_unit(out), add));
+    return add;
+}
+
+/* The same for an arm that is already where it should be: the shoulder comes up under it and the hand does not move. */
+static inline void arena_shoulder_follows(const ArenaRig *r, ArenaBone *pose, int chest, int collar, int upper, int lower, int hand)
+{
+    ArenaBone was[ARENA_BODY_BONES];
+    ArenaVec3 elbow, at, line, pole;
+    int b;
+    if (lower < 0 || hand < 0) return;
+    memcpy(was, pose, sizeof(ArenaBone) * (size_t)r->count);
+    if (arena_raise_collar(r, pose, chest, collar, upper, arena_v3_sub(was[lower].translation, was[upper].translation), 1.0f) <= 0.0f) return;
+    at = was[hand].translation;
+    elbow = arena_v3_sub(was[lower].translation, was[upper].translation);
+    line = arena_v3_unit(arena_v3_sub(at, was[upper].translation));
+    pole = arena_v3_sub(elbow, arena_v3_scale(line, arena_v3_dot(elbow, line)));
+    if (arena_v3_length(pole) < 0.01f) pole = arena_v3(0, -1, 0);
+    arena_solve_limb(pose, upper, lower, hand, at, pole);
+    for (b = 0; b < r->count; b++) if (arena_bone_under(r, b, hand)) pose[b] = was[b];
+}
+
 /* ---- the ankle ---- */
 
 /* A foot is a weight on the end of the shin. Set on = 0 before a new strike. */

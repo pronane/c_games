@@ -102,6 +102,39 @@ static void trunk(void)
     }
 }
 
+/* A chest with one arm: the shoulder comes up under a raised arm, more the higher it goes, and the hand stays put. */
+static void shoulder(void)
+{
+    enum { CHEST, COLLAR, UPPER, LOWER, HAND, FINGER, N };
+    static ArenaBone rest[N];
+    static const float at[N][3] = { { 0, 1.15f, 0 }, { 0.02f, 1.42f, 0 }, { 0.19f, 1.40f, 0 }, { 0.19f, 1.15f, 0 }, { 0.19f, 0.89f, 0 }, { 0.19f, 0.80f, 0 } };
+    static ArenaRig r;
+    float last = 0.0f, a;
+    int b;
+    for (b = 0; b < N; b++) { rest[b].translation = arena_v3(at[b][0], at[b][1], at[b][2]); rest[b].rotation = arena_quat(0, 0, 0, 1); rest[b].scale = arena_v3(1, 1, 1); r.parent[b] = b - 1; }
+    r.count = N; r.tall = rest;
+    for (a = 0.0f; a < 3.0f; a += 0.05f) {      /* from hanging, out to the side and up over his head */
+        ArenaBone p[N], was[N];
+        ArenaVec3 hand = arena_v3(0.19f + 0.49f * sinf(a), 1.40f - 0.49f * cosf(a), 0.05f);
+        float up;
+        memcpy(p, rest, sizeof p);
+        arena_solve_limb(p, UPPER, LOWER, HAND, hand, arena_v3(0, -0.2f, -1));
+        memcpy(was, p, sizeof p);
+        arena_shoulder_follows(&r, p, CHEST, COLLAR, UPPER, LOWER, HAND);
+        up = p[UPPER].translation.y - was[UPPER].translation.y;
+        assert(up >= last - 0.004f && up < 0.12f);
+        if (a < 0.4f) assert(up < 0.002f);          /* an arm at his side leaves it alone */
+        if (a > 2.4f) assert(up > 0.06f);
+        assert(arena_v3_distance(p[HAND].translation, was[HAND].translation) < 0.02f);
+        assert(close_to(apart(p, UPPER, LOWER), 0.25f, 1e-4f) && close_to(apart(p, LOWER, HAND), 0.26f, 0.02f));
+        assert(!memcmp(&p[CHEST], &was[CHEST], sizeof *p));
+        memcpy(was, p, sizeof p);
+        arena_raise_collar(&r, p, CHEST, COLLAR, UPPER, arena_v3_sub(p[LOWER].translation, p[UPPER].translation), 1.0f);
+        assert(p[UPPER].translation.y - was[UPPER].translation.y < 0.03f);      /* up already: no second helping */
+        last = up;
+    }
+}
+
 static float top(const ArenaKey *k, int n) { float y = -9; while (n--) y = fmaxf(y, k[n].y); return y; }
 #define TOP(track) top(track, (int)(sizeof track / sizeof *track))
 
@@ -140,6 +173,7 @@ int main(void)
     feet();
     ankle();
     trunk();
+    shoulder();
     strikes();
     printf("body_pose_tests: all ok\n");
     return 0;
