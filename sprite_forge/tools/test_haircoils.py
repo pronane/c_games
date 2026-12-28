@@ -62,7 +62,9 @@ glb = sys.argv[1] if len(sys.argv) > 1 else ""
 if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     from sforge.tailor import read_parts
     # owner, 14 Dec: the short cuts (v4 buzz, v5/v16 coils, v14 crop) are hair shells now - test_hairshell.py checks them
-    for v in ("v4", "v5", "v14", "v16"):
+    from sforge.headfit import whole_heads
+    whole = whole_heads(glb)                                  # generated heads are one piece: test_whole_heads.py checks them
+    for v in (x for x in ("v4", "v5", "v14", "v16") if x not in whole):
         h = read_parts(glb, v + "_").get("hair")
         rec("the shipped %s wears a hair shell, not scalp cards" % v, h is not None and h.material == "hair_shell_" + v,
             None if h is None else h.material)
@@ -79,6 +81,6 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     rec("3+ deep-skinned identities in the squad (it had one)", len(deep) >= 3, deep)
     rec("... and every derived identity wears its own skin and hair material",
         all(read_parts(glb, v + "_")["body"].material == "skin_" + v and read_parts(glb, v + "_")["hair"].material.endswith("_" + v)
-            for v in ("v15", "v16")))
+            for v in ("v15", "v16") if v not in whole))
 print("%d checks, %d failed" % (len(ran), len(fails)))
 sys.exit(1 if fails else 0)

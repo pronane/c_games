@@ -962,11 +962,13 @@ static Model lookModel(int look)
 static int lookOf(const AnimState *s)
 {
     int i = (int)(s - as);
-    if (nLooks >= 12) {
-        if (i == 2 * GAME_TEAM_SIZE) return 10;          /* referee: no helmet/hurley */
-        if (i > 2 * GAME_TEAM_SIZE) return 11;           /* umpires: white coat & cap, no helmet/hurley */
-        if (i == 0 || i == GAME_TEAM_SIZE) return 9;     /* goalkeepers: padded GK helmet & gloves */
-        return (i + (i >= GAME_TEAM_SIZE ? 4 : 0)) % 9;  /* 9 distinct outfield squad looks */
+    if (nLooks >= 12) {      /* outfield men first, then the goalkeeper, the referee and the umpire */
+        int out = nLooks - 3, second = i >= GAME_TEAM_SIZE;
+        if (i == 2 * GAME_TEAM_SIZE) return out + 1;     /* referee: no helmet/hurley */
+        if (i > 2 * GAME_TEAM_SIZE) return out + 2;      /* umpires: white coat & cap, no helmet/hurley */
+        if (i == 0 || i == GAME_TEAM_SIZE) return out;   /* goalkeepers: padded GK helmet & gloves */
+        if (out >= GAME_TEAM_SIZE - 1) return (i - 1 - (second ? GAME_TEAM_SIZE - 5 : 0)) % out;    /* no two alike on a side */
+        return (i + (second ? 4 : 0)) % out;
     }
     return (i * 7 + 3) % (nLooks > 0 ? nLooks : 1);
 }
@@ -6375,6 +6377,42 @@ static void setSkinMode(int gpu, int save)
     if (save) saveSettings();
     commentarySay(0, "Character skinning: %s (F4 to switch, F3 to compare FPS)", gpuSkin ? "GPU" : "CPU");
 }
+/* The two graphics settings share one players file. Laptop graphics borrow the computer's own memory, so they get the
+ * skins at half size (about a quarter of the memory); a graphics card gets them whole. Both get mipmaps, so a far-off
+ * face does not shimmer. Checked each frame because the tier also changes by itself when a machine is too slow. */
+#define SKIN_LAPTOP_PX 512
+static int skinTier = -1;    /* tier the loaded skins are for */
+static void syncPlayerSkins(void)
+{
+    if (!haveModel || !nParts || skinTier == (int)renderTier) return;
+    int laptop = renderTier == GAA_RENDER_TIER_LAPTOP, bytes = 0;
+    Model whole = { 0 };
+    if (!laptop && skinTier >= 0) {    /* they were cut down: read the whole ones again */
+        whole = LoadModel(playerGlb);
+        if (whole.materialCount != homeModel.materialCount) { UnloadModel(whole); skinTier = renderTier; return; }
+    }
+    for (int m = 0; m < homeModel.materialCount; m++) {
+        Texture2D *t = &homeModel.materials[m].maps[MATERIAL_MAP_DIFFUSE].texture, next = { 0 };
+        if (t->width <= SKIN_LAPTOP_PX && !whole.materialCount) continue;    /* plain white, or small already */
+        if (whole.materialCount) next = whole.materials[m].maps[MATERIAL_MAP_DIFFUSE].texture;
+        else if (laptop) {
+            Image im = LoadImageFromTexture(*t);
+            if (im.data) {
+                ImageResize(&im, SKIN_LAPTOP_PX, SKIN_LAPTOP_PX * im.height / im.width);
+                next = LoadTextureFromImage(im);
+                UnloadImage(im);
+            }
+        }
+        if (next.id > 0 && next.id != t->id) { UnloadTexture(*t); *t = next; }
+        if (t->width < 2) continue;
+        GenTextureMipmaps(t);
+        SetTextureFilter(*t, TEXTURE_FILTER_TRILINEAR);
+        bytes += t->width * t->height * 4 / 3 * 4;
+    }
+    if (whole.materialCount) UnloadModel(whole);    /* leaves the textures, which are ours now */
+    skinTier = renderTier;
+    TraceLog(LOG_INFO, "GAME: player skins for %s: about %d MB of graphics memory", renderCfg.short_name, bytes >> 20);
+}
 static void setRenderTier(GaaRenderTier tier, int save)
 {
     applyRenderTier(tier, save);
@@ -7799,6 +7837,7 @@ int main(int argc, char **argv)
     model = homeModel;
     anims = homeAnims;
     stadiumInit();
+    syncPlayerSkins();
     /* #920 strict sidecar (validated + atomic) before the rig bones resolve:
      * the hurley socket below reads its bone from the applied sidecar. */
     loadHurlingMotionSidecar(playerGlb);
@@ -8552,6 +8591,7 @@ int main(int argc, char **argv)
         frameRenderCtx.intro_demo = introDemo;
         frameRenderCtx.state_time = stateT;
         frameRenderCtx.shot_title = shot;
+        syncPlayerSkins();
         render_frame(&game, simRenderAlpha, &renderCfg);
         tFrame = GetTime() - frameStart;
         {

@@ -2158,7 +2158,7 @@ static void test_square_ball_in_small_rectangle(void)
 static void test_hand_on_the_ball_on_the_ground(void)
 {
     static GameState g;
-    int seed, t, i, called[2] = { 0, 0 }, lying = 0, penalties = 0, keeper = 0, where;
+    int seed, t, i, called[2] = { 0, 0 }, pushed = 0, lying = 0, penalties = 0, keeper = 0, where;
     game_init(&g);
     g.players[0][0].x = 3.0f; g.players[0][0].z = GAME_PITCH_WIDTH * 0.5f;
     assert(game_hand_on_ground_ball_allowed(&g, 0, 0));
@@ -2194,14 +2194,135 @@ static void test_hand_on_the_ball_on_the_ground(void)
                 lying++;
                 continue;
             }
+            if (g.ground_hand_team < 0) {       /* pushed, or held with the arms, as he bent over it (5.5, 5.8): his free */
+                assert(game_restart_team(&g) == g.scramble_team);
+                if (where == 0) { assert(g.event == GAME_EVENT_PUSHED && g.restart_type == GAME_RESTART_FREE); pushed++; }
+                continue;
+            }
             assert(g.ground_hand_team >= 0 && game_restart_team(&g) == 1 - g.ground_hand_team);
             keeper += g.ground_hand_player == 0;
             if (where == 0) { assert(g.event == GAME_EVENT_GROUND_HAND && g.restart_type == GAME_RESTART_FREE); called[g.ground_hand_team]++; }
             else if (g.ground_hand_team == 0) { assert(g.restart_type == GAME_RESTART_PENALTY); penalties++; }
             else assert(g.restart_type == GAME_RESTART_FREE);
         }
-    printf("a hand on the ball on the ground: %d by one side and %d by the other, %d penalties; %d frees for lying on it\n", called[0], called[1], penalties, lying);
-    assert(called[0] >= 8 && called[1] >= 8 && penalties >= 5 && lying >= 15 && keeper == 0);
+    printf("a hand on the ball on the ground: %d by one side and %d by the other, %d penalties; %d frees for lying on it, %d for a push\n", called[0], called[1], penalties, lying, pushed);
+    assert(called[0] >= 8 && called[1] >= 8 && penalties >= 5 && lying >= 15 && pushed >= 15 && keeper == 0);
+}
+
+static void alone_with(GameState *g, unsigned seed)
+{
+    int t, i;
+    game_init(g);
+    g->tactical_ai = g->ai_support = 1;
+    g->human_team[0] = 0;
+    game_start_half(g, 1);
+    g->rng = 500u + 7919u * seed;
+    g->throw_in_active = g->restart_pending = 0; g->restart_type = GAME_RESTART_NONE;
+    for (t = 0; t < 2; t++) for (i = 0; i < GAME_TEAM_SIZE; i++) { g->players[t][i].x = g->players[t][i].last_x = 70.0f + (t ? 40.0f : -40.0f); g->players[t][i].z = g->players[t][i].last_z = 5.0f + 5.0f * i; }
+    g->ball_team = g->ball_player = -1; g->last_release_team = -1; g->pickup_delay = 0.0f;
+    g->ball.x = 70.0f; g->ball.z = 42.0f; g->ball.in_flight = 0;
+    g->ball.velocity_x = g->ball.velocity_y = g->ball.velocity_z = g->ball.curve = 0.0f;
+}
+/* Off a bounce he takes it straight into his hands; off the grass his boot has to lift it (1.2). */
+static void test_bouncing_ball_into_the_hands(void)
+{
+    static GameState g;
+    int seed, t, hands = 0, boot = 0;
+    for (seed = 0; seed < 40; seed++) {
+        int roll = seed & 1, lifted = 0;
+        GamePlayer *p;
+        alone_with(&g, (unsigned)seed);
+        p = &g.players[seed / 2 & 1][8];
+        p->x = p->last_x = 70.0f; p->z = p->last_z = 42.0f + 3.0f;
+        g.ball.velocity_z = 3.0f; g.ball.height = roll ? GAME_BALL_REST : 1.1f; g.ball.in_flight = !roll; g.ball.velocity_y = roll ? 0.0f : -3.0f;
+        for (t = 0; t < 180 && g.ball_team < 0; t++) { game_update_two(&g, NULL, NULL, 1.0f / 60.0f); lifted |= g.pickup_team >= 0; }
+        assert(g.ball_team >= 0);
+        if (roll) { assert(lifted); boot++; } else hands += !lifted;
+    }
+    printf("a bouncing ball into the hands %d of 20, off the grass with the boot %d of 20\n", hands, boot);
+    assert(boot == 20 && hands >= 15);
+}
+/* Running on to one with nobody on him he chips it up and keeps his pace; a man going slowly stops over it. */
+static void test_chips_it_up_on_the_run(void)
+{
+    static GameState g;
+    int seed, t, chips = 0, bends = 0;
+    float slowest = 99.0f;
+    for (seed = 0; seed < 40; seed++) {
+        GamePlayer *p;
+        int run = seed & 1, seen = 0;
+        float had = 0.0f;
+        alone_with(&g, (unsigned)seed);
+        p = &g.players[0][8];
+        p->x = p->last_x = run ? 58.0f : 69.2f; p->z = p->last_z = 42.0f;
+        g.ball.height = GAME_BALL_REST;
+        for (t = 0; t < 240 && g.ball_team < 0; t++) {
+            float x = p->x, z = p->z;
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            if (g.pickup_team == 0 && g.pickup_player == 8) {
+                if (!seen) { had = hypotf(p->vel_x, p->vel_z); chips += g.pickup_running; bends += !g.pickup_running; }
+                seen = 1;
+                if (g.pickup_running) slowest = fminf(slowest, hypotf(p->x - x, p->z - z) * 60.0f / had);
+            }
+        }
+        assert(g.ball_team == 0);
+    }
+    printf("on the run he chipped it up %d of 20 and never went under %.0f%% of his pace; from a walk he bent over it %d of 20\n", chips, 100.0f * slowest, bends);
+    assert(chips >= 18 && bends >= 18 && slowest > 0.75f);
+}
+/* He keeps his back to the man behind him and the ball does not move until he has his toe under it. */
+static void test_back_to_him_over_the_ball(void)
+{
+    static GameState g;
+    int seed, t, looked = 0, between = 0, lifts = 0;
+    for (seed = 0; seed < 60; seed++) {
+        const GamePlayer *a, *b;
+        float ax = 0, az = 0, x = 0, z = 0;
+        int team = -1, won = 0;
+        alone_with(&g, (unsigned)seed);
+        g.players[0][8].x = g.players[0][8].last_x = 69.0f; g.players[0][8].z = g.players[0][8].last_z = 42.0f;
+        g.players[1][8].x = g.players[1][8].last_x = 71.2f; g.players[1][8].z = g.players[1][8].last_z = 42.3f;
+        g.ball.height = GAME_BALL_REST;
+        for (t = 0; t < 180 && !g.restart_pending && g.ball_team < 0; t++) {
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            if (g.scramble_time > 0.0f) {
+                if (team < 0) { team = g.scramble_team; x = g.ball.x; z = g.ball.z; }
+                assert(fabsf(g.ball.x - x) < 0.01f && fabsf(g.ball.z - z) < 0.01f && g.ball.height < 0.2f);
+                if (g.scramble_shield && g.scramble_rival && g.scramble_time < 0.2f) {
+                    a = &g.players[team][g.scramble_shield - 1]; b = &g.players[1 - team][g.scramble_rival - 1];
+                    ax = g.ball.x - a->x; az = g.ball.z - a->z;
+                    assert(hypotf(ax, az) < 0.6f);
+                    between += ax * (b->x - a->x) + az * (b->z - a->z) < 0.0f;
+                    looked++;
+                }
+            } else {
+                if (team >= 0) won = 1 + team;
+                team = -1;
+                if (won && g.pickup_team == won - 1) { lifts++; break; }
+            }
+        }
+    }
+    printf("bent over it with his back to him: %d of %d looks, lifted it %d times of 60\n", between, looked, lifts);
+    assert(looked > 200 && between > looked * 9 / 10 && lifts >= 25);
+}
+/* Men all round him and nobody to give it to: the free for holding it too long goes against him (4.1). */
+static void test_surrounded_and_held_it_too_long(void)
+{
+    static GameState g;
+    int seed, t, i, called = 0;
+    for (seed = 0; seed < 120; seed++) {
+        alone_with(&g, (unsigned)seed);
+        g.players[0][8].x = g.players[0][8].last_x = 70.0f; g.players[0][8].z = g.players[0][8].last_z = 42.0f;
+        g.ball_team = 0; g.ball_player = 8; g.players[0][8].held_time = 2.6f;
+        for (i = 0; i < 4; i++) {
+            GamePlayer *d = &g.players[1][5 + i];
+            d->x = d->last_x = 70.0f + 1.1f * cosf(1.57f * (float)i); d->z = d->last_z = 42.0f + 1.1f * sinf(1.57f * (float)i);
+        }
+        for (t = 0; t < 200 && !g.restart_pending && g.ball_team == 0; t++) game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+        if (g.event == GAME_EVENT_OVERHELD) { assert(g.restart_pending && game_restart_team(&g) == 1); called++; }
+    }
+    printf("surrounded and held it too long: %d of 120\n", called);
+    assert(called >= 8);
 }
 
 static void test_gaelic_keeper_open_play_save_and_rebound(void)
@@ -3256,6 +3377,10 @@ int main(void)
     test_two_point_arc_boundary_and_deflection();
     test_high_point_above_15m_scores_point_not_wide();
     test_square_ball_in_small_rectangle();
+    test_bouncing_ball_into_the_hands();
+    test_chips_it_up_on_the_run();
+    test_back_to_him_over_the_ball();
+    test_surrounded_and_held_it_too_long();
     test_hand_on_the_ball_on_the_ground();
     test_gaelic_keeper_open_play_save_and_rebound();
     test_gaelic_goalpost_and_crossbar_rebound();

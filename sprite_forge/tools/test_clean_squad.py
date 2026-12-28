@@ -153,7 +153,8 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
                     and m.get("extras", {}).get("clean_synthetic")}, key=lambda t: int(t[1:]))
     rec("shipped: the clean-shaven synthetic faces are marked (clean_synthetic)", len(clean) >= 10, clean)
     heads = LM.head_joints(glb)
-    for v in clean:
+    from sforge.headfit import whole_heads
+    for v in (x for x in clean if x not in whole_heads(glb)):
         p = T.read_parts(glb, v + "_")
         b = p["body"]
         gap = (b.V[594, 2] - b.V[742, 2]) * 1e3

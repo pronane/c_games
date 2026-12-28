@@ -56,6 +56,21 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.56: hurling fed back (moves, swing, helmet, hurley and nine more men)
+
+* **Moves:** `hg_strike`, `hg_strike_run`, `hg_puckout`, `hg_free`, `hg_ground_strike`, `hg_lift`, `hg_hand_pass` and `hg_solo` are
+  the hurling game's own, as it draws them. Each keeps when the ball is struck (`events`), where the ball is until then
+  (`ball_track`) and the hurley from hand to bas (`hurley_track`). The hurling packs play them first.
+* **To refresh them** after the game changes: `Hurling_3d/tools/export_moves.py` writes the BVH files into
+  `motion_library_owned/src/hurling_game/`, then `python tools/import_hurling_moves.py`.
+* **The swing:** `motion_recipes/clips/hurling_swing.json` is the main copy of how a hurler strikes, and `sforge/hurling_swing.py` makes
+  the clips from it. The batting take it starts from looked like baseball when used whole.
+* **The gear:** `sforge/hurling_gear.py` builds a helmet (no peak, vents, full steel cage) round any player's own head, and a hurley.
+* **Men:** `library_owned/src/meshy/hero/hurling/v6` to `v14`: six more outfield players, a goalkeeper, a referee and an umpire. An
+  identity in `game_packs/meshy/hero_<sport>.json` can carry its own `age`, and `wear`: a sleeve, sock or waist line the picture got
+  wrong, which `herofit.split_regions` cuts where it says. Their `rigged.glb` has 4k JPEG textures; `provenance.json` says what was left out.
+* `tools/test_hurling_moves.py` checks the moves, the recipe and the gear.
+
 ## New in v11.55: motion recipes, the main copy of a move that has to meet the ball
 
 `motion_recipes/gaelic_strikes.json` holds the timings and places of the Gaelic kicks: out of the hands, a free, a low
@@ -74,6 +89,14 @@ player and foot, frame by frame.
 * A hand to it at the posts: `gf_palm_goal` (open palm) and `gf_punch_goal` (closed fist), up on the run with the ball
   coming across. And two men fighting for a ball on the ground: `gf_wrestle_under` and `gf_wrestle_over`, both loops on
   one clock. Start them together, with the second man half a metre to the side of the ball.
+* Getting a loose ball up: `gf_toe_lift` (bent over it, toe under it, up into the hands), `gf_chip_up_run` (the same at a
+  run, upright, without breaking stride), `gf_gather_bounce` (a bouncing ball taken low in both hands on the run), and two men at it: `gf_shield_ball` and `gf_shield_behind`, both loops on one clock.
+  Put the second man 0.62 m behind the first and 0.18 m to one side. The full Gaelic pack's ground pick-up plays the toe-lift first.
+* `gf_sideline_left` and `gf_sideline_right`: a kick taken from standing, with a step or two (a sideline ball, or a short free). `gf_arms_up`: a man in the
+  line of a free with his arms up, on a loop.
+* Importing a clip slides the man back over the middle; the ball's track now goes with him. In the dives it ends on his
+  palms, in the frees from the hands it stays in his hands, and in kick-outs and ground frees it lies where his boot meets it.
+* The free from the hands bends its run: `free_comes_in` and `free_bend` in the recipe say how far round he starts.
 * `tools/check_motion.py` knows a low save (`save_low` in the name) and a blocked kick (`block_kick`): the body comes
   down with both hands low, together and in front. Every other save, catch and block still has to bring the hands up.
 
@@ -1077,7 +1100,7 @@ shapes a hurling helmet to the player's own head. `Hurling_3d/tools/build_meshy_
 
 **`sforge/squadfit.py`** does the same for footballers on the 52-joint skeleton (real finger joints). It cuts one sleeved kit on
 every hero, lifts the cloth off the body with skin or shorts underneath, cleans bands and trim off bare skin, and carries the
-fingers onto the skeleton's own. `tools/fit_squad52.py` stores the results, eleven players, in
+fingers onto the skeleton's own. `tools/fit_squad52.py` stores the results, fifteen players, in
 `library_owned/src/meshy/fitted/squad52`. `Gaelic_Football_3d/tools/build_sforge_players.py` is the first user.
 
 **`sforge/clipfit.py`** puts a Meshy motion take on a game's own joints. It keeps the game's clip length, frame count, ball-contact

@@ -69,6 +69,9 @@ const KEEP_HIS_MAN_METRES = 12;
 /** How much each metre nearer goal makes a man worth picking up. */
 const DANGER_WEIGHT = 0.25;
 
+/** A ball dropping this near his own goal brings a third defender across: the 50 m arc and a little over, metres. */
+const HELP_METRES = 60;
+
 /** Where else a receiver may lead, up and across the ground from the spot he is wanted at. */
 const LEAD_OPTIONS = [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [7, 7], [7, -7], [-7, 7], [-7, -7]] as const;
 /** More room than this is no extra use to him. */
@@ -248,7 +251,7 @@ export class TeamPlan {
       } else if (!attack) {
         const ballDistFromOwnGoal = Math.abs(anchor.x - defendGoal);
         // A third man comes across to a ball dropping inside his own 50.
-        const helpInFifty = !carrier && difficulty !== 'rookie' && ballDistFromOwnGoal < 45;
+        const helpInFifty = !carrier && difficulty !== 'rookie' && ballDistFromOwnGoal < HELP_METRES;
         const contestQuota = helpInFifty ? 3 : !carrier ? 2 : difficulty === 'rookie' ? 1 : 2;
         const scoredContest = players
           .map((p) => {

@@ -293,6 +293,12 @@ Mesh GenMeshSphere(float radius, int rings, int slices)
     return r;
 }
 
+Image LoadImageFromTexture(Texture2D texture)
+{
+    (void)texture;
+    return (Image){ 0 };    /* nothing was ever drawn */
+}
+
 void GenTextureMipmaps(Texture2D *texture)
 {
     (void)texture;

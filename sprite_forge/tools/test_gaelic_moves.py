@@ -38,7 +38,7 @@ def record(move):
     return json.load(open(os.path.join(OWNED, f"gf_{move}.json"), encoding="utf-8"))
 
 
-check("twenty-five moves", len(MOVES) == 25, ", ".join(MOVES))
+check("thirty-three moves", len(MOVES) == 33, ", ".join(MOVES))
 for m in MOVES:
     bad = validate_licence(record(m)["licence"])
     check(f"gf_{m} has its licence", not bad, str(bad) if bad else "")
@@ -47,7 +47,15 @@ r = subprocess.run([sys.executable, os.path.join(HERE, "check_motion.py")] + [os
 check("all pass check_motion", r.returncode == 0, r.stdout.strip().splitlines()[-1])
 
 for m in MOVES:
-    if m == "keeper_set" or m.startswith("wrestle"):
+    if m in ("keeper_set", "arms_up") or m.startswith(("wrestle", "shield")):
+        continue
+    if m in ("toe_lift", "gather_bounce", "chip_up_run"):      # it ends in both his hands, and not before his toe or the bounce has it up
+        from sforge import rig
+        rec = record(m)
+        last = [b for b in rec["ball_track"] if b[0] < rec["duration"] * 0.86][-1]
+        world = rig.evaluate(min(rec["keys"], key=lambda k: abs(k[0] * rec["duration"] - last[0]))[1]).world
+        off = [float(np.linalg.norm(world[h][:3, 3] - np.array(last[1:]))) for h in ("hand_L", "hand_R")]
+        check(f"gf_{m}: in both hands", max(off) < 0.36, f"wrists {off[0]:.2f} and {off[1]:.2f} m from it")
         continue
     rec = record(m)
     at = next(iter(rec["events"].values()))
@@ -83,7 +91,7 @@ for m in MOVES:
         continue
     check(f"gf_{m}: the ball is tracked until it is struck", 0.2 < at < 0.8 and abs(ball[-1][0] - at * rec["duration"]) < 0.08,
           f"struck at {at:.2f} of the clip")
-    if m.startswith(("punt", "free")) and "ground" not in m:
+    if m.startswith(("punt", "free", "sideline")) and "ground" not in m:
         check(f"gf_{m}: dropped from the hands to shin height", ball[0][2] > 0.8 and 0.2 < ball[-1][2] < 0.65,
               f"{ball[0][2]:.2f} m down to {ball[-1][2]:.2f} m")
     if m.startswith("low"):
@@ -104,7 +112,7 @@ def swing(rec, limb):
     return float(np.linalg.norm(np.array(got[-1]) - np.array(got[0])))
 
 
-for left, right in (("free_left", "free_right"), ("free_ground_left", "free_ground_right"), ("low_shot_left", "low_shot_right"), ("punt_left", "punt_right"), ("hand_pass_left", "hand_pass_right")):
+for left, right in (("free_left", "free_right"), ("sideline_left", "sideline_right"), ("free_ground_left", "free_ground_right"), ("low_shot_left", "low_shot_right"), ("punt_left", "punt_right"), ("hand_pass_left", "hand_pass_right")):
     a, b = record(left), record(right)
     limb = "arm_" if "pass" in left else "leg_"
     al, ar, bl, br = (swing(x, limb + s) for x in (a, b) for s in "LR")
@@ -117,12 +125,30 @@ check("the two in the wrestle are on one clock", under["duration"] == over["dura
 carried = json.load(open(os.path.join(SRC, "moves.json"), encoding="utf-8"))["wrestle_under"]["ball_m"]
 check("the ball is in his arms, off the grass: no hands on it on the ground in Gaelic", min(b[1] for b in carried if b) > 0.2,
       f"middle of it {min(b[1] for b in carried if b):.2f} m up")
+from sforge import rig  # noqa: E402
+arms = record("arms_up")
+poses = [rig.evaluate(k[1]).world for k in arms["keys"]]
+check("arms up: both hands above his head all the way round, and apart", arms["loop"] and
+      all(min(w[h][1, 3] for h in ("hand_L", "hand_R")) > w["head"][1, 3] + 0.1 and abs(w["hand_L"][0, 3] - w["hand_R"][0, 3]) > 0.5 for w in poses))
+shield, behind = record("shield_ball"), record("shield_behind")
+check("the man over the ball and the man at his back are on one clock", shield["duration"] == behind["duration"] and shield["loop"] and behind["loop"])
+notes = json.load(open(os.path.join(SRC, "moves.json"), encoding="utf-8"))
+lift, hit = [b for b in notes["toe_lift"]["ball_m"] if b], notes["toe_lift"]["contact_s"]
+still = lift[:int(hit * notes["toe_lift"]["fps"])]
+check("the ball lies still on the grass until his toe is under it, then comes up into his hands",
+      max(b[1] for b in still) < 0.12 and max(b[2] for b in still) - min(b[2] for b in still) < 0.01 and lift[-1][1] > 0.8,
+      f"{still[-1][1]:.2f} m, then {lift[-1][1]:.2f} m")
+chip, hit = [b for b in notes["chip_up_run"]["ball_m"] if b], notes["chip_up_run"]["contact_s"]
+check("chipped up on the run it is on the grass until his toe is under it, and at his waist a fifth of a second later",
+      max(b[1] for b in chip[:int(hit * notes["chip_up_run"]["fps"])]) < 0.12 and chip[int((hit + 0.2) * notes["chip_up_run"]["fps"])][1] > 0.85)
+bounce = [b for b in notes["gather_bounce"]["ball_m"] if b]
+check("a bouncing ball is taken off the grass", min(b[1] for b in bounce) > 0.3 and bounce[-1][1] > 0.9)
 pack = {m["name"]: m for m in json.load(open(os.path.join(ROOT, "game_packs", "gaelic_full.json"), encoding="utf-8"))["moves"]}
 for move, clip in {"hand_pass": "gf_hand_pass_right", "kick_from_hand_long": "gf_punt_right", "free_from_hand": "gf_free_right",
                    "kickout_long": "gf_kickout_tee", "free_from_ground": "gf_free_ground_right", "shoot_goal": "gf_low_shot_right",
                    "goalkeeper_save": "gf_save_catch", "goalkeeper_dive_left": "gf_dive_low_left", "goalkeeper_dive_right": "gf_dive_low_right",
                    "gk_catch_high": "gf_save_high", "gk_ready": "gf_keeper_set",
-                   "gk_low_save": "gf_save_low", "block_down": "gf_block_kick", "fist_shoot": "gf_punch_goal"}.items():
+                   "gk_low_save": "gf_save_low", "pick_up_ground": "gf_toe_lift", "block_down": "gf_block_kick", "fist_shoot": "gf_punch_goal"}.items():
     check(f"the Gaelic pack's {move} plays {clip}", pack[move]["prefer"][0] == clip and motionlib.has_move(clip))
 
 print("\n%s" % ("all passed" if not failed else f"{failed} failed"))

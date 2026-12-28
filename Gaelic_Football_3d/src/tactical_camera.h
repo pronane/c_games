@@ -618,6 +618,7 @@ typedef struct TcsCloseUp {
     float event_time;
     TcsVec3 pos, tgt;
     float fovy;
+    float hidden;           /* seconds somebody has been standing across him */
 } TcsCloseUp;
 
 static inline int tcs_close_dead_ball(const GameState *g)
@@ -697,8 +698,11 @@ static inline int tcs_close_step(TcsCloseUp *c, const GameState *g, float dt)
         c->tgt = man;
         c->on = 1;
         c->age = 0.0f;
+        c->hidden = 0.0f;
     }
     c->age += dt;
+    c->hidden = tcs_close_blocked(g, c->team, c->player, c->pos, man) ? c->hidden + dt : 0.0f;
+    if (c->hidden > 0.6f && c->age > 1.0f) { c->team = -1; c->on = 0; return 0; }       /* there is nothing to see of him: back to the pitch */
     {       /* he usually turns away to jog back: come round slowly to keep his face in the picture */
         float now = atan2f(c->pos.x - man.x, c->pos.z - man.z), off = atan2f(p->facing_x, p->facing_z) + c->turn - now;
         off -= 6.2831853f * floorf((off + 3.1415927f) / 6.2831853f);

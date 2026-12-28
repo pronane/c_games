@@ -24,7 +24,13 @@
 #define ALL_OUT_WITHIN 12.0f    /* m from the ball: everyone here runs as hard as he can */
 #define LOOSE_BALL_WIDER 8.0f   /* m added to both when nobody has it: more of them can get there */
 #define EASY_BEYOND 35.0f       /* m from the ball: from here out he only jogs */
-#define EASY_PACE 2.8f          /* m/s */
+#define EASY_PACE 2.8f          /* m/s: a man whose side has the ball keeps on the move */
+#define EASY_PACE_WITHOUT 1.7f  /* m/s: walking and jogging, when it is the other side's or nobody's */
+#define DEAD_BALL_PACE 5.0f     /* m/s: finding a place for a free or a sideline cut. Nobody sprints to one */
+#define BEHIND_BALL 12.0f       /* m the side without the ball drops off while it is in the other half */
+#define COVER_AHEAD 7.0f        /* m goal-side of the carrier: where the second man waits for him */
+#define COVER_FROM 22.0f        /* m he will come to do it */
+#define COVER_FROM_PRESSING 16.0f   /* they have gone high: fewer men near enough */
 #define WATCH_WITHIN 5.0f       /* m from where the ball will land */
 #define WATCH_PACE 4.5f         /* m/s: faster than this he looks where he is going */
 #define MARK_LEAD 0.8f          /* s: how early a marker drops off a man running at goal */
@@ -2394,13 +2400,14 @@ float game_arrive_speed(const GameState *game, float speed, float distance)
  * of the field jogs. */
 static float off_ball_pace(const GameState *game, const GamePlayer *m)
 {
+    float easy = game->ball_team == (m >= game->players[1]) ? EASY_PACE : EASY_PACE_WITHOUT;
     float land_x = game->ball.x, land_z = game->ball.z, away, loose = game->ball_team < 0 ? LOOSE_BALL_WIDER : 0.0f;
     /* Both sides run for a puck-out, from the swing until it is won. */
     if (game->kickout_in_progress || (game->ball_team >= 0 && game->players[game->ball_team][game->ball_player].action == GAME_ACT_KICKOUT))
         return RUN_MOST;
     if (game->ball_team < 0 && game->ball.height > 2.0f) ball_landing_position(game, &land_x, &land_z);
     away = fminf(am_hypotf(m->x - game->ball.x, m->z - game->ball.z), am_hypotf(m->x - land_x, m->z - land_z));
-    return RUN_MOST - (RUN_MOST - EASY_PACE) * clampf((away - loose - ALL_OUT_WITHIN) / (EASY_BEYOND - ALL_OUT_WITHIN), 0.0f, 1.0f);
+    return RUN_MOST - (RUN_MOST - easy) * clampf((away - loose - ALL_OUT_WITHIN) / (EASY_BEYOND - ALL_OUT_WITHIN), 0.0f, 1.0f);
 }
 
 /* #1045: nobody goes from standing to a sprint, or turns about, between two frames. The planners say
@@ -2425,7 +2432,8 @@ static void apply_running_inertia(GameState *game, float delta_time)
             want_z = (m->z - m->last_z) / delta_time;
             want = sqrtf(want_x * want_x + want_z * want_z);
             if (want > 2.5f * AI_SPEED) continue;       /* placed there, not running */
-            pace = game->restart_pending ? RUN_MOST : off_ball_pace(game, m);
+            pace = !game->restart_pending ? off_ball_pace(game, m) :
+                   game->restart_type == GAME_RESTART_KICKOUT ? RUN_MOST : DEAD_BALL_PACE;
             if (want > pace) { want_x *= pace / want; want_z *= pace / want; want = pace; capped = 1; }
             /* Positions far from the origin round the velocity, and feeding that back would drift. */
             vx = m->vel_x;
@@ -2614,6 +2622,32 @@ static void support_spot(const GameState *game, int team, const GamePlayer *carr
     }
 }
 
+/* One man goes to the carrier; the nearest free half-back, midfielder or half-forward fills the gap in front of him, so
+ * beating the first man is not a clear run at goal. */
+static void cover_the_carrier(GameState *game, float delta_time, const int *chasers)
+{
+    int def = 1 - game->ball_team, player, best = -1;
+    const GamePlayer *c = &game->players[game->ball_team][game->ball_player];
+    float gx = goal_x_of(game->ball_team) - c->x, gz = GAME_PITCH_WIDTH * 0.5f - c->z, goal = sqrtf(gx * gx + gz * gz);
+    float from = game->tactical_shape[def] == GAME_TACTIC_PRESS ? COVER_FROM_PRESSING : COVER_FROM;
+    float x, z, nearest = from * from;
+    if (goal < 30.0f) return;               /* the backs have it from here */
+    if (game->tactical_shape[def] == GAME_TACTIC_SWEEPER) return;       /* their spare man is the cover, further back */
+    x = c->x + c->vel_x * 0.6f + gx / goal * COVER_AHEAD;
+    z = c->z + c->vel_z * 0.6f + gz / goal * COVER_AHEAD;
+    for (player = 4; player <= 11; player++) {
+        float d;
+        if (!ai_free(game, def, player, chasers)) continue;
+        d = distance_squared(game->players[def][player].x, game->players[def][player].z, x, z);
+        if (d < nearest) { nearest = d; best = player; }
+    }
+    if (best < 0) return;
+    ai_handled[def][best] = 1;
+    ai_move_to(game, &game->players[def][best], def, best, x, z, delta_time);
+    hurling_observe_decision(game, &game->players[def][best], "cover_carrier", "fill the gap goal-side of the carrier",
+                             TACTICAL_OWNER_MARKING);
+}
+
 static void update_support_and_marking(GameState *game, float delta_time, const int *chasers)
 {
     int team, player, k;
@@ -2693,6 +2727,7 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
             }
         }
     }
+    if (game->tactical_ai && game->ball_team >= 0 && game->ball_player >= 0) cover_the_carrier(game, delta_time, chasers);
     /* marking: backs (1-6) of the defending team pick up the nearest attacker goal-side */
     for (team = 0; team < 2; team++) {
         int att = 1 - team;
@@ -3847,6 +3882,9 @@ static void update_formation(GameState *game, float delta_time, const int *chase
     for (team = 0; team < 2; team++) {
         float dir = team == 0 ? 1.0f : -1.0f;
         int shape = game->tactical_ai ? game->tactical_shape[team] : GAME_TACTIC_TRADITIONAL;
+        /* While the other side is still working it out of their own half, get men behind the ball. A short puck-out scores
+         * one time in four in real matches because there is a whole side to play through (REAL_MATCH_STATS.md). */
+        float drop_off = game->tactical_ai && fabsf(game->ball.x - goal_x_of(team)) < GAME_PITCH_LENGTH * 0.5f + 5.0f ? -BEHIND_BALL : -5.0f;
         for (player = 0; player < GAME_TEAM_SIZE; player++) {
             if (game->players[team][player].off) continue;
             GamePlayer *m = &game->players[team][player];
@@ -3857,7 +3895,7 @@ static void update_formation(GameState *game, float delta_time, const int *chase
             float tx, tz, dx, dz, d, step;
             if (!formation_player_available(game, team, player, chasers)) continue;
             tx = hx + (game->ball.x - GAME_PITCH_LENGTH * 0.5f) * 0.45f +
-                 (possession == team ? 9.0f : -5.0f) * dir;
+                 (possession == team ? 9.0f : drop_off) * dir;
             tz = hz + (game->ball.z - GAME_PITCH_WIDTH * 0.5f) * 0.3f;
             if (shape == GAME_TACTIC_SWEEPER) {
                 if (player == 5) {
@@ -3869,7 +3907,7 @@ static void update_formation(GameState *game, float delta_time, const int *chase
                     /* Two-man inside line: wide, and working back towards the play. (#11 holds his place: when he dropped into
                      * midfield nobody went with him, and once passes were struck the shape won 264-111.) Standing on a fixed
                      * 21 m spot left them free whatever the ball did, and the shape won two games to one. */
-                    tx -= dir * 9.0f;
+                    tx -= dir * 14.0f;
                     tz = team == 0
                         ? (player == 12 ? 25.0f : GAME_PITCH_WIDTH - 25.0f)
                         : (player == 12 ? GAME_PITCH_WIDTH - 25.0f : 25.0f);
@@ -3997,10 +4035,10 @@ static float pass_lane(const GameState *game, int team, float x1, float z1, floa
 }
 
 /* Width in metres, at the posts, that a point attempt on the run can land in. The posts are
- * 6.5 m apart: near enough everything goes over from 20 m, about two in three from 35 m. */
+ * 6.5 m apart. In real matches 55 shots from play in 100 score (REAL_MATCH_STATS.md); at 0.21 a metre ours scored 65. */
 static float shot_spread(float distance, float pressure)
 {
-    return 1.6f + distance * 0.21f + (pressure < 2.5f ? 2.0f : 0.0f);
+    return 1.6f + distance * 0.27f + (pressure < 2.5f ? 2.5f : 0.0f);
 }
 
 /* Distance to the nearest defender inside a wide cone in front of the carrier. */
@@ -4166,7 +4204,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
             defender_ahead(game, team, carrier) > 6.0f) &&      /* the way to goal is open: take it on */
           (goal_distance <= 30.0f || t > game->carry_budget + 2.0f ||
            !better_placed_mate(game, team, carrier, goal_distance))))) {
-        int go_for_goal = goal_distance <= (game->tactical_ai ? 25.0f : 22.0f) && goal_offset < (game->tactical_ai ? 12.5f : 8.0f);
+        int go_for_goal = goal_distance <= (game->tactical_ai ? 25.0f : 22.0f) && goal_offset < (game->tactical_ai ? 10.0f : 8.0f);   /* from a tighter angle he takes his point */
         float speed = go_for_goal ? 29.0f : (goal_distance > 46.0f ? 29.5f : 26.5f);
         float target_z = GAME_PITCH_WIDTH * 0.5f;
         float lift;

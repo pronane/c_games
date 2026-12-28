@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build assets/models/gaelic_player.glb from the eleven footballers stored in Sprite Forge.
+"""Build assets/models/gaelic_player.glb from the fifteen footballers stored in Sprite Forge.
 
 sprite_forge/tools/fit_squad52.py has already fitted the generated players (fictional, owned) to the game's 52-joint
 skeleton and stored them in sprite_forge/library_owned/src/meshy/fitted/squad52.  This puts them into one file with the
@@ -26,7 +26,7 @@ OUT = GAME / "assets" / "models" / "gaelic_player.glb"
 ROLE = {"body": "body", "boots": "boots", "jersey": "kit", "shorts": "kit", "socks": "kit"}
 # look number -> player; team-mates get looks in the shuffle of lookOf() in src/main.c
 LOOKS = ["gaelic_v0", "hurling_v1", "gaelic_v1", "hurling_v3", "gaelic_v4", "hurling_v0", "gaelic_v3", "hurling_v4", "gaelic_v2",
-         "hurling_v5", "hurling_v2"]
+         "hurling_v5", "hurling_v2", "gaelic_v5", "gaelic_v6", "gaelic_v7", "gaelic_v8"]
 # two men in the long white coat at the posts: looks after the players', drawn for umpires only
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 UMPIRES = ["hurling_v0", "gaelic_v1"]
