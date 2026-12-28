@@ -105,7 +105,10 @@ def game_luminance(raw):
     16x16 (alpha >= .5).  Stored on skin materials as extras.skin_luminance (tools/store_skin_tones.py)."""
     import io
     from PIL import Image
-    im = Image.open(io.BytesIO(raw)).convert("RGBA").resize((32, 32), Image.BILINEAR)
+    im = Image.open(io.BytesIO(raw)).convert("RGBA")
+    if im.width == 2 * im.height:                                    # a generated head has a sheet of its own on the right (headfit): the skin is the left half
+        im = im.crop((0, 0, im.height, im.height))
+    im = im.resize((32, 32), Image.BILINEAR)
     a = np.asarray(im, np.float32)[8:24, 8:24] / 255
     ok = a[..., 3] >= .5
     lum = .2126 * a[..., 0] + .7152 * a[..., 1] + .0722 * a[..., 2]
