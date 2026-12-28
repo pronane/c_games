@@ -2707,6 +2707,47 @@ static void test_render_rate_30_vs_60(void)
 #include "../../shared/sports_core/tests/gaa_symmetry_gate.h"
 #include "../../shared/sports_core/tests/fixed_step_conformance.h"
 
+/* The owner asked on 28 Dec 2026 for short puck-outs and pace nearer to real matches: men away from the play ease off, nobody
+ * sprints to a dead ball, the side without the ball gets men behind it, and a second man covers the one who goes to the carrier. */
+static void test_the_side_without_the_ball_gets_behind_it(void)
+{
+    double far_pace = 0, dead_pace = 0, behind = 0, cover = 0;
+    long far_n = 0, dead_n = 0, deep_n = 0, cover_n = 0;
+    for (int seed = 1; seed <= 6; seed++) {
+        static GameState g;
+        game_init(&g);
+        g.rng = (unsigned)seed * 7919u;
+        g.tactical_ai = g.ai_support = g.use_role_profiles = g.advantage_enabled = 1;
+        game_start_half(&g, 1);
+        for (int t = 0; t < 60 * 240; t++) {
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            int side = g.ball_team, deep = 0, men = 0;
+            const GamePlayer *c = side >= 0 ? &g.players[side][g.ball_player] : NULL;
+            float goal = side == 0 ? GAME_PITCH_LENGTH : 0.0f;
+            int upfield = c && !g.restart_pending && fabsf(c->x - goal) > 45.0f && g.team_possession_time[side] > 1.0f, covered = 0;
+            if (c && !g.restart_pending) deep = fabsf(c->x - goal) > 85.0f && g.team_possession_time[side] > 2.0f;
+            for (int k = 0; k < 2; k++) for (int i = 1; i < GAME_TEAM_SIZE; i++) {
+                const GamePlayer *m = &g.players[k][i];
+                float v = hypotf(m->vel_x, m->vel_z), d = hypotf(m->x - g.ball.x, m->z - g.ball.z);
+                if (m->off) continue;
+                if (g.restart_pending && g.restart_type == GAME_RESTART_FREE && g.restart_walk_player != i && v > 0.3f) { dead_pace += v; dead_n++; }
+                if (!g.restart_pending && side == 1 - k && d > 45.0f) { far_pace += v; far_n++; }
+                if (deep && k != side) men += fabsf(m->x - goal) < fabsf(c->x - goal);
+                if (upfield && k != side && d < 11.0f && fabsf(m->x - goal) < fabsf(c->x - goal) - 3.0f) covered = 1;
+            }
+            if (deep) { behind += men; deep_n++; }
+            cover += covered; cover_n += upfield;
+        }
+    }
+    printf("without the ball: far from it %.2f m/s, dead ball %.2f m/s, %.1f men behind it, a man in the gap %.0f%% of the time\n",
+           far_pace / far_n, dead_pace / dead_n, behind / deep_n, 100 * cover / cover_n);
+    /* before: 2.54, 4.25, 8.0 and 11%; now 1.60, 3.56, 8.7 and 21% */
+    assert(far_pace / far_n < 2.0);
+    assert(dead_pace / dead_n < 3.9);
+    assert(behind / deep_n > 8.35);
+    assert(cover / cover_n > 0.145);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -2787,6 +2828,7 @@ int main(void)
     test_nobody_teleports_at_restarts();
     test_hurling_assist_profiles();
     test_hurling_seeded_ai_match_pacing();
+    test_the_side_without_the_ball_gets_behind_it();
     test_hurling_legal_hook_and_block_down();
     test_contests_settle_when_the_hurley_arrives();
     test_a_lift_can_be_contested();
