@@ -42,6 +42,8 @@
   "free_angle": {"value": 0.5, "what": "Radians to the side of straight back."},
   "free_comes_in": {"value": 0.30, "what": "Radians to the side of straight back on his last stride to a free out of the hands."},
   "free_bend": {"value": 0.90, "what": "And this much further round where he starts: he jogs across, bends his run and comes on to the ball facing the posts."},
+  "side_run_up": {"value": 0.8, "what": "Seconds from his first step to the ball when he takes it from standing: a sideline kick, or a short free."},
+  "side_back": {"value": 1.35, "what": "Metres off the ball he stands for one of those: a step or two."},
   "ground_run_up": {"value": 1.75, "what": "Seconds from his first step to the ball, a free off the grass."},
   "ground_back": {"value": 3.0, "what": "Metres back for a goalkeeper's kick-out."},
   "ground_back_free": {"value": 4.6, "what": "Metres back for a free off the grass."},

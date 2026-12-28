@@ -38,7 +38,7 @@ def record(move):
     return json.load(open(os.path.join(OWNED, f"gf_{move}.json"), encoding="utf-8"))
 
 
-check("thirty moves", len(MOVES) == 30, ", ".join(MOVES))
+check("thirty-three moves", len(MOVES) == 33, ", ".join(MOVES))
 for m in MOVES:
     bad = validate_licence(record(m)["licence"])
     check(f"gf_{m} has its licence", not bad, str(bad) if bad else "")
@@ -47,7 +47,7 @@ r = subprocess.run([sys.executable, os.path.join(HERE, "check_motion.py")] + [os
 check("all pass check_motion", r.returncode == 0, r.stdout.strip().splitlines()[-1])
 
 for m in MOVES:
-    if m == "keeper_set" or m.startswith(("wrestle", "shield")):
+    if m in ("keeper_set", "arms_up") or m.startswith(("wrestle", "shield")):
         continue
     if m in ("toe_lift", "gather_bounce", "chip_up_run"):      # it ends in both his hands, and not before his toe or the bounce has it up
         from sforge import rig
@@ -91,7 +91,7 @@ for m in MOVES:
         continue
     check(f"gf_{m}: the ball is tracked until it is struck", 0.2 < at < 0.8 and abs(ball[-1][0] - at * rec["duration"]) < 0.08,
           f"struck at {at:.2f} of the clip")
-    if m.startswith(("punt", "free")) and "ground" not in m:
+    if m.startswith(("punt", "free", "sideline")) and "ground" not in m:
         check(f"gf_{m}: dropped from the hands to shin height", ball[0][2] > 0.8 and 0.2 < ball[-1][2] < 0.65,
               f"{ball[0][2]:.2f} m down to {ball[-1][2]:.2f} m")
     if m.startswith("low"):
@@ -112,7 +112,7 @@ def swing(rec, limb):
     return float(np.linalg.norm(np.array(got[-1]) - np.array(got[0])))
 
 
-for left, right in (("free_left", "free_right"), ("free_ground_left", "free_ground_right"), ("low_shot_left", "low_shot_right"), ("punt_left", "punt_right"), ("hand_pass_left", "hand_pass_right")):
+for left, right in (("free_left", "free_right"), ("sideline_left", "sideline_right"), ("free_ground_left", "free_ground_right"), ("low_shot_left", "low_shot_right"), ("punt_left", "punt_right"), ("hand_pass_left", "hand_pass_right")):
     a, b = record(left), record(right)
     limb = "arm_" if "pass" in left else "leg_"
     al, ar, bl, br = (swing(x, limb + s) for x in (a, b) for s in "LR")
@@ -125,6 +125,11 @@ check("the two in the wrestle are on one clock", under["duration"] == over["dura
 carried = json.load(open(os.path.join(SRC, "moves.json"), encoding="utf-8"))["wrestle_under"]["ball_m"]
 check("the ball is in his arms, off the grass: no hands on it on the ground in Gaelic", min(b[1] for b in carried if b) > 0.2,
       f"middle of it {min(b[1] for b in carried if b):.2f} m up")
+from sforge import rig  # noqa: E402
+arms = record("arms_up")
+poses = [rig.evaluate(k[1]).world for k in arms["keys"]]
+check("arms up: both hands above his head all the way round, and apart", arms["loop"] and
+      all(min(w[h][1, 3] for h in ("hand_L", "hand_R")) > w["head"][1, 3] + 0.1 and abs(w["hand_L"][0, 3] - w["hand_R"][0, 3]) > 0.5 for w in poses))
 shield, behind = record("shield_ball"), record("shield_behind")
 check("the man over the ball and the man at his back are on one clock", shield["duration"] == behind["duration"] and shield["loop"] and behind["loop"])
 notes = json.load(open(os.path.join(SRC, "moves.json"), encoding="utf-8"))

@@ -92,6 +92,8 @@ player and foot, frame by frame.
 * Getting a loose ball up: `gf_toe_lift` (bent over it, toe under it, up into the hands), `gf_chip_up_run` (the same at a
   run, upright, without breaking stride), `gf_gather_bounce` (a bouncing ball taken low in both hands on the run), and two men at it: `gf_shield_ball` and `gf_shield_behind`, both loops on one clock.
   Put the second man 0.62 m behind the first and 0.18 m to one side. The full Gaelic pack's ground pick-up plays the toe-lift first.
+* `gf_sideline_left` and `gf_sideline_right`: a kick taken from standing, with a step or two (a sideline ball, or a short free). `gf_arms_up`: a man in the
+  line of a free with his arms up, on a loop.
 * Importing a clip slides the man back over the middle; the ball's track now goes with him. In the dives it ends on his
   palms, in the frees from the hands it stays in his hands, and in kick-outs and ground frees it lies where his boot meets it.
 * The free from the hands bends its run: `free_comes_in` and `free_bend` in the recipe say how far round he starts.
