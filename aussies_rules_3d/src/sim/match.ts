@@ -73,6 +73,8 @@ const FIELD_KICK_SPREAD = 0.57;
 const PLAY_ON_OVER = 1;
 const PLAY_ON_WIDE = 2.5;
 const MARK_GRACE_S = 0.8;
+/** Lining one up, the player's man waits here with the kick held, metres behind the mark. */
+const HOLD_SHORT_METRES = 3;
 const SPILL_CHANCE = 0.8;
 /** A kick is still climbing off the boot for this far. */
 const OFF_THE_BOOT_METRES = 6;
@@ -685,7 +687,7 @@ export class MatchSim {
       if (human.kickHeld) shot.going = true;
       const step = runUp(p, shot.kick, 0, shot.going, this.engine.state.ends);
       const waiting = step.going && !human.kickHeld;
-      if (waiting || (step.kick && back < 1.5)) return { moveX: step.moveX * 0.08, moveZ: step.moveZ * 0.08, sprint: false };
+      if (waiting || (step.kick && back < HOLD_SHORT_METRES)) return { moveX: step.moveX * 0.08, moveZ: step.moveZ * 0.08, sprint: false };
       shot.going = human.kickHeld;
       return step;
     }
