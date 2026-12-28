@@ -33,6 +33,8 @@ jobs:
       - run: python tools/test_hairshell.py
       - run: python tools/test_facialhair.py
       - run: python tools/test_scalpclean.py
+      # generated heads on a game's own body, the shirt collar, builds, plain kits on the shipped heroes
+      - run: pip install open3d xatlas && python tools/test_whole_heads.py
       - run: python tools/test_clean_squad.py
       - run: python tools/test_skintone.py
       # v10: HD Fighter hand-posed frames (attack peaks on frames 1-2, meta.json frame counts) + a full sculpt build

@@ -135,12 +135,12 @@ def mend_hair(P, rgb, crown, seed=5):
     return rgb, out
 
 
-def fit_head(folder, glb, prefix, marks: Marks, tris=12000, size=2048, log=print):
+def fit_head(folder, glb, prefix, marks: Marks, tris=12000, size=2048, log=print, base=None):
     """-> (parts {"body": Part, head-only parts removed: None}, images {"": rgb, "_normal": rgb, "_orm": rgb}, report)."""
     import open3d as o3d
     import xatlas
     o3d.utility.set_verbosity_level(o3d.utility.VerbosityLevel.Error)
-    parts = T.read_parts(glb, prefix); body = parts["body"]
+    base = base or prefix; parts = T.read_parts(glb, base); body = parts["body"]        # base: whose body he gets
     j, buf = T.read_glb(glb); sk = j["skins"][0]; names = [j["nodes"][k]["name"] for k in sk["joints"]]
     ibm = np.asarray(G.accessor(*G.read(glb)[:2], sk["inverseBindMatrices"]), float).reshape(-1, 4, 4).transpose(0, 2, 1)
     at = {n: np.linalg.inv(m)[:3, 3] for n, m in zip(names, ibm)}
@@ -159,6 +159,7 @@ def fit_head(folder, glb, prefix, marks: Marks, tris=12000, size=2048, log=print
     ez = np.percentile(V[near, 2], 95)
     V = (V - [ex, ey, ez]) * s + [eye[0], eye[1], eye[2] + .012]
     # ---- cut at the neck
+    foot_y = lambda t: at["Neck"][1] - .012 - .036 * np.clip(np.cos(t), 0, 1) ** 1.5      # noqa: E731  (lower at the throat, where a collar is open)
     height = lambda P: P[:, 1] - (eye[1] - marks.cut) + marks.slope * (P[:, 2] - at["Neck"][2])   # noqa: E731
     far = np.hypot(V[:, 0] - eye[0], V[:, 2] - at["Head"][2]) < .19
     keep = ((height(V) > 0) & far)[F].all(1)
@@ -189,6 +190,11 @@ def fit_head(folder, glb, prefix, marks: Marks, tris=12000, size=2048, log=print
     d = np.concatenate([LF[:, [0, 1]], LF[:, [1, 2]], LF[:, [2, 0]]]); _, inv, num = np.unique(e, axis=0, return_inverse=True, return_counts=True)
     rim = d[num[inv.ravel()] == 1]; neck_r = np.hypot(LV[:, 0], LV[:, 2] - at["Neck"][2])
     rim = rim[(height(LV)[rim] < .02).all(1) & (neck_r[rim] < .1).all(1)]; low_v = np.unique(rim)
+    from scipy.sparse import coo_matrix                              # only the neck itself goes on down: hair that is cut off at the collar just ends there
+    from scipy.sparse.csgraph import connected_components
+    lab = connected_components(coo_matrix((np.ones(len(rim)), (rim[:, 0], rim[:, 1])), shape=(len(LV),) * 2), directed=False)[1]
+    spread = {k: np.ptp(np.arctan2(LV[rim[lab[rim[:, 0]] == k][:, 0], 0], LV[rim[lab[rim[:, 0]] == k][:, 0], 2] - at["Neck"][2])) * (lab[rim[:, 0]] == k).sum() for k in np.unique(lab[rim[:, 0]])}
+    rim = rim[lab[rim[:, 0]] == max(spread, key=spread.get)]; low_v = np.unique(rim)
     PV = LV.copy(); PV[low_v, 1] -= height(LV)[low_v]
     axis = PV[low_v].mean(0)
     LF = LF.astype(np.uint32)
@@ -223,26 +229,34 @@ def fit_head(folder, glb, prefix, marks: Marks, tris=12000, size=2048, log=print
         for _ in range(25):
             m_ = np.zeros_like(PV); np.add.at(m_, E[:, 0], PV[E[:, 1]]); np.add.at(m_, E[:, 1], PV[E[:, 0]]); PV[soft] = (.4 * PV + .6 * m_ / np.maximum(deg, 1))[soft]
         PN = T.vertex_normals(PV, LF.astype(np.int64))
+    black = (_lin(rgb) @ [.2126, .7152, .0722] < .035) & (P[:, 1] > eye[1] + .025)      # black hair turned grey in the sun: as a dark metal it keeps no white sheen
     # ---- one skin colour: the body takes the head's
-    imgs = LM.glb_images(glb); key = "skin_" + prefix.rstrip("_")
+    imgs = LM.glb_images(glb); key = "skin_" + base.rstrip("_")
     old = {k: np.asarray(Image.open(io.BytesIO(imgs[key + k])).convert("RGB").resize((size, size), Image.LANCZOS), np.float32) / 255 for k in ("", "_normal", "_orm") if key + k in imgs}
     nb = (np.abs(body.V[:, 0]) < .12) & (body.V[:, 1] > at["Neck"][1] - .06) & (body.V[:, 1] < at["Neck"][1] + .02) & (body.V[:, 2] > at["Neck"][2] + .02)
     hb = height(P); ring = (hb > .008) & (hb < .03) & (np.hypot(P[:, 0], P[:, 2] - at["Neck"][2]) < .09)
+    ring &= P[:, 2] > axis[2]                                        # the front of the neck: at the back there may be hair
     lum = rgb[ring].mean(1); mid = np.abs(lum - np.median(lum)) < .12
     head_c = np.median(_lin(rgb[ring][mid]), 0)
+    # generators paint shade onto the neck: the skin colour is half way (in light) to the cheeks', never darker than the neck
+    cheek = (P[:, 1] < eye[1] - .030) & (P[:, 1] > eye[1] - .055) & (np.abs(np.abs(P[:, 0]) - .040) < .010) & (P[:, 2] > eye[2] - .035)
+    if cheek.sum() > 200:
+        head_c = np.maximum(head_c, np.sqrt(head_c * np.median(_lin(rgb[cheek]), 0)))
     body_c = np.median(_lin(_sample(old[""], body.UV[nb])), 0)
     gain = head_c / np.maximum(body_c, 1e-3)
     skin = _srgb(_lin(old[""]) * gain)
-    fade = np.clip(1 - hb / .03, 0, 1)[:, None] * (np.hypot(P[:, 0], P[:, 2] - at["Neck"][2]) < .1)[:, None]
+    fade = np.clip(1 - hb / .045, 0, 1)[:, None] * (np.hypot(P[:, 0], P[:, 2] - at["Neck"][2]) < .1)[:, None]
+    if not marks.short:                                              # hair that hangs over the neck keeps its colour
+        fade[(np.hypot(P[:, 0], P[:, 2] - at["Neck"][2]) > .060) & (P[:, 2] < axis[2])] = 0
     rgb = _srgb(_lin(rgb) * (1 - fade) + head_c * fade)
     sheets = {}
-    for k, val, blank in (("", rgb, None), ("_normal", tn * .5 + .5, (.5, .5, 1)), ("_orm", np.stack([np.ones(len(rough)), np.clip(rough, .35, .95), np.zeros(len(rough))], 1), (1, .7, 0))):
+    for k, val, blank in (("", rgb, None), ("_normal", tn * .5 + .5, (.5, .5, 1)), ("_orm", np.stack([np.ones(len(rough)), np.clip(rough, .35, .95), np.where(black, .9, 0.)], 1), (1, .7, 0))):
         im = np.zeros((size, size, 3), np.float32); im[have] = val; im = _pad(im, have); un = im.sum(2) == 0
         im[un] = blank if blank is not None else _srgb(head_c)
         left = skin if k == "" else old.get(k, np.full((size, size, 3), blank, np.float32))
         sheets[k] = np.concatenate([left, im], 1)
     # ---- the body without its head, and the two together
-    gone = body.V[:, 1] > at["Neck"][1]
+    gone = body.V[:, 1] > foot_y(np.arctan2(body.V[:, 0], body.V[:, 2] - at["Neck"][2] - .012)) + .002
     bF, bV, bN, bUV, bJ, bW = _compact(body.F[~gone[body.F].any(1)], body.V, body.N, body.UV, body.J, body.W)
     from scipy.spatial import cKDTree
     HV, HN, Huv, HF_ = PV[vmap], PN[vmap], uv, idx
@@ -250,13 +264,16 @@ def fit_head(folder, glb, prefix, marks: Marks, tris=12000, size=2048, log=print
     fy, fx = np.unravel_index(free.argmax(), free.shape); plain = np.array([(fx + .5) / size, (fy + .5) / size])      # a patch of plain skin
     first = np.full(len(LV), -1, np.int64); first[vmap[::-1]] = np.arange(len(vmap))[::-1]
     rows = [first]; o3 = o3d.t.geometry.RaycastingScene(); o3.add_triangles(o3d.core.Tensor(body.V.astype(np.float32)), o3d.core.Tensor(body.F.astype(np.uint32)))
-    ring = PV[low_v]; end = at["Neck"][1] - .012                       # it widens onto the shoulders of the body, just under its cut
-    core = np.array([axis[0], end, at["Neck"][2] + .012]); dd = ring - core; dd[:, 1] = 0; dd /= np.linalg.norm(dd, axis=1, keepdims=True)
-    hit = o3.cast_rays(o3d.core.Tensor(np.c_[np.repeat(core[None], len(dd), 0), dd].astype(np.float32)))["t_hit"].numpy()
-    hit = np.where(np.isfinite(hit), hit, np.median(hit[np.isfinite(hit)])); foot = core + dd * (hit - .002)[:, None]
-    for k in (0, .2, .4, .6, .8, 1):
+    ring = PV[low_v]; end = foot_y(np.arctan2(ring[:, 0], ring[:, 2] - at["Neck"][2] - .012))
+                         # it widens onto the shoulders of the body, just under its cut
+    core = np.stack([np.full(len(ring), axis[0]), end, np.full(len(ring), at["Neck"][2] + .012)], 1); dd = ring - core; reach = np.hypot(dd[:, 0], dd[:, 2]); dd[:, 1] = 0; dd /= np.linalg.norm(dd, axis=1, keepdims=True)
+    hit = o3.cast_rays(o3d.core.Tensor(np.c_[core, dd].astype(np.float32)))["t_hit"].numpy()
+    hit = np.where(np.isfinite(hit), hit, np.median(hit[np.isfinite(hit)])); hit = np.minimum(hit, reach + .028); foot = core + dd * (hit - .001)[:, None]
+    for k in (0, .2, .4, .6, .8, 1, 1.4):
         r1 = np.full(len(LV), -1, np.int64); r1[low_v] = len(HV) + np.arange(len(low_v)); rows.append(r1)
         q = ring * (1 - k * k) + foot * k * k; q[:, 1] = ring[:, 1] * (1 - k) + foot[:, 1] * k
+        if k > 1:                                                     # and tucks in under the body's own edge
+            q = foot - dd * .006 - [0, .022, 0]
         HV = np.r_[HV, q]; HN = np.r_[HN, dd]; Huv = np.r_[Huv, np.repeat(plain[None], len(low_v), 0)]
     for r0, r1 in zip(rows[1:-1], rows[2:]):
         x, y = rim[:, 0], rim[:, 1]
@@ -265,10 +282,13 @@ def fit_head(folder, glb, prefix, marks: Marks, tris=12000, size=2048, log=print
     _, nn = cKDTree(body.V).query(HV); HJ, HW = body.J[nn].copy(), body.W[nn].copy()
     for a in ("Jaw", "LEye", "REye", "Face"):                       # one sealed skin: it turns with the head
         HJ[HJ == ids[a]] = ids["Head"]
-    up = height(HV) > .06; HJ[up] = [ids["Head"], 0, 0, 0]; HW[up] = [1, 0, 0, 0]
+    t = np.clip((height(HV) - .02) / .05, 0, 1); t = t * t * (3 - 2 * t)                                    # the neck bends into the head
+    t = np.where((height(HV) > -.002) & (np.hypot(HV[:, 0], HV[:, 2] - at["Neck"][2]) > .075), 1., t)         # long hair goes with the head, not the neck
+    HW = HW * (1 - t)[:, None]; r_ = np.arange(len(HV)); has = (HJ == ids["Head"]) & (HW > 0); slot = np.where(has.any(1), has.argmax(1), HW.argmin(1))
+    HJ[r_, slot] = ids["Head"]; HW[r_, slot] = np.where(has.any(1), HW[r_, slot], 0) + t; HW /= HW.sum(1, keepdims=True)
     n0 = len(bV)
     out = T.Part(prefix + "body", np.r_[bV, HV], np.r_[bN, HN], np.r_[bUV * [.5, 1], Huv * [.5, 1] + [.5, 0]],
-                 np.r_[bJ, HJ], np.r_[bW, HW], np.r_[bF, HF_ + n0], material=body.material)
+                 np.r_[bJ, HJ], np.r_[bW, HW], np.r_[bF, HF_ + n0], material="skin_" + prefix.rstrip("_"))
     rep = {"scale": round(float(s), 3), "scale_chin": round(float(s_chin), 3), "scale_eyes": round(float(s_eyes), 3), "head_tris": len(idx), "body_tris": len(bF),
            "skin_gain": gain.round(3).tolist(), "skin_linear": head_c.round(4).tolist(), "top": round(float(HV[:, 1].max()), 3), "head_from": n0, "hair_mended": round(float(mended.sum() / max(crown.sum(), 1)), 3)}
     log(rep)
@@ -278,3 +298,14 @@ def fit_head(folder, glb, prefix, marks: Marks, tris=12000, size=2048, log=print
 def drops(parts):
     """The old face's own pieces: eyes, lashes, brows, hair and their detail levels."""
     return {k: None for k in parts if k.split("_lod")[0] in ("eyes", "lashes", "brows", "hair", "hairinner", "hairalt")}
+
+
+def tone(sheet):
+    """A face's skin tone as the games read it: mean luminance of the middle of the (square) skin sheet."""
+    im = Image.fromarray((np.clip(sheet, 0, 1) * 255 + .5).astype(np.uint8)).resize((32, 32), Image.BILINEAR)
+    return float((np.asarray(im, float)[8:24, 8:24] / 255 @ [.2126, .7152, .0722]).mean())
+
+
+def whole_heads(glb):
+    """The players whose head is one generated piece: no hair, eyes or lashes of their own to look for."""
+    return {m["name"][5:] for m in T.read_glb(glb)[0].get("materials", []) if m.get("extras", {}).get("whole_head")}

@@ -17,7 +17,8 @@
     243
    ],
    "chin_px": 412,
-   "short": false
+   "short": false,
+   "cut": 0.098
   },
   "v2": {
    "eye_px": [

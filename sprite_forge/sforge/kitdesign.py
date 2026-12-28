@@ -99,12 +99,9 @@ def detail(size=1024, seed=7):
         r = LAYOUT[panel]
         lu, lv = _local(u, v, r)
         ins = _in(u, v, r)
-        neck = (np.abs(lu - .5) < .17) & (lv < .055)
-        if panel == "torso_front":                       # a V of trim at the throat
-            neck |= (np.abs(lu - .5) < .09 - lv * .9) & (lv < .09)
-        trim[ins & neck] = 1
-        # side panels under the arms and a seam down each side
-        side = (lu < .05) | (lu > .95)
+        # the collar is a rib of its own (sforge.neckline), so nothing is painted at the throat; the side panels start under
+        # the arms: carried up to the shoulders they broke into shards along the sleeve seam
+        side = ((lu < .05) | (lu > .95)) & (lv > .46)
         trim[ins & side] = .65
         seam = (np.abs(lu - .05) < .004) | (np.abs(lu - .95) < .004)
         fab[ins & seam] *= .82
