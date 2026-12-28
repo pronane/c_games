@@ -147,6 +147,13 @@ static void play(unsigned seed)
             else if (g.event == GAME_EVENT_FREE || g.event == GAME_EVENT_FOUL_TACKLE || g.event == GAME_EVENT_TACKLE_BEHIND ||
                      g.event == GAME_EVENT_TACKLE_SHOULDER || g.event == GAME_EVENT_ADVANTAGE_CALLBACK || g.event == GAME_EVENT_PENALTY) S.frees++;
         }
+        if (g.event == GAME_EVENT_PALMED && last != GAME_EVENT_PALMED) {         /* a shot, though he never had it */
+            memset(&Shot, 0, sizeof Shot);
+            Shot.on = 1; Shot.team = g.last_release_team; Shot.goal_try = 1;
+            Shot.origin = P.on ? P.origin : FROM_TURNOVER; Shot.zone = P.on ? P.zone : 1;
+            S.shots++; S.goal_tries++; S.open_one++;
+            close_possession(1);
+        }
         last = g.event;
         last_time = g.event_time;
         dead |= g.restart_pending;

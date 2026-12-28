@@ -92,6 +92,7 @@ typedef enum GameEvent {
     GAME_EVENT_MARK_EXPIRED,    /* Rule 4.16: more than 15 s over a mark, free the other way */
     GAME_EVENT_KICK_BLOCKED,    /* a defender got his hands to the kick as it left the boot; event_team is his */
     GAME_EVENT_TOO_CLOSE,       /* he had not gone back from the free and it hit him: brought forward 50m */
+    GAME_EVENT_PALMED,          /* up at the posts, one hand to it: turned at goal without being caught */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -215,6 +216,8 @@ typedef struct GamePlayer {
     int dive_at;            /* GAME_ACT_DIVE by an outfield man: at the kick of this opponent, counted from 1 */
     int dive_step;          /* and he steps across and gets down to it, rather than going full length */
     int pass_to;            /* the team-mate, counted from 1, a computer player's hand-pass is for */
+    int pass_up;            /* and it is put up for him to palm in at the far post, not into his chest */
+    float palm_time;        /* s since he palmed it at goal, counted down from GAME_PALM_FOLLOWS */
     int hand_off;           /* GAME_ACT_KICK: the opponent, counted from 1, he is holding off with his free hand */
     float held_time;        /* s a carrier is still held up by the men round him */
     float shove_x, shove_z; /* m/s a contest is still pushing him, dying away */
@@ -340,6 +343,7 @@ typedef struct GameState {
     int kick_clean;         /* kicked, and no team-mate has touched it since: eligible for 2 pts (Rule 3.1) */
     float kick_origin_x, kick_origin_z;
     int kick_no_two;        /* 45s are worth one point */
+    int cross_to;           /* put across for this man, counted from 1, to palm in */
     int kick_touched;       /* somebody got a hand to it on the way: no mark, though it may still be worth two */
     int release_by_hand;    /* played away with the hand and not touched since: no goal (Rule 4.13) */
     int set_play_taker;     /* he may not play it again until somebody else has (Rule 4.21); -1 nobody */
@@ -515,6 +519,10 @@ int game_stretch_gets_it(const GameState *game, int kicking_team, int kicker, in
 /* How far in front of the kicker's boot his palms meet it: at arm's length, not off his body. */
 /* The opponent standing in too close at a free that is being kicked, or -1. */
 int game_stands_in(const GameState *game);
+/* A man in the air in front of the posts with the ball coming to him off one of his own: he palms it at goal rather than
+ * catch it. The drawing asks too, so that one hand goes up for it and not two. */
+#define GAME_PALM_FOLLOWS 0.45f
+int game_palms(const GameState *game, int team, int player);
 float game_block_ahead(const GameState *game, int kicking_team, int kicker, int blocker);
 int game_in_small_rectangle(int defending_team, float x, float z);
 void game_set_teams(GameState *game, int home_team, int away_team, int starting_player);

@@ -282,7 +282,7 @@ static void counters_marks_and_frees(void)
 {
     int seed, t, wins = 0, arc_before_set = 0, mark = 0;
     marks_pointed = marks_near = frees_wide = frees_right_foot = 0;
-    for (seed = 0; seed < 60; seed++) {
+    for (seed = 0; seed < 150; seed++) {
         static GameState g;
         game_set_teams(&g, 0, 1, 9);
         g.rng = 1000u + (unsigned)seed;
@@ -705,6 +705,46 @@ static void kicks_are_stretched_for(void)
     check(dives > 0 && dives * 2 < steps, "and going full length is the rare one");
 }
 
+/* A ball put across the goal for the man at the far post: he turns it in with one hand and never has it, so a goal counts. */
+static void palming_it_in(void)
+{
+    static GameState g;
+    int m, ticks, palmed = 0, goals = 0, wrong = 0, late = 0, across = 0;
+    float far = 0.0f, low = 9.0f, high = 0.0f;
+    for (m = 0; m < 60; m++) {
+        GameEvent was = GAME_EVENT_NONE;
+        int by = -1, team = 0, age = 0;
+        game_init(&g);
+        g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1; g.human_team[0] = 0;
+        game_start_half(&g, 1);
+        g.rng = 1000u + 7919u * (unsigned)m;
+        for (ticks = 0; ticks < 36000; ticks++) {
+            int put = g.ball_team >= 0 && g.players[g.ball_team][g.ball_player].pass_up, owner = g.last_release_team, had = g.ball_team;
+            game_update_two(&g, 0, 0, 1.0f / 60.0f);
+            across += put && g.ball_team < 0 && g.event == GAME_EVENT_HANDPASSED;
+            if (g.event == GAME_EVENT_PALMED && was != GAME_EVENT_PALMED) {
+                const GamePlayer *p;
+                team = g.last_release_team; by = g.last_release_player; age = 0;
+                p = &g.players[team][by];
+                palmed++;
+                wrong += by == 0 || team != owner || had >= 0 || g.ball_team >= 0 || p->jump_time <= 0.0f || p->palm_time <= 0.0f || g.release_by_hand ||
+                         (team == 0 ? g.ball.velocity_x < 2.0f : g.ball.velocity_x > -2.0f);
+                far = fmaxf(far, hypotf(g.ball.x - p->x, g.ball.z - p->z));
+                low = fminf(low, g.ball.height); high = fmaxf(high, g.ball.height);
+            } else if (by >= 0 && ++age < 60) {
+                if (g.event == GAME_EVENT_GOAL && was != GAME_EVENT_GOAL) goals++;
+                late += g.event == GAME_EVENT_HAND_GOAL && was != GAME_EVENT_HAND_GOAL;
+            }
+            was = g.event;
+        }
+    }
+    printf("palmed at goal in 60 ten-minute matches: %d, from %d put across for it; %d goals; at most %.2f m from him, %.2f to %.2f m high\n", palmed, across, goals, far, low, high);
+    check(palmed >= 6 && palmed <= 60 && across >= 4, "it happens now and then");
+    check(goals >= 3 && goals < palmed, "some go in and some do not");
+    check(wrong == 0 && late == 0, "in the air, off one of his own, turned at goal, and the goal stands");
+    check(far < 1.1f && low > 1.5f && high < 2.9f, "where his hand can get to it");
+}
+
 /* Now and again a man does not go back from a free out the field. If it hits him the free is taken 50 m further on. */
 static void standing_in_at_a_free(void)
 {
@@ -756,6 +796,7 @@ int main(void)
     frees_curl_off_the_boot();
     kicks_are_blocked();
     kicks_are_stretched_for();
+    palming_it_in();
     standing_in_at_a_free();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
