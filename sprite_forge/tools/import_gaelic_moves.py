@@ -41,6 +41,10 @@ MOVES = {
     "dive_low_right": ("Goalkeeper", "Full-length dive along the ground to his right."),
     "dive_high_left": ("Goalkeeper", "Full-length dive to his left at chest height, and up again."),
     "dive_high_right": ("Goalkeeper", "Full-length dive to his right at chest height."),
+    "palm_goal": ("Attacking", "Up at the far post on the run: one open palm over and behind a high ball from his right, and down through it at goal."),
+    "punch_goal": ("Attacking", "The same with a closed fist: cocked at the ear and driven through it, knuckles to the ball."),
+    "wrestle_under": ("Ground, kneeling", "Down on his knees curled round the ball, both arms about it, rocking and twisting. Goes round; plays with wrestle_over."),
+    "wrestle_over": ("Ground, kneeling", "On one knee against the side of him, an arm over his back and a hand in at the ball. Goes round; plays with wrestle_under, same clock."),
 }
 LICENCE = {
     "spdx": "LicenseRef-Owned-Meshy", "custom_text": "", "author": "c_games, Gaelic Football 3D",
@@ -56,7 +60,7 @@ def main():
     for move, (category, desc) in MOVES.items():
         name = "gf_" + move
         motionlib.import_file(os.path.join(SRC, move + ".bvh"), name=name, library=OWNED, licence=LICENCE,
-                              loop=move == "keeper_set", category=category, cycle=False)
+                              loop=move == "keeper_set" or move.startswith("wrestle"), category=category, cycle=False)
         path = os.path.join(OWNED, name + ".json")
         rec, note = json.load(open(path, encoding="utf-8")), notes[move]
         rec["desc"], rec["category"] = desc, category
