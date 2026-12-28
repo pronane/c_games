@@ -43,7 +43,7 @@ MOVES = {
     "dive_high_right": ("Goalkeeper", "Full-length dive to his right at chest height."),
     "palm_goal": ("Attacking", "Up at the far post on the run: one open palm over and behind a high ball from his right, and down through it at goal."),
     "punch_goal": ("Attacking", "The same with a closed fist: cocked at the ear and driven through it, knuckles to the ball."),
-    "wrestle_under": ("Ground, kneeling", "Down on his knees curled round the ball, both arms about it, rocking and twisting. Goes round; plays with wrestle_over."),
+    "wrestle_under": ("Ground, kneeling", "Down on his knees curled round the ball, which is in his arms and off the grass, rocking and twisting. Goes round; plays with wrestle_over."),
     "wrestle_over": ("Ground, kneeling", "On one knee against the side of him, an arm over his back and a hand in at the ball. Goes round; plays with wrestle_under, same clock."),
 }
 LICENCE = {
