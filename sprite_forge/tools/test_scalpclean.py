@@ -104,7 +104,8 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     rec("every stored tone still belongs to its face (within 0.08 of the atlas)", not stale, stale)
     heads, fj = LM.head_joints(glb), FH.face_joints(glb)
     mats = {m["name"]: m for m in j["materials"]}
-    for v in sorted({*HC.IDENTITY_CUTS, *FH.IDENTITY_BEARDS}, key=lambda t: int(t[1:])):
+    from sforge.headfit import whole_heads
+    for v in sorted({*HC.IDENTITY_CUTS, *FH.IDENTITY_BEARDS} - whole_heads(glb), key=lambda t: int(t[1:])):
         p = {k: x for k, x in read_parts(glb, v + "_").items() if "_lod" not in k}
         body_v, eyes = p["body"], p["eyes"].V
         rows = []

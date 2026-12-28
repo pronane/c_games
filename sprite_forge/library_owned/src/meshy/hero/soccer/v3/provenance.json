@@ -1,0 +1,85 @@
+{
+ "role": "hero",
+ "sport": "soccer",
+ "identity": "v3",
+ "issue": "https://github.com/pronane/c_games/issues/758",
+ "generator": "meshy text-to-3d + rigging (Sprite Forge forge.py meshy hero)",
+ "ai_generated_not_scan": true,
+ "no_real_likeness": true,
+ "task_id": "01a2bcb3-f374-71a0-a0ec-8be778aa829c",
+ "preview_task_id": "01a2bcb2-497d-763b-85ac-ed99f9f0196b",
+ "rig_task_id": "01a2bcb4-c7aa-7464-8638-252e10a244e3",
+ "rig_status": "needs_inspection",
+ "rig_notes": "Meshy humanoid auto-rig. Inspect weights and the hurley grip before game use.",
+ "prompt": "One full-body, original fictional adult professional soccer player, age 20-32, athletic, natural proportions, with an invented face that does not resemble any real person. Close-cropped black hair, compact muscular build. Neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat. Smooth fitted short-sleeved blank jersey with a round neck, worn outside loose blank shorts ending just above the knee, plain knee-high socks, plain low-cut boots. No ball, text, numbers, jewelry, tattoos or props. One complete human, coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, clean loops at the joints. Full figure in frame.",
+ "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, realistic close-cropped black hair, brown skin, clean-shaven, dark brown eyes. Completely blank kit: a solid white jersey, solid plain mid-grey shorts, solid white socks, boots plain matte black; no trim, bands or stripes. Nothing is printed, stitched or embroidered anywhere on the kit or boots. Separate clean material regions for skin, hair, eyes, jersey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows.",
+ "issue_prompt": null,
+ "settings": {
+  "ai_model": "latest",
+  "pose_mode": "a-pose",
+  "geometry_resolution": "4k",
+  "should_remesh": true,
+  "topology": "quad",
+  "target_polycount": 60000,
+  "enable_pbr": true,
+  "texture_resolution": "4k",
+  "target_formats": [
+   "glb",
+   "fbx"
+  ],
+  "moderation": true,
+  "rig": {
+   "height_meters": 1.82,
+   "skeleton_template": "mixamo",
+   "include_fingers": false,
+   "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
+  },
+  "kit_clean": {
+   "jersey_white": {
+    "hex": "#eeeeec",
+    "inpaint": false
+   },
+   "shorts_grey": {
+    "hex": "#808080",
+    "inpaint": false
+   }
+  }
+ },
+ "consumed_credits": 40,
+ "credits_estimate": 40,
+ "finished_at": 1798462291170,
+ "files": {
+  "base_color.png": "ba4251fd31cadd4aa29f680c9b51c3511dc245a5219028c7424940d0517a993d",
+  "metallic.png": "9a8f399e094280e99399333333b2354787a2b7d5475fa0d1324a8b54fadac9ec",
+  "model.glb": "43fcaca1fb2571a95e8da670a4f5bf8c5521c2f125d3cb401111bcfc2b3e091f",
+  "normal.png": "7cc25c86f7a2da8406ab11ccc12cd5ea9b0f15e8e0ed9a1eff577448988a9e0f",
+  "rigged.glb": "0f13ec6551aaaa9d7ddbd7eb2a839af4d4bbb299cd09fb12725e5c4dee280b16",
+  "roughness.png": "1c670af224262388dac785d8be2d1bebcf453dbfe0f8dbb5d0239f9455d4d8ec"
+ },
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D, Rigging)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Text to 3D and auto-rigging on the owner's paid plan plan; the owner holds the rights and allows it in this project's repo and builds. AI-generated fictional athlete: not a scan, not photogrammetry, no real person's likeness.",
+  "meshy_plan": "paid plan"
+ },
+ "kit_blank": {
+  "tool": "sforge/kit_clean.py blank_kit",
+  "why": "the generator printed real sports brands; the kit is not used, so all of it is painted flat",
+  "texels_flattened": 0.359,
+  "glb_images": {
+   "model.glb": 3,
+   "rigged.glb": 3
+  },
+  "removed": [
+   "anim_running.glb",
+   "anim_running_armature.glb",
+   "anim_walking.glb",
+   "anim_walking_armature.glb",
+   "kit_clean_qa.png",
+   "review_sheet.png"
+  ]
+ }
+}

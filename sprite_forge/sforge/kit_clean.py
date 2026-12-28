@@ -149,9 +149,10 @@ def _inpaint(m_img, mask):
     return np.where(sel, lo, m_img).astype(m_img.dtype)
 
 
-def clean_glb(path, mask):
+def clean_glb(path, mask, paint=None):
     """The same inpaint on every texture embedded in a GLB (they all share the model's UVs); rewrites the binary
-    chunk with the new image sizes. Returns how many images were changed."""
+    chunk with the new image sizes. `paint(picture, kind)` replaces the inpaint (kind: base_color, normal or rough).
+    Returns how many images were changed."""
     import json
     import struct
     with open(path, "rb") as f:
@@ -166,7 +167,13 @@ def clean_glb(path, mask):
     views = j.get("bufferViews", [])
     blobs = [buf[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]] for v in views]
     changed = 0
-    for im in j.get("images", []):
+    kinds = {}
+    for m in j.get("materials", []):
+        pbr = m.get("pbrMetallicRoughness", {})
+        for t, k in ((pbr.get("baseColorTexture"), "base_color"), (pbr.get("metallicRoughnessTexture"), "rough"), (m.get("normalTexture"), "normal")):
+            if t:
+                kinds[j["textures"][t["index"]]["source"]] = k
+    for ix, im in enumerate(j.get("images", [])):
         if "bufferView" not in im:
             continue
         raw = np.frombuffer(blobs[im["bufferView"]], np.uint8)
@@ -174,7 +181,7 @@ def clean_glb(path, mask):
         if pic is None:
             continue
         jpeg = "jpeg" in im.get("mimeType", "") or raw[:2].tobytes() == b"\xff\xd8"
-        ok, enc = cv2.imencode(".jpg" if jpeg else ".png", _inpaint(pic, mask), [cv2.IMWRITE_JPEG_QUALITY, 95] if jpeg else [])
+        ok, enc = cv2.imencode(".jpg" if jpeg else ".png", paint(pic, kinds.get(ix, "")) if paint else _inpaint(pic, mask), [cv2.IMWRITE_JPEG_QUALITY, 95] if jpeg else [])
         if ok:
             blobs[im["bufferView"]] = enc.tobytes()
             changed += 1
@@ -277,3 +284,61 @@ def clean_dir(d, colours, dry_run=False, approve=(), boxes_in=(), **kw):
         tiles.append(pair)
     cv2.imwrite(os.path.join(d, "kit_clean_qa.png"), cv2.vconcat(tiles))
     return rec
+
+
+def _heights(d, size):
+    """Height above the ground and distance from the middle (m, on a 1.82 m man) of every texel; nan where there is none."""
+    from . import headfit as HF
+    V, _, UV, F = HF._hero(d)
+    P = np.round(UV[F] * size - .5).astype(np.int32)
+    y, x = V[F][..., 1].mean(1), np.abs(V[F][..., 0]).mean(1)
+    Y = np.full((size, size), np.nan, np.float32); X = Y.copy()
+    for t, a, b in zip(P, y, x):
+        cv2.fillConvexPoly(Y, t, float(a)); cv2.fillConvexPoly(X, t, float(b))
+    return Y, X
+
+
+def blank_kit(d, chin):
+    """A generated kit that is not going to be used is painted flat, whole: every texel of cloth and boots, in every map
+    and every GLB of d.  Real brands get printed on "blank" kits, and hunting for them one by one misses some.
+    `chin`: height of the chin (m, on a 1.82 m man); the head and bare skin are kept.  Walk and run copies are dropped."""
+    img = cv2.imread(os.path.join(d, "base_color.png"), cv2.IMREAD_COLOR); size = img.shape[0]
+    Y, X = _heights(d, size)
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV); h, sat = hsv[..., 0], hsv[..., 1]
+    skin = ((h < 22) | (h > 174)) & (sat > 70)
+    skin &= ~((X < .17) & (Y > .80) & (Y < 1.40)) & ~(Y < .11)                # the trunk and the feet are all cloth
+    n, lab, st, _ = cv2.connectedComponentsWithStats(skin.astype(np.uint8), connectivity=8)
+    skin &= st[lab, cv2.CC_STAT_AREA] > 1500                                    # a red label is not skin
+    body = Y < chin - .035
+    cloth = cv2.dilate((body & ~skin).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    cloth &= ~(Y >= chin - .035)
+    flat = np.zeros_like(img); flat[:] = 235
+    flat[(Y > .50) & (Y < 1.00) & (X < .30)] = 128; flat[Y < .11] = 24
+    none = np.isnan(Y) & ~(cv2.dilate((~np.isnan(Y) & ~cloth).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0)
+    cloth |= none
+
+    def paint(pic, kind):
+        s = pic.shape[1]; m = cloth if s == size else cv2.resize(cloth.astype(np.uint8), (s, s), interpolation=cv2.INTER_NEAREST) > 0
+        out = pic.copy(); top = 65535 if pic.dtype == np.uint16 else 255
+        if kind == "base_color":
+            f = flat if s == size else cv2.resize(flat, (s, s), interpolation=cv2.INTER_NEAREST)
+            out[m, :3] = f[m] * (top // 255)
+        elif kind == "normal":
+            out[m, :3] = (top, top // 2 + 1, top // 2 + 1)
+        elif kind == "metallic":
+            out[m] = 0
+        elif kind == "roughness":
+            out[m] = int(.8 * top)
+        elif kind == "rough":
+            out[m, :3] = (0, int(.8 * top), top)
+        return out
+    for nm in MAPS:
+        p = os.path.join(d, nm + ".png")
+        if os.path.isfile(p):
+            cv2.imwrite(p, paint(cv2.imread(p, cv2.IMREAD_UNCHANGED), nm))
+    gone = [g for g in sorted(os.listdir(d)) if g.startswith("anim_") or g.lower().endswith(".fbx") or g in ("kit_clean_qa.png", "review_sheet.png", "preview.png")]
+    for g in gone:
+        os.remove(os.path.join(d, g))
+    done = {g: clean_glb(os.path.join(d, g), None, paint) for g in sorted(os.listdir(d)) if g.endswith(".glb")}
+    return {"tool": "sforge/kit_clean.py blank_kit", "why": "the generator printed real sports brands; the kit is not used, so all of it is painted flat",
+            "texels_flattened": round(float((cloth & body).mean()), 3), "glb_images": done, "removed": gone}
