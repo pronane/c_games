@@ -32,7 +32,7 @@ rig = SQ.read_rig(RIG)
 ok(len(rig.names) == 52, "the shared skeleton has 52 joints")
 
 index = json.load(open(os.path.join(STORE, "index.json"), encoding="utf-8"))
-ok(len(index["players"]) == 11 and index["no_real_likeness"] and index["ai_generated_not_scan"], "eleven stored players, provenance flags set")
+ok(len(index["players"]) == 15 and index["no_real_likeness"] and index["ai_generated_not_scan"], "fifteen stored players, provenance flags set")
 for name, row in index["players"].items():
     path = os.path.join(STORE, name + ".glb")
     raw = open(path, "rb").read()
