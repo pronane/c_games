@@ -962,11 +962,13 @@ static Model lookModel(int look)
 static int lookOf(const AnimState *s)
 {
     int i = (int)(s - as);
-    if (nLooks >= 12) {
-        if (i == 2 * GAME_TEAM_SIZE) return 10;          /* referee: no helmet/hurley */
-        if (i > 2 * GAME_TEAM_SIZE) return 11;           /* umpires: white coat & cap, no helmet/hurley */
-        if (i == 0 || i == GAME_TEAM_SIZE) return 9;     /* goalkeepers: padded GK helmet & gloves */
-        return (i + (i >= GAME_TEAM_SIZE ? 4 : 0)) % 9;  /* 9 distinct outfield squad looks */
+    if (nLooks >= 12) {      /* outfield men first, then the goalkeeper, the referee and the umpire */
+        int out = nLooks - 3, second = i >= GAME_TEAM_SIZE;
+        if (i == 2 * GAME_TEAM_SIZE) return out + 1;     /* referee: no helmet/hurley */
+        if (i > 2 * GAME_TEAM_SIZE) return out + 2;      /* umpires: white coat & cap, no helmet/hurley */
+        if (i == 0 || i == GAME_TEAM_SIZE) return out;   /* goalkeepers: padded GK helmet & gloves */
+        if (out >= GAME_TEAM_SIZE - 1) return (i - 1 - (second ? GAME_TEAM_SIZE - 5 : 0)) % out;    /* no two alike on a side */
+        return (i + (second ? 4 : 0)) % out;
     }
     return (i * 7 + 3) % (nLooks > 0 ? nLooks : 1);
 }

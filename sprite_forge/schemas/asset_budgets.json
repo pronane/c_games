@@ -25,6 +25,7 @@
   "scene": {
     "per_player_triangles_max": 45000,
     "broadcast_25_people_triangles_max": 400000,
+    "squad_file_triangles_max": { "_doc": "One file only, by name (owner, 28 Dec 2026): fifteen players and two umpires", "gaelic_player.glb": 530000 },
     "closeup_triangles_max": 600000
   }
 }
