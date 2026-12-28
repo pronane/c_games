@@ -379,6 +379,8 @@ typedef struct {
     float plantX[2], plantZ[2];
     int plantOn[2];
     float plantWeight[2];
+    int sideOn;                     /* a dead ball he takes from standing: a sideline kick, or a short free */
+    float lineOn, lineHold, lineT;         /* arms up in the line of a free, 0..1; and how long he keeps them there once it is gone */
     float freeX, freeZ;            /* where he is drawn from the ball while he takes a free: back, then on to it */
     int freeOn, groundOn;           /* any dead-ball kick drawn by strikeFromHands; and one off the grass or a tee */
     float setOn;                    /* the keeper, set for a shot */
@@ -1165,11 +1167,22 @@ static int freeAction(int team, int idx)
     if (!groundKick(team, idx) || game.restart_type == GAME_RESTART_FREE) return GAME_ACT_FREE_KICK;
     return game.restart_type == GAME_RESTART_KICKOUT ? GAME_ACT_KICKOUT : GAME_ACT_GROUND_KICK;
 }
+/* Kicks he takes from standing, with a step or two: over the sideline, and a free to a man. */
+#define SIDE_RUN_UP ARENA_SIDE_RUN_UP
+#define SIDE_BACK ARENA_SIDE_BACK
+static int fromStanding(int team, int idx)
+{
+    if (!useMeshy || !haveModel || idx == 0 || clipIdx[KICK_CLIPS[KICK_LONG].clip] < 0) return 0;
+    return game.restart_pending && game.ball_team == team && game.ball_player == idx && !game.shootout_active && !game.mark_play_on && !ballOnTheGrass(team, idx) &&
+           (game.restart_type == GAME_RESTART_SIDELINE || (game.restart_type == GAME_RESTART_FREE && !game_free_at_posts(&game)));
+}
+static float runUpOf(int team, int idx) { return as[team * GAME_TEAM_SIZE + idx].sideOn ? SIDE_RUN_UP : FREE_RUN_UP; }
 static int freeFromHands(int team, int idx)
 {
     const GamePlayer *p = &game.players[team][idx];
     if (!useMeshy || !haveModel || idx == 0 || clipIdx[KICK_CLIPS[KICK_LONG].clip] < 0) return 0;
     if (p->action == GAME_ACT_FREE_KICK) return 1;
+    if (p->action == GAME_ACT_NONE && fromStanding(team, idx)) return 1;
     return p->action == GAME_ACT_NONE && game.restart_pending && game.restart_type == GAME_RESTART_FREE &&
            game.ball_team == team && game.ball_player == idx && !ballOnTheGrass(team, idx) &&
            !(game.mark_play_on && game.mark_clock > 13.4f);     /* arm still up for the mark */
@@ -1199,7 +1212,11 @@ static float freeYaw(int team, int idx)
     const GamePlayer *p = &game.players[team][idx];
     float gx = (team == 0 ? GAME_PITCH_LENGTH : 0.0f) - p->x, gz = HW - p->z;
     if (p->action == freeAction(team, idx) && fabsf(p->release_dx) + fabsf(p->release_dz) > 0.2f) { gx = p->release_dx; gz = p->release_dz; }
-    if (!game.human_team[team] && as[team * GAME_TEAM_SIZE + idx].freeOn && !as[team * GAME_TEAM_SIZE + idx].groundOn && freeCountdown(team, idx) > 0.0f) {
+    if (as[team * GAME_TEAM_SIZE + idx].sideOn && p->action != GAME_ACT_FREE_KICK) {     /* standing with it, looking up the field and in for a man */
+        float up = team == 0 ? 1.0f : -1.0f, in = game.restart_type == GAME_RESTART_SIDELINE ? (game.ball.z < HW ? 0.8f : -0.8f) : 0.0f;
+        return yawOf(up, in) + 0.42f * sinf(game.restart_time * 2.3f + (float)idx);
+    }
+    if (!as[team * GAME_TEAM_SIZE + idx].sideOn && !game.human_team[team] && as[team * GAME_TEAM_SIZE + idx].freeOn && !as[team * GAME_TEAM_SIZE + idx].groundOn && freeCountdown(team, idx) > 0.0f) {
         /* the way he is running: across at first, and round to face the posts as he gets to it */
         float left = freeCountdown(team, idx), v = powf(Clamp(left / FREE_RUN_UP, 0.0f, 1.0f), 1.25f), way = FREE_COMES_IN + FREE_BEND * v + atanf(FREE_BEND * v);
         float runs = am_smoothstep((FREE_RUN_UP - left + 0.10f) / 0.46f), open = 0.48f * am_smoothstep((left + 0.26f) / 0.40f);
@@ -1233,6 +1250,8 @@ static void freeStance(AnimState *s, int team, int idx, float dt)
     s->groundOn = groundKick(team, idx);
     s->freeOn = s->groundOn || freeFromHands(team, idx);
     if (!s->groundOn) s->runOn = 0;
+    if (!s->freeOn || s->groundOn) s->sideOn = 0;
+    else if (game.players[team][idx].action != GAME_ACT_FREE_KICK) s->sideOn = fromStanding(team, idx);
     if (s->groundOn) {
         const GamePlayer *p = &game.players[team][idx];
         int action = freeAction(team, idx), kicking = p->action == action;
@@ -1267,6 +1286,20 @@ static void freeStance(AnimState *s, int team, int idx, float dt)
             }
             return;
         }
+    } else if (s->sideOn) {
+        const GamePlayer *p = &game.players[team][idx];
+        float run = game.human_team[team] ? game_action_contact(GAME_ACT_FREE_KICK) : SIDE_RUN_UP;
+        left = freeCountdown(team, idx);
+        back = SIDE_BACK * powf(Clamp(left / run, 0.0f, 1.0f), 1.15f);
+        if (left > 0.0f) {      /* off the pitch behind the line, or behind the ball for a free */
+            if (fabsf(game.ball.z - HW) > HW) wz = game.ball.z < HW ? -back : back;
+            else wx = team == 0 ? -back : back;
+        } else {
+            float on = 0.80f * am_smoothstep(-left / 0.60f), l = fmaxf(hypotf(p->release_dx, p->release_dz), 0.1f);
+            wx = p->release_dx / l * on;
+            wz = p->release_dz / l * on;
+        }
+        if (left < run && hypotf(s->freeX, s->freeZ) > back * 0.6f) { s->freeX = wx; s->freeZ = wz; return; }
     } else if (s->freeOn) {
         const GamePlayer *p = &game.players[team][idx];
         float gx = (team == 0 ? GAME_PITCH_LENGTH : 0.0f) - p->x, gz = HW - p->z, l = fmaxf(sqrtf(gx * gx + gz * gz), 0.1f);
@@ -1629,11 +1662,11 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     if (s->freeOn && !s->groundOn) {
         float left = freeCountdown(team, idx);
         const KickTake *k = freeTake(left);
-        if (left < FREE_RUN_UP && left > FREE_STRIKE) { *clip = C_RUN_BALL; *t = gaitClipTime(C_RUN_BALL, s->gait); s->runPhase = *t; return; }
+        if (left < runUpOf(team, idx) && left > FREE_STRIKE) { *clip = C_RUN_BALL; *t = gaitClipTime(C_RUN_BALL, s->gait); s->runPhase = *t; return; }
         if (left < -0.38f) { *clip = C_IDLE; *t = 0.4f; return; }       /* leg down, arms down, watching it */
-        if (left < FREE_RUN_UP || s->speed < 0.5f) {
+        if (left < runUpOf(team, idx) || s->speed < 0.5f) {
             *clip = freeLeftFoot(idx) ? k->left : k->clip;
-            if (left >= FREE_RUN_UP) *t = 0.16f + 0.12f * sinf((float)GetTime() * 1.7f);    /* ball at his chest, settling himself */
+            if (left >= runUpOf(team, idx)) *t = 0.16f + 0.12f * sinf((float)GetTime() * 1.7f);    /* ball at his chest, settling himself */
             else if (left > 0.0f) *t = k->contact - left;
             else *t = fminf(k->contact - left * 1.05f, 2.15f);
             return;
@@ -3973,6 +4006,7 @@ static FreeRoutine freeRoutine(int team, int idx, float t)
     unsigned h = ((unsigned)idx * 73u + (unsigned)(game.ball.x * 5.0f) * 19u + (unsigned)(game.ball.z * 5.0f) * 37u) * 2654435761u >> 9;
     int hops = (int)(h % 7u), person = game.human_team[team];
     float left;
+    if (as[team * GAME_TEAM_SIZE + idx].sideOn) { f.look = 1.0f - am_smoothstep((t + SIDE_RUN_UP + 0.15f) / 0.30f); return f; }     /* only looks */
     hops = hops < 1 ? 0 : hops < 5 ? 1 : 2;
     if (person) {       /* nobody knows when he will go: hop it once he is back, then wait, shifting now and again */
         float on = game.restart_time - 1.2f;
@@ -3996,7 +4030,7 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
     Transform was[MAX_BONES];
     int ground = s->groundOn, tee, placed, folds;        /* folds: a free off the grass, he folds down over the kick */
     float fold = 0.0f, stands = 0.0f;
-    float drop, low = 0.0f;
+    float drop, low = 0.0f, run = s->sideOn ? SIDE_RUN_UP : FREE_RUN_UP;
     FreeRoutine routine = { -1.0f, 0.0f, 0.0f };
     KickStyle own;
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return;
@@ -4084,8 +4118,8 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
         float body = am_smoothstep(s->kickIn) * (1.0f - am_smoothstep((t - (folds ? 0.50f : free_kick ? 0.38f : 0.28f)) / (folds ? 0.28f : 0.18f)));
         float over = ground ? Lerp(0.32f, 0.06f, am_smoothstep((t + 0.30f) / 0.28f)) - 0.08f * am_smoothstep(t / 0.18f)
                             : Lerp(0.30f, -0.08f, am_smoothstep((t + 0.34f) / 0.34f)) + 0.12f * am_smoothstep((t - 0.12f) / 0.22f);
-        if (placed) over = 0.10f + 0.48f * am_smoothstep((t + FREE_RUN_UP) / 0.40f) - 0.62f * am_smoothstep((t + 0.42f) / 0.42f) + 0.10f * am_smoothstep((t - 0.12f) / 0.22f)
-                           - 0.05f * routine.look * sinf(Clamp(-t - FREE_RUN_UP - SHIMMY_TIME, 0.0f, LOOK_TIME) / LOOK_TIME * PI);        /* a breath */
+        if (placed) over = 0.10f + (s->sideOn ? 0.34f : 0.48f) * am_smoothstep((t + run) / 0.40f) - (s->sideOn ? 0.48f : 0.62f) * am_smoothstep((t + 0.42f) / 0.42f) + 0.10f * am_smoothstep((t - 0.12f) / 0.22f)
+                           - 0.05f * routine.look * (s->sideOn ? 0.0f : sinf(Clamp(-t - FREE_RUN_UP - SHIMMY_TIME, 0.0f, LOOK_TIME) / LOOK_TIME * PI));        /* a breath */
         if (folds) over = 0.40f + 0.38f * am_smoothstep((t + GROUND_RUN_UP) / 0.35f) - 0.76f * am_smoothstep((t + 0.45f) / 0.40f) + 0.66f * fold;
         if (low > 0.0f) over = Lerp(over, 0.72f - 0.34f * am_smoothstep((t + 0.16f) / 0.16f) - 0.10f * am_smoothstep((t - 0.10f) / 0.25f), low);
         float away = (ground ? 0.52f : placed ? 0.20f : 0.12f) * k * am_smoothstep((t + 0.20f) / 0.20f) * (1.0f - am_smoothstep((t - 0.20f) / 0.25f));
@@ -4096,7 +4130,7 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
             float look = am_smoothstep((t + GROUND_RUN_UP + 1.25f) / 0.20f) * (1.0f - am_smoothstep((t + GROUND_RUN_UP + 0.45f) / 0.25f));
             eyes = Lerp(0.50f - 0.46f * look, 0.66f, am_smoothstep((t + 0.60f) / 0.30f)) * (1.0f - 0.90f * am_smoothstep((t - 0.34f) / 0.20f));
         }
-        if (placed && t < -0.45f) eyes = Lerp(0.34f, 0.62f, am_smoothstep((t + FREE_RUN_UP) / 0.30f)) * (1.0f - routine.look) - 0.06f * routine.look;
+        if (placed && t < -0.45f) eyes = Lerp(0.34f, 0.62f, am_smoothstep((t + run) / 0.30f)) * (1.0f - routine.look) - 0.06f * routine.look;
         Transform chest = s->pose[boneSpine];
         uprightBody(s, over + 0.05f * own.lean, away * (1.0f + 0.22f * own.lean), twist * (1.0f + 0.25f * own.wide), eyes, body);
         if (folds) {        /* the arms of his run stay on his shoulders as he bends */
@@ -4156,7 +4190,7 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
     to = Vector3Add(hips, Vector3RotateByAxisAngle((Vector3){ k * 0.12f, free_kick ? 0.05f : 0.08f, free_kick ? 0.45f : 0.40f }, (Vector3){ 0, 1, 0 }, aim));
     ball = Vector3Lerp(rest, to, am_smoothstep((t + 0.40f) / 0.15f));
     if (placed) {       /* waist high while he stands, down at his thighs as he runs, and out in front to let it go */
-        rest = Vector3Add(hips, (Vector3){ 0.0f, Lerp(0.12f, -0.04f, am_smoothstep((t + FREE_RUN_UP) / 0.35f)), 0.40f });
+        rest = Vector3Add(hips, (Vector3){ 0.0f, Lerp(s->sideOn ? 0.06f : 0.12f, -0.04f, am_smoothstep((t + run) / 0.35f)), 0.40f });
         to = Vector3Add(hips, Vector3RotateByAxisAngle((Vector3){ k * 0.15f, 0.00f, 0.50f }, (Vector3){ 0, 1, 0 }, aim));
         ball = Vector3Lerp(rest, to, am_smoothstep((t + 0.60f) / 0.24f));
     }
@@ -4269,6 +4303,43 @@ static void keeperSet(AnimState *s, float dt)
         orientHand(s->pose, hand[side], sx, s->pose[hand[side]].translation, (Vector3){ sx * 0.12f, -0.45f, 0.88f }, Vector3Normalize((Vector3){ sx * 0.85f, 0.45f, -0.10f }));
         s->pose[hand[side]].rotation = QuaternionSlerp(before.rotation, s->pose[hand[side]].rotation, w);
         fingersFollowHand(s->pose, hand[side], before);
+    }
+}
+/* In the line of a free, the full distance back: both arms straight up and apart, to put him off. */
+#define ARMS_UP_SWAY 2.4f           /* seconds, there and back */
+static void armsUp(AnimState *s, float dt)
+{
+    const int upper[2] = { boneArmUL, boneArmUR }, lower[2] = { boneArmLL, boneArmLR }, hand[2] = { boneHandL, boneHandR };
+    int idx = (int)(s - as), team, side;
+    float w, sway;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || idx % GAME_TEAM_SIZE == 0 || !useMeshy || boneSpine1 < 0 || boneHead < 0) return;
+    team = idx / GAME_TEAM_SIZE;
+    if (game.ball_team == 1 - team && game_in_the_line(&game) == idx % GAME_TEAM_SIZE && s->speed < 1.2f) s->lineHold = 0.70f;
+    else s->lineHold = fmaxf(0.0f, s->lineHold - dt);
+    if (game.players[team][idx % GAME_TEAM_SIZE].action != GAME_ACT_NONE || s->leapOn) s->lineHold = 0.0f;
+    s->lineOn = Clamp(s->lineOn + (s->lineHold > 0.0f ? dt / 0.45f : -dt / 0.35f), 0.0f, 1.0f);
+    w = am_smoothstep(s->lineOn);
+    if (w <= 0.001f || clipIdx[C_IDLE] < 0) return;
+    for (side = 0; side < 2; side++) if (upper[side] < 0 || lower[side] < 0 || hand[side] < 0) return;
+    s->lineT += dt;
+    sway = sinf(s->lineT * 2.0f * PI / ARMS_UP_SWAY + (float)idx);
+    uprightBody(s, 0.02f, 0.03f * sway, 0.0f, -0.05f, w);
+    for (side = 0; side < 2; side++) {
+        float sx = side ? -1.0f : 1.0f;
+        Transform before = s->pose[hand[side]];
+        Vector3 at = s->pose[upper[side]].translation, to, along;
+        float arm = 0.97f * (Vector3Distance(at, s->pose[lower[side]].translation) + Vector3Distance(s->pose[lower[side]].translation, before.translation));
+        along = Vector3Normalize((Vector3){ sx * 0.46f + 0.05f * sway, 0.90f, 0.14f });
+        to = Vector3Add(at, Vector3Scale(along, arm));
+        /* round by the side on the way up, never through his head */
+        to = Vector3Lerp(before.translation, to, w);
+        to.x += sx * 0.34f * sinf(w * PI);
+        solveArm(s->pose, upper[side], lower[side], hand[side], -1, to, (Vector3){ sx * 0.9f, -0.2f, -0.3f }, to);
+        unwindArm(s->pose, upper[side], lower[side], hand[side], w);
+        orientHand(s->pose, hand[side], sx, s->pose[hand[side]].translation, Vector3Normalize((Vector3){ sx * 0.30f, 0.95f, 0.05f }), (Vector3){ 0.0f, 0.05f, -1.0f });
+        s->pose[hand[side]].rotation = QuaternionSlerp(before.rotation, s->pose[hand[side]].rotation, w);
+        if (w > 0.5f) openHand(s->pose, hand[side]);
+        else fingersFollowHand(s->pose, hand[side], before);
     }
 }
 /* The save itself, over the idle or the dive: keeperGoes() has put him where he can reach it. */
@@ -4919,6 +4990,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     clearHandpassFingers(s);
     strikeFromHands(s, clip, dt);
     keeperSet(s, dt);
+    armsUp(s, dt);
     reactBody(s, dt);
     if (s->saveOn) keeperSave(s);
     else {
