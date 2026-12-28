@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Build assets/hurler_squad.glb from the six Meshy hurlers stored in Sprite Forge.
+"""Build assets/hurler_squad.glb from the fifteen Meshy hurlers stored in Sprite Forge.
 
-The heroes (sprite_forge/library_owned/src/meshy/hero/hurling/v0..v5) are fitted to the skeleton the game already
+The heroes (sprite_forge/library_owned/src/meshy/hero/hurling/v0..v14) are fitted to the skeleton the game already
 uses, so every clip, contact time and simulation result stays the same; only what is drawn changes.  The generic work
 is in sprite_forge/sforge/herofit.py.  Skeleton and clips are copied from the previous squad file.
 
     python3 tools/build_meshy_squad.py            # writes assets/hurler_squad.glb + .parts
 
 Needs the Sprite Forge Python packages (numpy, scipy, opencv, pyfqmr, xatlas).
-Looks: 0-8 outfield, 9 goalkeeper, 10 referee, 11 umpire.  Parts per look: body (boots, helmet shell, hurley),
+Looks: 0-13 outfield, 14 goalkeeper, 15 referee, 16 umpire.  Parts per look: body (boots, helmet shell, hurley),
 skin (skin and hair), kit, hair (faceguard and strap: thin, so it is dropped with distance).
 """
 from __future__ import annotations
@@ -44,8 +44,10 @@ for _s, _S in (("L", "Left"), ("R", "Right")):
     TO_GAME.update({_S + "Arm": _s + "_arm", _S + "ForeArm": _s + "_fore", _S + "Hand": _s + "_hand",
                     _S + "HandMiddle4": _s + "_hand", _S + "UpLeg": _s + "_thigh", _S + "Leg": _s + "_shin",
                     _S + "Foot": _s + "_foot", _S + "ToeBase": _s + "_foot", _S + "Toe_End": _s + "_foot"})
-# look -> hero.  Three heroes are used twice; helmet, faceguard and grip colours differ.
-LOOK_HERO = [0, 1, 2, 3, 4, 5, 0, 3, 4, 1, 3, 0]
+# look -> hero: fourteen outfield looks, so no two men on a side are alike, then the goalkeeper, the referee and the umpire.
+# Two of the twelve outfield men are used twice; helmet, faceguard and grip colours differ.
+LOOK_HERO = [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11, 1, 9, 12, 13, 14]
+KEEPER, REFEREE, UMPIRE = len(LOOK_HERO) - 3, len(LOOK_HERO) - 2, len(LOOK_HERO) - 1
 TEX = 1024
 
 
@@ -228,17 +230,17 @@ def main():
         materials.append({"name": f"hero_v{v}_skin", "extras": {"role": "skin", "source": f"meshy/hero/hurling/v{v}"},
                           "pbrMetallicRoughness": {"baseColorTexture": {"index": len(textures) - 1}, "metallicFactor": 0, "roughnessFactor": 0.65}})
     white = lambda n: np.ones((n, 3))  # noqa: E731
-    meshes, parts, cache = [], ["# mesh look role  (0-8 outfield, 9 goalkeeper, 10 referee, 11 umpire)"], {}
+    meshes, parts, cache = [], ["# mesh look role  (0-13 outfield, 14 goalkeeper, 15 referee, 16 umpire)"], {}
     stats = []
     for look, v in enumerate(LOOK_HERO):
         h = heroes[v]
-        official = look >= 10
+        official = look >= REFEREE
         sk, bt = h["skin"], h["boots"]
         body, cage = HF.Tubes(), None
         hidden, skV = np.zeros(len(sk.V), bool), sk.V
         if not official:
             head = sk.V[sk.V[:, 1] > BIND["head"][1] - 0.01]
-            shell = (0.94, 0.76, 0.12) if look == 9 else OLD.HELMETS[look % len(OLD.HELMETS)]
+            shell = (0.94, 0.76, 0.12) if look == KEEPER else OLD.HELMETS[look % len(OLD.HELMETS)]
             body, cage, tuck = HG.helmet(head, shell, OLD.CAGES[look % 3], bars=5 + look % 2, floor=BIND["head"][1])
             skV, hidden = tuck(sk.V)
             HG.hurley(body, BIND["hurley"], OLD.HURLEY_D, (0.80, 0.64, 0.39), OLD.GRIPS[look % len(OLD.GRIPS)])
@@ -258,11 +260,11 @@ def main():
             V, N, C, J, W = (np.concatenate(x) for x in ((V, v2), (N, n2), (C, c2), (J, j2), (W, w2)))
         prims["body"] = g.prim(V, N, np.full((len(V), 2), 0.5), C, J, W, F, 0)
         # skin
-        ks = (v, look == 11, official)
+        ks = (v, look == UMPIRE, official)
         if ks not in cache:
             F = sk.F[~hidden[sk.F].all(1)]
             limb = None
-            if look == 11:                                    # the umpire's white coat and trousers cover arms and legs
+            if look == UMPIRE:                                    # the umpire's white coat and trousers cover arms and legs
                 y, x = sk.V[sk.F][:, :, 1].mean(1), np.abs(sk.V[sk.F][:, :, 0].mean(1))
                 limb = ((x > 0.16) & (y > BIND["L_hand"][1] + 0.02) & (y < 1.45)) | ((y < 0.80) & (x < 0.25))
                 F = sk.F[~limb]
@@ -270,7 +272,7 @@ def main():
             J, W = pack_weights(sk.W[u])
             cache[ks] = (g.prim(skV[u], sk.N[u], sk.UV[u], white(len(u)), J, W, f, skin_mat[v]), limb)
         prims["skin"], limb = cache[ks]
-        kk = (v, look == 11)
+        kk = (v, look == UMPIRE)
         if kk not in cache:
             Vs, Ns, Us, Cs, Js, Ws, Fs, n = [], [], [], [], [], [], [], 0
             for p in h["kit"]:
