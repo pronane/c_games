@@ -88,7 +88,7 @@ int game_set_contest_params_from_text(GameState *game, const char *text)
 #define STRIDE_CATCH_RADIUS 0.95f
 #define STRIDE_CATCH_LOW 0.55f
 #define STRIDE_CATCH_HIGH 2.05f
-#define BOUNCE_CLEAR 0.50f          /* metres: it has bounced up clear of the grass, not just skipped along it */
+#define BOUNCE_CLEAR 0.27f          /* metres: it is up off the grass, not just rolling along it (owner, 28 Dec: any bouncing ball is his to take in his hands) */
 #define STRIDE_CATCH_BOUNCE 0.27f   /* a ball coming up off the grass is his to take in his hands, no boot needed */
 #define HIGH_FIELD_RADIUS 2.1f
 #define HIGH_FIELD_REACH 4.2f
@@ -101,6 +101,9 @@ int game_set_contest_params_from_text(GameState *game, const char *text)
 #define PICKUP_TOE 0.17f            /* s: bent over it with his toe under it; until then it is on the grass where it lay */
 #define PICKUP_STAND 0.34f          /* metres he stands off it to do that */
 #define PICKUP_RUN 5.5f
+#define CHIP_PACE 4.0f             /* m/s: going this fast on to it he digs his toe under it and chips it up, and keeps running */
+#define CHIP_STAND 0.44f           /* metres in front of him it is when his toe gets to it */
+#define CHIP_KEEPS 0.94f           /* share of his pace he keeps */
 #define FOOT_PICKUP_RADIUS 1.6f
 
 static const GaaSportProfile *sport_profile(void)
@@ -574,7 +577,8 @@ int game_free_at_posts(const GameState *game)
 
 float game_free_wait(const GameState *game)
 {
-    return game->tactical_ai && !game->shootout_active && game_free_at_posts(game) ? FREE_WAIT_POSTS : FREE_WAIT;
+    if (!game->tactical_ai || game->shootout_active || !game_free_at_posts(game)) return FREE_WAIT;
+    return FREE_WAIT_POSTS - clampf(game->restart_wait - game->restart_time - 3.6f, 0.0f, 0.9f);      /* he had a long way to come to it: less fussing over it */
 }
 
 int game_carrier_steps(const GameState *game) { return game->steps_carried; }
@@ -1225,14 +1229,24 @@ static void run_through(GameState *game, int team, int index, float delta_time)
     if (speed < 0.05f) return;
     if (game->tactical_ai && player->action == GAME_ACT_PICKUP && player->action_time < PICKUP_TOE &&
         game->pickup_team == team && game->pickup_player == index) {       /* up to it: it waits where it lies */
-        float ux = game->ball.x - player->facing_x * PICKUP_STAND - player->x, uz = game->ball.z - player->facing_z * PICKUP_STAND - player->z;
-        float left = sqrtf(ux * ux + uz * uz), go = fminf(left, PICKUP_RUN * delta_time);
+        float stand = game->pickup_running ? CHIP_STAND : PICKUP_STAND;
+        float ux = game->ball.x - player->facing_x * stand - player->x, uz = game->ball.z - player->facing_z * stand - player->z;
+        float left = sqrtf(ux * ux + uz * uz), go = fminf(left, (game->pickup_running ? fmaxf(speed + 0.4f, PICKUP_RUN) : PICKUP_RUN) * delta_time);
         go = fminf(go, left * delta_time / fmaxf(PICKUP_TOE - player->action_time, delta_time));
+        if (game->pickup_running) {     /* never off his stride for it */
+            float along = (ux * player->vel_x + uz * player->vel_z) / speed;
+            go = clampf(along / fmaxf(PICKUP_TOE - player->action_time, delta_time), speed * CHIP_KEEPS, speed + 0.5f) * delta_time;
+            ux = player->vel_x / speed; uz = player->vel_z / speed; left = 1.0f;
+        }
         if (left > 1e-4f) { player->x += ux / left * go; player->z += uz / left * go; }
         player->movement = clampf(go / delta_time / PLAYER_SPEED, 0.0f, 1.0f);
         return;
     }
     run_through_speed(player, player->action_time, &settle, &brake);
+    if (game->tactical_ai && player->action == GAME_ACT_PICKUP && game->pickup_running && game->pickup_team == team && game->pickup_player == index) {
+        settle = speed * CHIP_KEEPS;
+        brake = 2.0f;
+    }
     step = speed;
     if (step > settle) step = fmaxf(settle, step - brake * delta_time);
     if (player->stumble_time > 0.0f) step *= 0.9f;
@@ -6495,8 +6509,9 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
         if (game->tactical_ai) {
             float up = clampf((PICKUP_ANIMATION_TIME - game->pickup_time - PICKUP_TOE) / (PICKUP_ANIMATION_TIME - PICKUP_TOE), 0.0f, 1.0f);
             if (up > 0.0f) {
-                game->ball.x += (picker->x + picker->facing_x * 0.32f - game->ball.x) * fminf(12.0f * delta_time, 1.0f);
-                game->ball.z += (picker->z + picker->facing_z * 0.32f - game->ball.z) * fminf(12.0f * delta_time, 1.0f);
+                float with = fminf((game->pickup_running ? 26.0f : 12.0f) * delta_time, 1.0f);
+                game->ball.x += (picker->x + picker->facing_x * 0.32f - game->ball.x) * with;
+                game->ball.z += (picker->z + picker->facing_z * 0.32f - game->ball.z) * with;
             }
             game->ball.height = GAME_BALL_REST + 0.87f * up;
         } else {
@@ -7268,6 +7283,14 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
                 (game->ball.z - previous_z) * fraction;
             float distance = sqrtf(distance_squared(picker->x, picker->z,
                                                     contact_x, contact_z));
+            game->pickup_running = 0;
+            if (game->tactical_ai && nearest_player > 0) {
+                float pace = player_speed_now(picker), dx = contact_x - picker->x, dz = contact_z - picker->z;
+                if (pace > CHIP_PACE && picker->stumble_time <= 0.0f && picker->vel_x * dx + picker->vel_z * dz > 0.88f * pace * distance) {
+                    if (distance > CHIP_STAND + pace * PICKUP_TOE + 0.04f) return;     /* a stride more */
+                    game->pickup_running = distance > CHIP_STAND;
+                }
+            }
             if (distance > 0.001f) {
                 picker->facing_x = (contact_x - picker->x) / distance;
                 picker->facing_z = (contact_z - picker->z) / distance;

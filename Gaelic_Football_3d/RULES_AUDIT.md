@@ -31,7 +31,7 @@ one is broken without a whistle. `test_rules_2026` in `tests/core_tests.c` check
 | 4.16 Fifteen seconds over a mark | Nothing happened | Free to the other side |
 | 4.21 Taker plays it again | Could, once 3.5 m away | Not until somebody else has touched it |
 | 1.2, 4.5 Hands on a ball on the ground (28 Dec) | Never called. Men fighting for it were drawn with their hands on it | A man bends over it with his back to them and lifts it with his toe. A hand on it is a free to the other side, a penalty against a defender in his own small rectangle. Only a goalkeeper in his own small rectangle may use his hands |
-| 1.2 A bouncing ball (28 Dec) | Left until it settled, if it was low or came from a kick-out | Taken straight into the hands once it has bounced up half a metre. Below that, and on the grass, the boot lifts it |
+| 1.2 A bouncing ball (28 Dec) | Left until it settled, if it was low or came from a kick-out | Taken straight into the hands once it is up off the grass (25 cm). Lying or rolling, the boot lifts it: bent over it, or chipped up on the run |
 | 5.5, 5.8 The man bent over the ball (28 Dec) | Nothing was called | Pushed, or held with the arms, by the man at his back: his free |
 | 4.1 Surrounded (28 Dec) | A free with no reason given | If they are all round him and he hangs on to it, "Surrounded, and held it too long", free against him |
 | 3.2 Goal struck in the air by hand (28 Dec) | Could not happen | Counts, with an open palm or a fist, if he never held the ball. 4.13 still stops a goal from the hand by a man who had it |

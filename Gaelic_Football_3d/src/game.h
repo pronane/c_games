@@ -326,6 +326,7 @@ typedef struct GameState {
     int kickout_team;
     int pickup_team;
     int pickup_player;
+    int pickup_running;     /* he runs on to it with nobody on him and chips it up into his hands without breaking stride */
     int last_release_team;
     int last_release_player;
     int points;

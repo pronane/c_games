@@ -129,7 +129,7 @@ int main(int argc, char **argv)
             before.pending = g.restart_pending; before.type = g.restart_type;
             low = g.ball_team < 0 && g.ball.height <= 0.16f && !g.restart_pending;
             if (g.restart_pending || g.ball_team >= 0) grass = 0;
-            else if (g.pickup_team < 0) grass = low || (grass && g.ball.height < 0.5f);       /* until it is kicked or bounces up again */
+            else if (g.pickup_team < 0) grass = low || (grass && g.ball.height < 0.25f);      /* until it is kicked or bounces up off it (25 cm: owner, 28 Dec) */
             held = g.scramble_time > 0.0f ? g.scramble_held : 0; lying = g.scramble_team;
             lifting = g.pickup_team * GAME_TEAM_SIZE + g.pickup_player;
             before.team = g.ball_team; before.player = g.ball_player; before.x = g.ball.x; before.z = g.ball.z;

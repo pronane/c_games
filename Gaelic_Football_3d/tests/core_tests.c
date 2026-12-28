@@ -2234,13 +2234,41 @@ static void test_bouncing_ball_into_the_hands(void)
         alone_with(&g, (unsigned)seed);
         p = &g.players[seed / 2 & 1][8];
         p->x = p->last_x = 70.0f; p->z = p->last_z = 42.0f + 3.0f;
-        g.ball.velocity_z = 3.0f; g.ball.height = roll ? GAME_BALL_REST : 1.8f; g.ball.in_flight = !roll; g.ball.velocity_y = roll ? 0.0f : -3.0f;
+        g.ball.velocity_z = 3.0f; g.ball.height = roll ? GAME_BALL_REST : 1.1f; g.ball.in_flight = !roll; g.ball.velocity_y = roll ? 0.0f : -3.0f;
         for (t = 0; t < 180 && g.ball_team < 0; t++) { game_update_two(&g, NULL, NULL, 1.0f / 60.0f); lifted |= g.pickup_team >= 0; }
         assert(g.ball_team >= 0);
         if (roll) { assert(lifted); boot++; } else hands += !lifted;
     }
     printf("a bouncing ball into the hands %d of 20, off the grass with the boot %d of 20\n", hands, boot);
     assert(boot == 20 && hands >= 15);
+}
+/* Running on to one with nobody on him he chips it up and keeps his pace; a man going slowly stops over it. */
+static void test_chips_it_up_on_the_run(void)
+{
+    static GameState g;
+    int seed, t, chips = 0, bends = 0;
+    float slowest = 99.0f;
+    for (seed = 0; seed < 40; seed++) {
+        GamePlayer *p;
+        int run = seed & 1, seen = 0;
+        float had = 0.0f;
+        alone_with(&g, (unsigned)seed);
+        p = &g.players[0][8];
+        p->x = p->last_x = run ? 58.0f : 69.2f; p->z = p->last_z = 42.0f;
+        g.ball.height = GAME_BALL_REST;
+        for (t = 0; t < 240 && g.ball_team < 0; t++) {
+            float x = p->x, z = p->z;
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            if (g.pickup_team == 0 && g.pickup_player == 8) {
+                if (!seen) { had = hypotf(p->vel_x, p->vel_z); chips += g.pickup_running; bends += !g.pickup_running; }
+                seen = 1;
+                if (g.pickup_running) slowest = fminf(slowest, hypotf(p->x - x, p->z - z) * 60.0f / had);
+            }
+        }
+        assert(g.ball_team == 0);
+    }
+    printf("on the run he chipped it up %d of 20 and never went under %.0f%% of his pace; from a walk he bent over it %d of 20\n", chips, 100.0f * slowest, bends);
+    assert(chips >= 18 && bends >= 18 && slowest > 0.75f);
 }
 /* He keeps his back to the man behind him and the ball does not move until he has his toe under it. */
 static void test_back_to_him_over_the_ball(void)
@@ -3350,6 +3378,7 @@ int main(void)
     test_high_point_above_15m_scores_point_not_wide();
     test_square_ball_in_small_rectangle();
     test_bouncing_ball_into_the_hands();
+    test_chips_it_up_on_the_run();
     test_back_to_him_over_the_ball();
     test_surrounded_and_held_it_too_long();
     test_hand_on_the_ball_on_the_ground();
