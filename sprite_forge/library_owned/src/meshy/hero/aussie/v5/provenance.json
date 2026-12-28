@@ -1,0 +1,222 @@
+{
+ "role": "hero",
+ "sport": "aussie",
+ "identity": "v5",
+ "issue": "https://github.com/pronane/c_games/issues/830",
+ "generator": "meshy text-to-3d + rigging (Sprite Forge forge.py meshy hero)",
+ "ai_generated_not_scan": true,
+ "no_real_likeness": true,
+ "task_id": "01a2bc80-f128-775c-b62f-a38ed254fd17",
+ "preview_task_id": "01a2bc7f-a5b2-728a-9759-fa8127bff93a",
+ "rig_task_id": "01a2bc81-cb52-7770-a9a0-c1b414cfce9f",
+ "rig_status": "needs_inspection",
+ "rig_notes": "Meshy humanoid auto-rig. Inspect weights and the hurley grip before game use.",
+ "prompt": "One full-body, original fictional adult Australian rules footballer, age 21-33, with a distinctive invented face that does not resemble any real person. Very tall ruckman, long limbs, broad shoulders, short curly dark-brown hair. Neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Close-fitting blank sleeveless guernsey with a round neck, shoulders and arms completely bare, short blank shorts well above the knee, plain socks, plain boots. No ball; no text, numbers, jewelry, tattoos, tape or props. A single complete human with coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, deformation-friendly loops at shoulders, elbows, hips and knees. Full figure in frame.",
+ "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, realistic short curly dark-brown hair and a trimmed dark beard, fair skin, brown eyes. Completely blank kit: solid plain white sleeveless guernsey, solid plain white shorts, solid plain white socks, plain matte black boots. No trim, stripes or collars in any colour. Nothing is printed, stitched or embroidered anywhere. Bare arms and shoulders in one even skin tone, no sleeves, armbands or wristbands. Separate clean material regions for skin, hair, eyes, guernsey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows.",
+ "issue_prompt": null,
+ "settings": {
+  "ai_model": "latest",
+  "pose_mode": "a-pose",
+  "geometry_resolution": "4k",
+  "should_remesh": true,
+  "topology": "quad",
+  "target_polycount": 60000,
+  "enable_pbr": true,
+  "texture_resolution": "4k",
+  "target_formats": [
+   "glb",
+   "fbx"
+  ],
+  "moderation": true,
+  "rig": {
+   "height_meters": 1.82,
+   "skeleton_template": "mixamo",
+   "include_fingers": false,
+   "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
+  },
+  "kit_clean": {
+   "jersey_white": {
+    "hex": "#eeeeec",
+    "inpaint": false
+   }
+  }
+ },
+ "consumed_credits": 40,
+ "credits_estimate": 35,
+ "finished_at": 1798458949731,
+ "files": {
+  "anim_running.glb": "2c079cd8b32e8b308eb1746324aaf317c2953e5ecd305e3df54422b84aecea7b",
+  "anim_running_armature.glb": "162e67af59875ddaa9e5ea7642073b20e1bdf746da77a70b5e50186801f9181a",
+  "anim_walking.glb": "c28c1f4f4699b297633a9010124716dab05d42cfc7819024f4a14833a3388f97",
+  "anim_walking_armature.glb": "8ec2bb0092894fe86547d9295d058e7c0ee00a2df0a9273c1354511603e7f81d",
+  "base_color.png": "ca13367344bfb5f6936dd53aff7f4e5fd873a7e4e0cfc213f66c3b88e12d93ce",
+  "kit_clean_qa.png": "f3ad9f6bc4c30f94e41e0eae8429bcd488230440916dd97e6de629a937fb64d5",
+  "metallic.png": "7db6c2b8c32a0e720e5207fe59c96e11c5bb63ff6177d94d17d86ca4325e07e7",
+  "model.glb": "6797d74f7f6a4677367f19b5ba170ab219ff36844b16e72fcaeb54a2c039478c",
+  "normal.png": "66aa177785d966edf97d22d63896c128aefb15868d32e5f1e2612069e72364b8",
+  "rigged.glb": "46c8b9d823fecd0541b3ca5acb02c9240c5280cfc90f37d0503498bd7247872c",
+  "roughness.png": "76b0291611926f6af6d4667d5619aa4962f01fb985d03d49b0fd19b281b291d4"
+ },
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D, Rigging)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Text to 3D and auto-rigging on the owner's paid plan plan; the owner holds the rights and allows it in this project's repo and builds. AI-generated fictional athlete: not a scan, not photogrammetry, no real person's likeness.",
+  "meshy_plan": "paid plan"
+ },
+ "kit_clean": {
+  "tool": "sforge/kit_clean.py",
+  "colours": {
+   "jersey_white": {
+    "hex": "#eeeeec",
+    "inpaint": false
+   }
+  },
+  "approved": [],
+  "reviewer_boxes": [],
+  "marks": [
+   {
+    "colour": "jersey_white",
+    "box": [
+     3618,
+     1063,
+     153,
+     145
+    ],
+    "area": 12433,
+    "contrast": 129.2,
+    "inpaint": false
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     3772,
+     1129,
+     142,
+     116
+    ],
+    "area": 1577,
+    "contrast": 71.8,
+    "inpaint": false
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     2501,
+     1435,
+     114,
+     137
+    ],
+    "area": 5031,
+    "contrast": 90.6,
+    "inpaint": false
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     1891,
+     1734,
+     20,
+     68
+    ],
+    "area": 736,
+    "contrast": 79.6,
+    "inpaint": false
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     2845,
+     2951,
+     85,
+     32
+    ],
+    "area": 1638,
+    "contrast": 117.5,
+    "inpaint": false
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     2786,
+     1432,
+     51,
+     25
+    ],
+    "area": 657,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     1453,
+     2978,
+     61,
+     2
+    ],
+    "area": 112,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     1490,
+     4085,
+     48,
+     11
+    ],
+    "area": 449,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   }
+  ],
+  "review": "human review of kit_clean_qa.png and the model is still required; marks with inpaint false are only flagged (that colour also covers eyes, teeth and trim)",
+  "inpainted": 0,
+  "before_sha256": {
+   "base_color.png": "e8b7536c34e1d5c4873b78a24c0a14988744788a3a32d50e1498f993841b2032",
+   "normal.png": "a72d1499aa0eee4045b86240879bb625a6cd0f5ba407a712cb7f4171130567ef",
+   "roughness.png": "9320786e509a21b544dc316fcb92c9b90a0656b84c16f4e09bf7b42d80e77281",
+   "metallic.png": "463adbbfe365ff91d70910b9a905b15a49c3c16e24ee3adb53dd1ae784636243",
+   "anim_running.glb": "73f0b51340714cdebf0453673ec2f9e090c5ce524cd87a3d0b9179e55e45c8f3",
+   "anim_running_armature.glb": "162e67af59875ddaa9e5ea7642073b20e1bdf746da77a70b5e50186801f9181a",
+   "anim_walking.glb": "cfde8f5d17809485fb4c8eea7024ecd552904b11754132980e3c171107721db8",
+   "anim_walking_armature.glb": "8ec2bb0092894fe86547d9295d058e7c0ee00a2df0a9273c1354511603e7f81d",
+   "model.glb": "9842485f687c424972ae9db4fe41a3bf0010fd2eb9598ed43dadda06de5bda9e",
+   "rigged.glb": "28c595d515c2531ea9ad4237f624a6d84b25c48c036b1f564592f5751b0c2ebf"
+  },
+  "after_sha256": {
+   "base_color.png": "ca13367344bfb5f6936dd53aff7f4e5fd873a7e4e0cfc213f66c3b88e12d93ce",
+   "normal.png": "66aa177785d966edf97d22d63896c128aefb15868d32e5f1e2612069e72364b8",
+   "roughness.png": "76b0291611926f6af6d4667d5619aa4962f01fb985d03d49b0fd19b281b291d4",
+   "metallic.png": "7db6c2b8c32a0e720e5207fe59c96e11c5bb63ff6177d94d17d86ca4325e07e7",
+   "anim_running.glb": "2c079cd8b32e8b308eb1746324aaf317c2953e5ecd305e3df54422b84aecea7b",
+   "anim_running_armature.glb": "162e67af59875ddaa9e5ea7642073b20e1bdf746da77a70b5e50186801f9181a",
+   "anim_walking.glb": "c28c1f4f4699b297633a9010124716dab05d42cfc7819024f4a14833a3388f97",
+   "anim_walking_armature.glb": "8ec2bb0092894fe86547d9295d058e7c0ee00a2df0a9273c1354511603e7f81d",
+   "model.glb": "6797d74f7f6a4677367f19b5ba170ab219ff36844b16e72fcaeb54a2c039478c",
+   "rigged.glb": "46c8b9d823fecd0541b3ca5acb02c9240c5280cfc90f37d0503498bd7247872c"
+  },
+  "glb_images_cleaned": {
+   "anim_running.glb": 3,
+   "anim_running_armature.glb": 0,
+   "anim_walking.glb": 3,
+   "anim_walking_armature.glb": 0,
+   "model.glb": 3,
+   "rigged.glb": 3
+  },
+  "preview_removed": "0401b9cde996cef44501dad1218e4d2a99d90e7d423df9211277aef1d949a990",
+  "fbx_removed": {
+   "anim_running.fbx": "adb97ef70c3efe52fa0b140ec78c991af9406856da7e92f3d321843330e3ed1c",
+   "anim_walking.fbx": "21c7d25bfff5a198b0d7dd76bfc3b6099fd488de553f89821578a0bc521f7556",
+   "model.fbx": "d6ab997c90ae4b2a84b7f5ce59a3a1f28dd2291de0819ac4fccb4620021564ce",
+   "rigged.fbx": "396665529117685034fb4eab6ec13f2232a868bd5e84955697e4924ae0826220"
+  }
+ }
+}
