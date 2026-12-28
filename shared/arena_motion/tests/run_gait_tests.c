@@ -42,6 +42,24 @@ int main(void)
         CHECK(lift >= last_lift - 0.001f, "%.2f m/s: heel recovery must not fall with speed", speed);
         if (speed <= 1.5f) CHECK(none == 0, "%.2f m/s: walking has no flight phase", speed);
         if (speed >= 3.0f) CHECK(both == 0 && none > n / 10, "%.2f m/s: running needs a flight phase", speed);
+        {   /* a loose ankle: the toe points back behind him, never into the grass, and never jumps */
+            float was = 0.0f, most = 0.0f, step = 0.0f;
+            for (i = 1; i <= n; i++) {
+                float phase = (float)i / (float)n;
+                ArenaGaitFoot f = arena_gait_foot(&g, phase);
+                float hip = arena_gait_hip(&g, phase), dist = sqrtf((hip - f.up) * (hip - f.up) + f.along * f.along);
+                float shin = acosf(fminf(dist, 1.0f)) - atan2f(f.along, hip - f.up);        /* two even bones */
+                float room = (0.085f + f.up * leg) / 0.20f, pitch = arena_gait_loose_pitch(&g, phase, shin, room);
+                CHECK(pitch >= f.pitch - 1e-5f, "%.2f m/s: a loose ankle lifts the toe at %.3f", speed, phase);
+                if (f.down) CHECK(fabsf(pitch - f.pitch) < 1e-5f, "%.2f m/s: a loose ankle moves a planted foot", speed);
+                if (pitch > f.pitch + 0.01f) CHECK(sinf(fminf(pitch, 1.5708f)) <= room + 1e-3f, "%.2f m/s: toe in the grass at %.3f", speed, phase);
+                if (!f.down && pitch - shin > most) most = pitch - shin;
+                if (fabsf(pitch - f.pitch - was) > step) step = fabsf(pitch - f.pitch - was);      /* what it adds */
+                was = pitch - f.pitch;
+            }
+            CHECK(step < 0.02f, "%.2f m/s: the loose foot jumps %.3f", speed, step);
+            if (speed >= 3.0f) CHECK(most > 0.35f, "%.2f m/s: the trailing foot stays square to the shin (%.2f)", speed, most);
+        }
         last_cadence = g.cadence;
         last_lift = lift;
     }
