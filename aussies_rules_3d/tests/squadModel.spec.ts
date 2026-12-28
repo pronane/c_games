@@ -34,7 +34,8 @@ describe('shipped squad model (tools/build_sforge_players.py)', () => {
       expect(triangles(new RegExp(`^v${v}_[a-z]+_lod1$`))).toBeLessThan(14_000);
       expect(triangles(new RegExp(`^v${v}_[a-z]+_lod2$`))).toBeLessThan(9_000);
     }
-    expect(glb.length).toBeLessThan(16_000_000);
+    // Ten players. The owner raised it from 16 MB on 28 December 2026.
+    expect(glb.length).toBeLessThan(20_000_000);
   });
 });
 
