@@ -51,6 +51,9 @@ MOVES = {
     "toe_lift": ("Ground, standing", "Bent over the ball, he gets his toe under it and flicks it up into his hands, then straightens with it at his chest."),
     "gather_bounce": ("Ground, standing", "On the run: bends to a ball bouncing at his shins, takes it in both hands and brings it to his chest."),
     "chip_up_run": ("Ground, standing", "At a run, upright and never breaking stride: a short sharp dig of the toe under a ball on the grass and it pops up to his waist, into both hands."),
+    "sideline_right": ("Set piece", "Sideline kick or a short free, right foot: stands with it, then a step or two and a punt out of the hands. No run-up."),
+    "sideline_left": ("Set piece", "Sideline kick or a short free from standing, left foot."),
+    "arms_up": ("Defending", "In the line of a free, the full distance back: on his feet with both arms straight up and apart, swaying a little. Goes round."),
 }
 LICENCE = {
     "spdx": "LicenseRef-Owned-Meshy", "custom_text": "", "author": "c_games, Gaelic Football 3D",
@@ -85,9 +88,9 @@ def with_him(move, rec, note):
         for b in ball:
             u = min(max((b[0] - hit + 0.35) / 0.35, 0.0), 1.0)
             b[1:] = [round(b[1] + by[0], 4), round(b[2] + by[1] * u * u * (3 - 2 * u), 4), round(b[3] + by[2], 4)]
-    elif move.startswith(("free_", "kickout")):     # in his hands it stays there; on the grass it stays where his boot meets it
+    elif move.startswith(("free_", "sideline", "kickout")):     # in his hands it stays there; on the grass it stays where his boot meets it
         for b in ball:
-            was, now, _ = man(move, rec, b[0] if move in ("free_left", "free_right") else hit)
+            was, now, _ = man(move, rec, b[0] if move in ("free_left", "free_right", "sideline_left", "sideline_right") else hit)
             b[1], b[3] = round(b[1] + now[0] - was[0], 4), round(b[3] + now[2] - was[2], 4)
 
 
@@ -96,7 +99,7 @@ def main():
     for move, (category, desc) in MOVES.items():
         name = "gf_" + move
         motionlib.import_file(os.path.join(SRC, move + ".bvh"), name=name, library=OWNED, licence=LICENCE,
-                              loop=move == "keeper_set" or move.startswith(("wrestle", "shield")), category=category, cycle=False)
+                              loop=move in ("keeper_set", "arms_up") or move.startswith(("wrestle", "shield")), category=category, cycle=False)
         path = os.path.join(OWNED, name + ".json")
         rec, note = json.load(open(path, encoding="utf-8")), notes[move]
         rec["desc"], rec["category"] = desc, category
