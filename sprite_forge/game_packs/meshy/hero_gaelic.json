@@ -30,6 +30,10 @@
    "shorts_red": {
     "hex": "#b3121f",
     "inpaint": true
+   },
+   "boots_black": {
+    "hex": "#0b1016",
+    "inpaint": false
    }
   }
  },
