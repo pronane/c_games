@@ -178,8 +178,14 @@ def _tidy(F, lab, n, min_faces=400):
     return lab
 
 
-def split_regions(h: Hero):
-    """Label every face skin / jersey / shorts / socks / boots, cut along smooth lines."""
+def split_regions(h: Hero, wear=None):
+    """Label every face skin / jersey / shorts / socks / boots, cut along smooth lines.
+
+    wear: kit the generated picture left out though the shape has it (a sleeve painted as bare arm, socks that stop at the
+    ankle): {"sleeve": how far down the upper arm, 0 to 1, "sock_top": metres off the ground, "waist": where the jersey meets
+    shorts of the same colour, metres, "trim": how strong a cream may be and still be trim, not skin (0.30)}.  Kept in the
+    hero's prompts.json as identity.wear."""
+    wear = wear or {}
     n = len(h.V)
     r, g, b = h.RGB.T
     y = h.V[:, 1]
@@ -187,7 +193,7 @@ def split_regions(h: Hero):
     warm = (r - b) - 0.07 - 0.16 * mx                         # skin is warm; cream trim, cool kit and black boots are not
     skinny = np.clip(warm / 0.08, -1, 1)
     skinny[(mx < 0.16)] = -1
-    cream = (mx > 0.62) & ((mx - mn) / np.maximum(mx, 1e-6) < 0.30) & (h.V[:, 1] < h.heads["Neck"][1] + 0.03)
+    cream = (mx > 0.62) & ((mx - mn) / np.maximum(mx, 1e-6) < wear.get("trim", 0.30)) & (h.V[:, 1] < h.heads["Neck"][1] + 0.03)
     skinny[cream] = -1
     wb = {k: h.W[:, h.bones.index(k)] for k in h.bones}
     hand = sum(wb[k] for k in wb if "Hand" in k or "ForeArm" in k)
@@ -202,12 +208,34 @@ def split_regions(h: Hero):
     hip = h.heads["Hips"][1]
     torso = (hand < 0.3) & (y > hip - 0.25) & (y < neck_y - 0.10) & (np.abs(h.V[:, 0]) < 0.17)
     skinny[torso] = -1
+    rgb = h.RGB
+    if wear:
+        rgb = rgb.copy()
+        cloth = np.median(rgb[torso & (y > hip + 0.15)], 0)
+        made = np.zeros(n, bool)
+        if wear.get("sleeve"):
+            for S in ("Left", "Right"):
+                a, e = h.heads[S + "Arm"], h.heads[S + "ForeArm"]
+                along = (h.V - a) @ (e - a) / ((e - a) @ (e - a))
+                mine = (np.sign(h.V[:, 0]) == np.sign(a[0])) & (np.abs(h.V[:, 0]) > 0.11) & (y > hip)
+                arm = mine & (wb[S + "Arm"] + wb[S + "ForeArm"] > 0.5) & (along > 0)
+                skinny[arm] = np.clip((along[arm] - wear["sleeve"]) / 0.05, -1, 1)
+                body = mine & ~arm & (hand < 0.3) & (y < a[1] + 0.12)        # the shoulder and the side under the arm
+                skinny[body] = -1
+                made |= (arm & (along < wear["sleeve"] + 0.1)) | (body & (y > a[1] - 0.22))
+        if wear.get("sock_top"):
+            leg = (y < 0.62) & (y > 0.13) & (hand < 0.3)
+            skinny[leg] = np.clip((y[leg] - wear["sock_top"]) / 0.02, -1, 1)
+            made |= leg & (y < wear["sock_top"] + 0.03)
+        rgb[made] = cloth                                     # no folds in the picture there: shade it evenly
     f_skin = _smooth(h.F, n, skinny, 14)
     teal = _smooth(h.F, n, np.clip(((g + b) / 2 - r - 0.10) / 0.08, -1, 1), 20)
+    if wear.get("waist"):
+        teal = np.clip((y - wear["waist"]) / 0.02, -1, 1)
     waist = np.where(y > hip + 0.09, 1.0, np.where(y < hip - 0.12, -1.0, teal))
     waist = _smooth(h.F, n, waist, 20)
     boot = _smooth(h.F, n, np.clip((0.145 - y) / 0.03, -1, 1), 6)
-    st = {"V": h.V, "N": h.N, "RGB": h.RGB, "W": h.W, "F": h.F, "TUV": h.tri_uv, "L": np.zeros(len(h.F), int),
+    st = {"V": h.V, "N": h.N, "RGB": rgb, "W": h.W, "F": h.F, "TUV": h.tri_uv, "L": np.zeros(len(h.F), int),
           "waist": waist, "boot": boot, "fields": ("waist", "boot")}
     st, f = _cut(st, f_skin, np.ones(len(st["F"]), bool))
     kit = _tidy(st["F"], (~_side(st["F"], f)).astype(int), len(st["V"]))

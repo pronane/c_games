@@ -56,6 +56,21 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.56: hurling fed back (moves, swing, helmet, hurley and nine more men)
+
+* **Moves:** `hg_strike`, `hg_strike_run`, `hg_puckout`, `hg_free`, `hg_ground_strike`, `hg_lift`, `hg_hand_pass` and `hg_solo` are
+  the hurling game's own, as it draws them. Each keeps when the ball is struck (`events`), where the ball is until then
+  (`ball_track`) and the hurley from hand to bas (`hurley_track`). The hurling packs play them first.
+* **To refresh them** after the game changes: `Hurling_3d/tools/export_moves.py` writes the BVH files into
+  `motion_library_owned/src/hurling_game/`, then `python tools/import_hurling_moves.py`.
+* **The swing:** `motion_recipes/clips/hurling_swing.json` is the main copy of how a hurler strikes, and `sforge/hurling_swing.py` makes
+  the clips from it. The batting take it starts from looked like baseball when used whole.
+* **The gear:** `sforge/hurling_gear.py` builds a helmet (no peak, vents, full steel cage) round any player's own head, and a hurley.
+* **Men:** `library_owned/src/meshy/hero/hurling/v6` to `v14`: six more outfield players, a goalkeeper, a referee and an umpire. An
+  identity in `game_packs/meshy/hero_<sport>.json` can carry its own `age`, and `wear`: a sleeve, sock or waist line the picture got
+  wrong, which `herofit.split_regions` cuts where it says. Their `rigged.glb` has 4k JPEG textures; `provenance.json` says what was left out.
+* `tools/test_hurling_moves.py` checks the moves, the recipe and the gear.
+
 ## New in v11.55: motion recipes, the main copy of a move that has to meet the ball
 
 `motion_recipes/gaelic_strikes.json` holds the timings and places of the Gaelic kicks: out of the hands, a free, a low

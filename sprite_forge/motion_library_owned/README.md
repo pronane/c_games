@@ -11,3 +11,7 @@ Made with `forge.py meshy motion --pack gaelic` from the prompts in `../game_pac
 
 `gf_*.json` are not Meshy takes: they are the Gaelic game's own moves (v11.54), with their BVH in `src/gaelic_game/`.
 Refresh them with `../tools/import_gaelic_moves.py`.
+
+`hg_*.json` are the hurling game's own moves (v11.56), with their BVH in `src/hurling_game/`. Refresh them with
+`../tools/import_hurling_moves.py`. All but the hand pass stand on clips fitted to Carnegie Mellon motion capture; the credit is
+in each clip's licence, and the takes themselves are not here.
