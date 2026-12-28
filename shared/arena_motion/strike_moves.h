@@ -22,12 +22,12 @@
 #define ARENA_FREE_LOOK 0.55f    /* Seconds he looks at the posts. */
 #define ARENA_FREE_SHIMMY 0.45f    /* Seconds he shifts from foot to foot. */
 
-/* Out of the hands in play: the ankle of the kicking foot. */
+/* Out of the hands in play: the ankle of the kicking foot. It comes round the ball too, less than for a free. */
 static const ArenaKey ARENA_KICK_FOOT[] = {
-    { -0.34f, 0.12f, -0.74f, -0.42f }, { -0.24f, 0.18f, -0.46f, -0.64f }, { -0.15f, 0.19f, -0.34f, -0.5f },
-    { -0.07f, 0.16f, -0.56f, -0.04f }, { 0.0f, 0.08f, -0.56f, 0.45f }, { 0.07f, 0.02f, -0.12f, 0.8f },
-    { 0.16f, -0.06f, 0.42f, 0.76f }, { 0.25f, -0.08f, 0.4f, 0.7f }, { 0.35f, -0.02f, -0.3f, 0.58f },
-    { 0.44f, 0.08f, -0.79f, 0.3f }, { 0.52f, 0.08f, -0.8f, 0.24f },
+    { -0.34f, 0.12f, -0.74f, -0.42f }, { -0.24f, 0.24f, -0.47f, -0.62f }, { -0.15f, 0.31f, -0.35f, -0.47f },
+    { -0.07f, 0.27f, -0.56f, -0.04f }, { 0.0f, 0.13f, -0.56f, 0.44f }, { 0.07f, -0.04f, -0.13f, 0.79f },
+    { 0.16f, -0.22f, 0.4f, 0.7f }, { 0.25f, -0.28f, 0.38f, 0.62f }, { 0.35f, -0.18f, -0.28f, 0.55f },
+    { 0.44f, 0.04f, -0.79f, 0.3f }, { 0.52f, 0.08f, -0.8f, 0.24f },
 };
 
 /* How that foot is held: x is toes down from flat, y is toes out, both in radians. */
@@ -52,12 +52,20 @@ static const ArenaKey ARENA_KICK_ARM[] = {
     { 0.28f, -0.24f, 0.32f, 0.42f }, { 0.52f, -0.28f, -0.06f, 0.08f },
 };
 
-/* A free out of the hands: the leg finishes high and across him. */
+/* A free out of the hands: the leg comes in from outside him, bends round the ball and finishes high, past his other shoulder. */
 static const ArenaKey ARENA_FREE_FOOT[] = {
-    { -0.34f, 0.12f, -0.72f, -0.46f }, { -0.24f, 0.18f, -0.42f, -0.68f }, { -0.15f, 0.2f, -0.32f, -0.52f },
-    { -0.07f, 0.17f, -0.56f, -0.04f }, { 0.0f, 0.08f, -0.54f, 0.48f }, { 0.07f, -0.04f, -0.08f, 0.8f },
-    { 0.16f, -0.22f, 0.36f, 0.7f }, { 0.26f, -0.32f, 0.3f, 0.62f }, { 0.37f, -0.22f, -0.34f, 0.56f },
-    { 0.46f, 0.0f, -0.79f, 0.34f }, { 0.54f, 0.08f, -0.8f, 0.24f },
+    { -0.34f, 0.15f, -0.72f, -0.46f }, { -0.24f, 0.36f, -0.46f, -0.6f }, { -0.15f, 0.5f, -0.4f, -0.38f },
+    { -0.07f, 0.36f, -0.56f, -0.04f }, { 0.0f, 0.14f, -0.55f, 0.46f }, { 0.07f, -0.2f, -0.14f, 0.72f },
+    { 0.16f, -0.55f, 0.34f, 0.54f }, { 0.26f, -0.68f, 0.36f, 0.36f }, { 0.37f, -0.54f, -0.26f, 0.4f },
+    { 0.46f, -0.1f, -0.77f, 0.36f }, { 0.54f, 0.08f, -0.8f, 0.24f },
+};
+
+/* How that foot is held for a free: turned out, so the inside of the instep goes round the ball. */
+static const ArenaKey ARENA_FREE_TOE[] = {
+    { -0.34f, 0.5f, 0.1f, 0.0f }, { -0.24f, 1.15f, 0.25f, 0.0f }, { -0.15f, 1.35f, 0.4f, 0.0f },
+    { -0.07f, 0.95f, 0.5f, 0.0f }, { 0.0f, 0.42f, 0.35f, 0.0f }, { 0.07f, 0.05f, 0.15f, 0.0f },
+    { 0.16f, -0.4f, -0.2f, 0.0f }, { 0.26f, -0.45f, -0.3f, 0.0f }, { 0.37f, 0.05f, -0.15f, 0.0f },
+    { 0.46f, 0.0f, 0.0f, 0.0f }, { 0.54f, 0.0f, 0.0f, 0.0f },
 };
 
 /* The hand that drops it. */
