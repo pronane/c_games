@@ -631,6 +631,7 @@
    "name": "fist_shoot",
    "library": "punch",
    "prefer": [
+    "gf_punch_goal",
     "punch_power",
     "mz_gaelic_fist_shoot"
    ],
