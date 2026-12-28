@@ -3685,9 +3685,9 @@ static void leapBody(AnimState *s)
             Vector3 ball = Vector3RotateByAxisAngle(Vector3Subtract(W(game.ball.x, BALL_R, game.ball.z), W(s->lastX, 0, s->lastZ)),
                                                     (Vector3){ 0, 1, 0 }, -s->bodyYaw);
             ball = Vector3Scale(ball, 1.0f / bodySize(s));
-            squareUp(s, 0.80f, in);     /* knees bent and bodies in, up off his hunkers */
+            squareUp(s, game.scramble_held ? 0.88f : 0.80f, in);     /* knees bent and bodies in, up off his hunkers */
             for (side = 0; side < 2; side++) moveFoot(s, side == 0, (Vector3){ side ? -0.20f : 0.20f, 0.095f, side ? -0.16f : 0.02f }, 0.0f, side ? -0.15f : 0.15f, side ? -0.12f : 0.12f, 0.0f, NULL, in);
-            uprightBody(s, 0.62f, 0.10f * sinf(5.5f * game.scramble_time + 1.7f * (float)idx), 0.0f, 0.55f, in);
+            uprightBody(s, game.scramble_held ? 0.42f : 0.62f, 0.10f * sinf(5.5f * game.scramble_time + 1.7f * (float)idx), 0.0f, 0.55f, in);
             for (side = 0; side < 2; side++) {
                 Vector3 S = s->pose[upper[side]].translation, was = s->pose[hand[side]].translation, want, d;
                 float arm = Vector3Distance(S, s->pose[lower[side]].translation) + Vector3Distance(s->pose[lower[side]].translation, was), len;
@@ -3699,7 +3699,7 @@ static void leapBody(AnimState *s)
                 if (len > arm * 0.97f) want = Vector3Add(S, Vector3Scale(d, arm * 0.97f / len));
                 moveHand(s->pose, upper[side], lower[side], hand[side], Vector3Lerp(was, want, in), side);
             }
-            {       /* it is the boot that goes in for it, one and then the other */
+            if (!game.scramble_held) {       /* it is the boot that goes in for it, one and then the other; never with a man down on it */
                 float beat = sinf(5.5f * game.scramble_time + 1.7f * (float)idx), go = in * am_smoothstep(fabsf(beat) * 1.6f - 0.35f);
                 int k = beat < 0.0f;
                 Vector3 was = s->pose[foot[k]].translation, to = Vector3Subtract(ball, (Vector3){ ball.x * 0.22f, 0.0f, 0.19f }), d;
