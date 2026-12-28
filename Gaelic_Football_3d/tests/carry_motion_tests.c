@@ -496,6 +496,37 @@ static void grass_ahead_at_the_arc_means_on_he_goes(void)
     check(slowest > 5.0f, "and does not slow down to look round");
 }
 
+/* Owner, 28 Dec: "when players first receive the ball they normally solo or bounce it". */
+static void solos_it_when_he_gets_it(void)
+{
+    GameState g;
+    int seed, t, got = 0, played = 0;
+    float when = 0.0f;
+    for (seed = 1; seed <= 20; seed++) {
+        int who = -1, done = 1;
+        float had = 0.0f;
+        game_apply_canonical_action_timing();
+        game_init(&g);
+        g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1;
+        game_start_half(&g, 1);
+        g.rng = (unsigned)seed * 2654435761u;
+        for (t = 0; t < 60 * 150; t++) {
+            int now, act;
+            game_update_two(&g, NULL, NULL, DT);
+            now = g.ball_team >= 0 && !g.restart_pending ? g.ball_team * GAME_TEAM_SIZE + g.ball_player : -1;
+            if (now < 0) { who = -1; continue; }
+            if (now != who) { who = now; had = 0.0f; done = now % GAME_TEAM_SIZE == 0; got += !done; }
+            if (done) continue;
+            had += DT;
+            act = g.players[now / GAME_TEAM_SIZE][now % GAME_TEAM_SIZE].action;
+            if (act == GAME_ACT_SOLO || act == GAME_ACT_BOUNCE) { played++; when += had; done = 1; }
+            else if (act == GAME_ACT_HANDPASS || act == GAME_ACT_KICK) done = 1;
+        }
+    }
+    printf("got the ball %d times: soloed or bounced it first %d, %.2f s after he had it\n", got, played, when / (float)(played ? played : 1));
+    check(played * 10 > got * 7 && when < 1.0f * (float)played, "a man who gets it plays it off his foot or the ground within a stride or two");
+}
+
 /* Owner, 26 Dec: he seldom kicks a pass when a man is within hand-passing range, five to seven metres. */
 static void near_men_get_it_by_hand(void)
 {
@@ -711,7 +742,7 @@ static void palming_it_in(void)
     static GameState g;
     int m, ticks, palmed = 0, goals = 0, wrong = 0, late = 0, across = 0;
     float far = 0.0f, low = 9.0f, high = 0.0f;
-    for (m = 0; m < 60; m++) {
+    for (m = 0; m < 100; m++) {
         GameEvent was = GAME_EVENT_NONE;
         int by = -1, team = 0, age = 0;
         game_init(&g);
@@ -738,7 +769,7 @@ static void palming_it_in(void)
             was = g.event;
         }
     }
-    printf("palmed at goal in 60 ten-minute matches: %d, from %d put across for it; %d goals; at most %.2f m from him, %.2f to %.2f m high\n", palmed, across, goals, far, low, high);
+    printf("palmed at goal in 100 ten-minute matches: %d, from %d put across for it; %d goals; at most %.2f m from him, %.2f to %.2f m high\n", palmed, across, goals, far, low, high);
     check(palmed >= 6 && palmed <= 60 && across >= 4, "it happens now and then");
     check(goals >= 3 && goals < palmed, "some go in and some do not");
     check(wrong == 0 && late == 0, "in the air, off one of his own, turned at goal, and the goal stands");
@@ -778,6 +809,41 @@ static void standing_in_at_a_free(void)
     check(hit > 0 && hit <= stood && forward == hit && wrong == 0, "and it costs him fifty metres when it hits him");
 }
 
+/* A free at the posts: one of the others gets into the line of it, the full 13 m back, and never nearer. Sideline balls
+ * are not hurried. */
+static void a_man_in_the_line_of_a_free(void)
+{
+    int m, t, frees = 0, there = 0, close = 0, counted = 0;
+    for (m = 0; m < 24; m++) {
+        GameState g;
+        int team = m & 1;
+        game_init(&g);
+        g.rng = 77u + (unsigned)m * 7919u;
+        g.tactical_ai = 1;
+        g.human_team[0] = g.human_team[1] = 0;
+        for (t = 0; t < 400; t++) game_update_two(&g, NULL, NULL, DT);
+        g.throw_in_active = 0; g.restart_pending = 0; g.restart_type = GAME_RESTART_NONE; g.advantage_enabled = 0;
+        g.ball.in_flight = 0; g.ball_team = team; g.ball_player = 10;
+        g.players[team][10].action = GAME_ACT_NONE;
+        g.players[team][10].x = g.ball.x = team ? 34.0f : 106.0f;
+        g.players[team][10].z = g.ball.z = 42.5f + (float)(m % 5 - 2) * 5.0f;
+        game_force_foul(&g, 1 - team, 4, GAME_FOUL_TECHNICAL);
+        for (t = 0, counted = 0; t < 1200 && !counted; t++) {
+            int at_posts = game_free_at_posts(&g) && !g.mark_play_on, who = game_in_the_line(&g);
+            if (who >= 0 && g.restart_clear) {
+                const GamePlayer *p = &g.players[1 - team][who];
+                float dx = p->x - g.ball.x, dz = p->z - g.ball.z;
+                close += dx * dx + dz * dz < 12.8f * 12.8f;         /* the game calls the last 20 cm clear */
+            }
+            if (at_posts && g.ball_team == team && g.players[team][g.ball_player].action == GAME_ACT_FREE_KICK) { frees++; there += who >= 0; counted = 1; }
+            game_update_two(&g, NULL, NULL, DT);
+        }
+    }
+    printf("frees at the posts: %d, a man in the line of %d\n", frees, there);
+    check(frees >= 16 && there * 10 >= frees * 7, "somebody stands in the line of a free at the posts");
+    check(close == 0, "and he is never inside the 13 m");
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -792,12 +858,14 @@ int main(void)
     three_stay_up_and_kickouts_are_clear();
     counters_marks_and_frees();
     grass_ahead_at_the_arc_means_on_he_goes();
+    solos_it_when_he_gets_it();
     near_men_get_it_by_hand();
     frees_curl_off_the_boot();
     kicks_are_blocked();
     kicks_are_stretched_for();
     palming_it_in();
     standing_in_at_a_free();
+    a_man_in_the_line_of_a_free();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }

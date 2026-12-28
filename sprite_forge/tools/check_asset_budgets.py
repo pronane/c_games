@@ -126,6 +126,8 @@ def check_glb_budget(path: Path, tier: str = "desktop", budgets: dict[str, Any] 
         failures += [f"{path.name}: {k} LOD0 triangles {v} > {cap}" for k, v in sorted(ids.items()) if v > cap]
     else:
         tri_cap = int(scfg["broadcast_25_people_triangles_max"]) if squad_variant else int(scfg["per_player_triangles_max"])
+        if squad_variant:       # a squad file the owner has given its own limit
+            tri_cap = int(scfg.get("squad_file_triangles_max", {}).get(path.name, tri_cap))
         if info["triangles"] > tri_cap:
             failures.append(f"{path.name}: triangles {info['triangles']} > {tri_cap}")
     return info, failures

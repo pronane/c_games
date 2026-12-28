@@ -168,7 +168,8 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
     empty = [n.get("name") for n in j["nodes"] if _re.match(r"v\d+_", n.get("name", ""))
              and not any(x in n for x in ("mesh", "children", "skin"))]
     rec("shipped: no identity part left as an empty node (a dropped part goes with its node)", not empty, empty[:8])
-    for v in sorted(HC.IDENTITY_CUTS, key=lambda t: int(t[1:])):
+    from sforge.headfit import whole_heads
+    for v in sorted(set(HC.IDENTITY_CUTS) - whole_heads(glb), key=lambda t: int(t[1:])):
         p = read_parts(glb, v + "_")
         h = p.get("hair")
         rec("shipped %s: hair is a shell (hair_shell_%s), under 1600 triangles" % (v, v),
@@ -201,7 +202,7 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
                 [None if x is None else x.material for x in lods])
 # each short-haired face carries a second cut (players sharing a face need not share a haircut)
 if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
-    for v, alt in HC.IDENTITY_ALT_CUTS.items():
+    for v, alt in ((x, c) for x, c in HC.IDENTITY_ALT_CUTS.items() if x not in whole_heads(glb)):
         pa = read_parts(glb, v + "_")
         ha = pa.get("hairalt")
         m = mats.get("hair_shell_%s_alt" % v, {})

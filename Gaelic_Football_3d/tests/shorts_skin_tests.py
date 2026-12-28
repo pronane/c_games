@@ -11,7 +11,7 @@ spec.loader.exec_module(mod)
 
 doc, blob = mod.load_glb(root / "assets/models/gaelic_player.glb")
 report = mod.inspect(doc, blob, .025)
-assert len(report) == 11
+assert len(report) == 15
 for mesh in report:
     for side in ("positive_x", "negative_x"):
         hem = mesh["hem"][side]

@@ -80,5 +80,11 @@ settle after a gather (0.8 s). The match is also shown in real time unless the p
 | Marks inside 50 per inside 50 | 0.23 | 0.27 | 0.35 | high |
 | Ball live, share of the clock | not found | 0.80 | 0.65 | men stand over marks |
 
+On 28 December 2026 steps taken on a mark stopped counting as running with the ball, which had made a player bounce it the
+moment he played on, and kicks on the run were made to spray a little more. 48 matches, against the "Now" column just above:
+bounces 0.029 a disposal, goals 0.034, frees 0.062 (a little high), marks inside 50 0.34 an entry (still high), tackles 0.174,
+kicks per handball 1.45, 4.03 s between a team's disposals. Results over 24 matches can differ by 10% or more, so compare changes over
+at least 48.
+
 These replace the "Now" column above where they differ. The game's gap ends at a stoppage or a set shot, so it is close to the
 published measure but not the same.

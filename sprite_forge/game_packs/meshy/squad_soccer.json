@@ -1,0 +1,87 @@
+{
+ "sport": "soccer",
+ "marks": "head_marks_soccer.json",
+ "notes": "build = thickness measured on the generated body against the mean of the six (lengths differ by only 1-2 %). v14 stays (one of three deep-skinned faces); v17 is new.",
+ "base": "v12",
+ "heads": {
+  "v11": {
+   "hero": "v0",
+   "build": {
+    "upperarm": 0.934,
+    "forearm": 0.936,
+    "thigh": 0.97,
+    "calf": 0.947,
+    "wide": 0.99,
+    "deep": 0.939
+   }
+  },
+  "v12": {
+   "hero": "v1",
+   "build": {
+    "upperarm": 1.009,
+    "forearm": 1.074,
+    "thigh": 1.042,
+    "calf": 1.079,
+    "wide": 0.996,
+    "deep": 1.019
+   }
+  },
+  "v9": {
+   "hero": "v2",
+   "build": {
+    "upperarm": 0.972,
+    "forearm": 1.001,
+    "thigh": 0.943,
+    "calf": 0.895,
+    "wide": 0.996,
+    "deep": 1.002
+   }
+  },
+  "v15": {
+   "hero": "v3",
+   "build": {
+    "upperarm": 1.026,
+    "forearm": 1.059,
+    "thigh": 1.043,
+    "calf": 1.12,
+    "wide": 1.018,
+    "deep": 1.025
+   }
+  },
+  "v16": {
+   "hero": "v4",
+   "build": {
+    "upperarm": 1.018,
+    "forearm": 0.946,
+    "thigh": 0.962,
+    "calf": 0.88,
+    "wide": 0.999,
+    "deep": 1.033
+   }
+  },
+  "v17": {
+   "hero": "v5",
+   "build": {
+    "upperarm": 1.04,
+    "forearm": 0.985,
+    "thigh": 1.039,
+    "calf": 1.082,
+    "wide": 1.0,
+    "deep": 0.982
+   },
+   "neck_of": "v11"
+  }
+ },
+ "collars": [
+  "v0",
+  "v1",
+  "v2",
+  "v3",
+  "v4",
+  "v5",
+  "v6",
+  "v7",
+  "v8",
+  "v14"
+ ]
+}

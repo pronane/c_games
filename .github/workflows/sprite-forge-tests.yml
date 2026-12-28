@@ -33,6 +33,8 @@ jobs:
       - run: python tools/test_hairshell.py
       - run: python tools/test_facialhair.py
       - run: python tools/test_scalpclean.py
+      # generated heads on a game's own body, the shirt collar, builds, plain kits on the shipped heroes
+      - run: pip install open3d xatlas && python tools/test_whole_heads.py
       - run: python tools/test_clean_squad.py
       - run: python tools/test_skintone.py
       # v10: HD Fighter hand-posed frames (attack peaks on frames 1-2, meta.json frame counts) + a full sculpt build
@@ -89,6 +91,7 @@ jobs:
       - run: python tools/test_meshy.py
       # v11.54: the Gaelic game's own moves (hand-pass, kicks, kick-outs, keeper), their events and ball track
       - run: python tools/test_gaelic_moves.py
+      - run: python tools/test_hurling_moves.py
       # Meshy pack ingest: hero ref, prop scale, Gaelic texture corrections, motion checks, Studio parity
       - run: python tools/test_meshy_ingest.py
       # v11.28: textured multi-part GLBs (several identities on one skeleton)

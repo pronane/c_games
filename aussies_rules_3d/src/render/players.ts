@@ -26,6 +26,7 @@ import {
   gripContactClampCurl,
   gripContactPlaceBall,
 } from './gripContact';
+import { HoldBall } from './holdBall';
 
 export interface PlayerView {
   root: THREE.Group;
@@ -48,6 +49,8 @@ export interface PlayerView {
   shadow: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
   /** Arena Motion Engine binding — null when baked assets failed to load (legacy path). */
   motion: MotionBinding | null;
+  /** Hands on the ball while he carries it. */
+  hold: HoldBall;
   /** LOD kits for this clone — empty with the shipped asset (no _lodN nodes). */
   lodKits: LodKit[];
   /** How many of his missed tackles have been shown. */
@@ -322,6 +325,7 @@ export function createPlayerViews(
     }
     const idle = actions.get('idle');
     idle?.play();
+    const hold = new HoldBall(root);
     const motion = motionAssets
       ? new MotionBinding(mixer, gltf, motionAssets, p.id, p.facing)
       : null;
@@ -419,6 +423,7 @@ export function createPlayerViews(
       chevron,
       shadow,
       motion,
+      hold,
       lodKits,
       missedTackles: p.missedTackles ?? 0,
       fends: p.fends ?? 0,
@@ -585,10 +590,14 @@ function seatCarryBall(view: PlayerView, hand: THREE.Object3D): { x: number; y: 
       }
     }
   }
+  // Between his hands once he has both on it; until then in the one that has it.
   const palm = hand.getWorldPosition(new THREE.Vector3());
-  const fending = view.motion?.move;
-  if (other && fending === FEND_CLIP) palm.copy(other.getWorldPosition(new THREE.Vector3())); // tucked in the hand that is not fending
-  else if (other && fending !== `${FEND_CLIP}_left`) palm.add(other.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+  if (other) {
+    const left = other.getWorldPosition(new THREE.Vector3());
+    const middle = palm.clone().add(left).multiplyScalar(0.5);
+    if (view.hold.oneHand === 'l') palm.copy(left);
+    palm.lerp(middle, view.hold.weight);
+  }
   _gripForward.set(0, 0, 1).applyQuaternion(view.root.quaternion);
   const ball = [palm.x, palm.y, palm.z];
   const nFingers = bones.length / 3;
@@ -923,11 +932,25 @@ export function syncPlayerViews(
     view.shadow.scale.setScalar(1 + jump * 0.35);
     // the shipped squad glTF (gaelic_player.glb) faces +Z; sim facing is radians where 0 = +x
     view.root.rotation.y = playerModelYaw(p.facing);
+    view.hold.restore();
     view.mixer.update(dt);
     view.motion?.drawLegs(dt);
+    holdBall(view, dt, b.mode === 'held' && b.holderId === p.id && !p.down
+      && !p.disposalWindup && !(p.id === controlledId && humanKickCharge > 0), Math.hypot(p.vx, p.vz), p.disposalWindup?.kind === 'handball');
     // Planted-foot IK (experimental, ?plantik=1) — re-solve legs post-pose.
     view.motion?.plantIk(dt, view.root, Math.cos(p.facing), Math.sin(p.facing));
   }
+}
+
+/** Moves in which the ball leaves his hands, or he needs an arm for something else. */
+const RELEASE_MOVES = /punt|kick|snap|set_shot|handball|hand_pass|bounce|fall|tackle|fend/;
+
+function holdBall(view: PlayerView, dt: number, hasIt: boolean, speed: number, handball: boolean): void {
+  const move = view.motion?.move ?? '';
+  const fending = move.startsWith(FEND_CLIP);
+  if (fending) view.hold.oneHand = move === FEND_CLIP ? 'l' : 'r'; // tucked in the hand that is not fending
+  else view.hold.oneHand = handball ? 'l' : 'r';                   // a handball is punched off the left hand
+  view.hold.apply(dt, hasIt && !fending && !/bounce/.test(move), speed);
 }
 
 /** A spoil by a man nobody saw coming: show him from the moment his fist gets there. */
@@ -1003,7 +1026,9 @@ export function syncReplayPlayerViews(
     view.shadow.material.opacity = Math.max(0.09, 0.42 - jump * 0.24);
     view.shadow.scale.setScalar(1 + jump * 0.35);
     view.root.rotation.y = playerModelYaw(p.facing);
+    view.hold.restore();
     view.mixer.update(dt);
     view.motion?.drawLegs(dt);
+    holdBall(view, dt, frame.ball.holderId === p.id && !RELEASE_MOVES.test(p.move?.clip ?? ''), speed, false);
   }
 }

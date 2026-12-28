@@ -71,7 +71,7 @@ const MAX_PASS_METRES = 52;
 const SHOT_CHANCE_TAKE = 0.36;
 const SHOT_CHANCE_OPEN = 0.44;
 /** After this many metres with the ball a runner looks to get rid of it, more keenly with each step. */
-const LOOK_UP_METRES = 9;
+const LOOK_UP_METRES = 9.5;
 const LOOK_UP_RATE = 0.4;
 /** A marker this far from his spot runs flat out to it, metres. */
 const SPRINT_TO_MAN = 4;

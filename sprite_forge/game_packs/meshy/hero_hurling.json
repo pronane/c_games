@@ -36,12 +36,12 @@
  },
  "credits_estimate": {
   "preview": 20,
-  "refine": 10,
+  "refine": 15,
   "rig": 5,
-  "note": "Meshy's sample values; 4k geometry or textures may cost more. The run records consumed_credits from each task."
+  "note": "Measured on eleven heroes: 40 credits each (4k geometry and textures)."
  },
  "base": {
-  "prompt": "One full-body, original fictional adult Hurling player, age 25-35, athletic but naturally proportioned, with a distinctive invented face that does not resemble any real person. {identity} Standing in a clean neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Short-sleeved blank Hurling jersey, blank shorts, plain socks, plain boots. No hurley or ball; no logos, crests, sponsors, text, numbers, jewelry, tattoos or props. A single complete human with believable, coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, deformation-friendly loops at shoulders, elbows, hips and knees. Full figure in frame.",
+  "prompt": "One full-body, original fictional adult Hurling player, age {age}, athletic but naturally proportioned, with a distinctive invented face that does not resemble any real person. {identity} Standing in a clean neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Short-sleeved blank Hurling jersey, blank shorts, plain socks, plain boots. No hurley or ball; no logos, crests, sponsors, text, numbers, jewelry, tattoos or props. A single complete human with believable, coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, deformation-friendly loops at shoulders, elbows, hips and knees. Full figure in frame.",
   "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, {identity_texture} Completely blank training kit: the jersey front, back and sleeves are one solid deep-teal fabric with thin cream collar and cuff trim and nothing else; the shorts are solid blank cream fabric; socks one plain solid deep teal with a cream band at the top and no marks; boots plain matte black. Nothing is printed, stitched or embroidered anywhere on the kit or boots. Separate clean material regions for skin, hair, eyes, jersey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows."
  },
  "identities": {
@@ -60,7 +60,10 @@
   },
   "v3": {
    "identity": "Realistic medium-length wavy light-brown hair, tall rangy build.",
-   "identity_texture": "realistic wavy light-brown hair, fair skin with a light tan, blue eyes."
+   "identity_texture": "realistic wavy light-brown hair, fair skin with a light tan, blue eyes.",
+   "wear": {
+    "sock_top": 0.485
+   }
   },
   "v4": {
    "identity": "Short sandy-blond hair, muscular build, sleeves to mid upper arm.",
@@ -69,6 +72,83 @@
   "v5": {
    "identity": "Realistic short dark curly hair and a neat short beard, athletic build.",
    "identity_texture": "realistic dark curly hair and a neat short dark beard, olive skin tone, hazel eyes."
+  },
+  "v6": {
+   "identity": "Realistic very short black hair with a high fade, tall lean build.",
+   "identity_texture": "realistic very short black hair with a high fade, medium brown skin tone, brown eyes.",
+   "wear": {
+    "sleeve": 0.62,
+    "sock_top": 0.42
+   }
+  },
+  "v7": {
+   "identity": "Realistic short brown hair, full thick beard, broad stocky build.",
+   "identity_texture": "realistic short brown hair and a full thick brown beard, fair weathered skin, blue eyes.",
+   "wear": {
+    "sock_top": 0.47
+   }
+  },
+  "v8": {
+   "identity": "Boyish clean-shaven face, realistic short blond hair, wiry build.",
+   "identity_texture": "realistic short straight blond hair, very fair skin with rosy cheeks, clean-shaven, blue eyes.",
+   "age": "19-21",
+   "wear": {
+    "sock_top": 0.48
+   }
+  },
+  "v9": {
+   "identity": "Long narrow face, strong nose, stubble, realistic short black hair.",
+   "identity_texture": "realistic short straight black hair and dark stubble, pale Irish skin tone, grey eyes.",
+   "wear": {
+    "waist": 1.02
+   }
+  },
+  "v10": {
+   "identity": "Square jaw, moustache, realistic short auburn hair, thick-set.",
+   "identity_texture": "realistic short auburn hair and an auburn moustache, fair freckled skin, hazel eyes.",
+   "wear": {
+    "sock_top": 0.4
+   }
+  },
+  "v11": {
+   "identity": "Shaved head, round face, light stubble, strong muscular build.",
+   "identity_texture": "shaved head with faint dark stubble, light brown skin tone, dark brown eyes.",
+   "age": "30-35",
+   "wear": {
+    "sleeve": 0.62,
+    "sock_top": 0.42
+   }
+  },
+  "v12": {
+   "identity": "Tall build, lined face, realistic short dark greying hair, stubble.",
+   "identity_texture": "realistic short dark hair greying at the temples, greying stubble, light tanned skin, brown eyes.",
+   "age": "34-38",
+   "note": "the goalkeeper",
+   "wear": {
+    "sleeve": 0.66,
+    "sock_top": 0.51,
+    "trim": 0.46
+   }
+  },
+  "v13": {
+   "identity": "Trim middle-aged build, realistic neat short silver-grey hair.",
+   "identity_texture": "realistic neat short silver-grey hair with a side parting, clean-shaven lined face, fair skin, blue eyes.",
+   "age": "44-48",
+   "note": "the referee: no helmet, so his face and hair are seen",
+   "wear": {
+    "sock_top": 0.525,
+    "trim": 0.4
+   }
+  },
+  "v14": {
+   "identity": "Sturdy older build, slight belly, realistic thin short white hair.",
+   "identity_texture": "realistic thinning short white hair, clean-shaven lined ruddy face, fair skin, grey eyes.",
+   "age": "55-60",
+   "note": "the umpire: no helmet; the game draws his white coat",
+   "wear": {
+    "sleeve": 0.62,
+    "waist": 0.96
+   }
   }
  },
  "rules": {

@@ -1,4 +1,4 @@
-# mesh look role  (0-8 outfield, 9 goalkeeper, 10 referee, 11 umpire)
+# mesh look role  (0-13 outfield, 14 goalkeeper, 15 referee, 16 umpire)
 0 0 body
 1 0 skin
 2 0 kit
@@ -42,6 +42,26 @@
 40 10 body
 41 10 skin
 42 10 kit
-43 11 body
-44 11 skin
-45 11 kit
+43 10 hair
+44 11 body
+45 11 skin
+46 11 kit
+47 11 hair
+48 12 body
+49 12 skin
+50 12 kit
+51 12 hair
+52 13 body
+53 13 skin
+54 13 kit
+55 13 hair
+56 14 body
+57 14 skin
+58 14 kit
+59 14 hair
+60 15 body
+61 15 skin
+62 15 kit
+63 16 body
+64 16 skin
+65 16 kit

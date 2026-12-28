@@ -124,10 +124,12 @@ def resolve_check():
         MS.apply_cfg(cfg)
         by = {m.name: MS.clip_id(m) for m in cfg.moves}
         for mv, mo in SIGNATURE[g].items():
-            # v11.41: a Meshy clip the pack prefers (motion_library_owned/mz_*) is the move's own clip too
+            # v11.41: a Meshy clip the pack prefers (motion_library_owned/mz_*) is the move's own clip too;
+            # v11.56: so is the hurling game's clip of that very move (hg_<move>)
             got = by.get(mv) or ""
-            if got != "motion:" + mo and not got.startswith("lib:mz_"):
-                bad.append("%s/%s plays %s, want motion:%s or its Meshy clip" % (g, mv, got, mo))
+            if got != "motion:" + mo and not got.startswith("lib:mz_") \
+                    and not (g == "hurling" and got == "lib:hg_" + mv):
+                bad.append("%s/%s plays %s, want motion:%s, its Meshy clip or its own clip from the game" % (g, mv, got, mo))
         seen = {}
         for mv, cid in by.items():
             seen.setdefault(cid, []).append(mv)

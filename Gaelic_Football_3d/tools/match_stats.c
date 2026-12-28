@@ -145,7 +145,8 @@ static void play(unsigned seed)
         if (g.event != GAME_EVENT_NONE && (g.event != last || g.event_time > last_time + 0.05f)) {
             if (g.event == GAME_EVENT_POINT || g.event == GAME_EVENT_GOAL || g.event == GAME_EVENT_TWO_POINT) scored(&g);
             else if (g.event == GAME_EVENT_FREE || g.event == GAME_EVENT_FOUL_TACKLE || g.event == GAME_EVENT_TACKLE_BEHIND ||
-                     g.event == GAME_EVENT_TACKLE_SHOULDER || g.event == GAME_EVENT_ADVANTAGE_CALLBACK || g.event == GAME_EVENT_PENALTY) S.frees++;
+                     g.event == GAME_EVENT_TACKLE_SHOULDER || g.event == GAME_EVENT_ADVANTAGE_CALLBACK || g.event == GAME_EVENT_PENALTY || g.event == GAME_EVENT_PUSHED ||
+                     g.event == GAME_EVENT_OVERHELD || g.event == GAME_EVENT_GROUND_HAND || g.event == GAME_EVENT_FOUR_STEPS) S.frees++;
         }
         if (g.event == GAME_EVENT_PALMED && last != GAME_EVENT_PALMED) {         /* a shot, though he never had it */
             memset(&Shot, 0, sizeof Shot);
@@ -180,7 +181,7 @@ static void play(unsigned seed)
         }
         if (P.on && !g.restart_pending) { P.seconds += TICK; S.held += TICK; P.arc |= g.arc_time > 1.5f; }
         if (clock >= gaa_period_seconds(gaa_profile_gaelic(), g.half) && !game_play_to_finish(&g)) {
-            close_possession(0);
+            P.on = 0;       /* cut off by the whistle for the half: nobody lost it */
             clock = 0.0f;
             if (g.half == 1) game_start_half(&g, 2);
             else break;
@@ -224,6 +225,7 @@ int main(int argc, char **argv)
         static const char *real[4] = { "19", "16", "25", "25 (the rest: shots dropped short)" };
         puts("how the ball is lost");
         for (i = 0; i < 4; i++) ROW(how[i], pc(S.lost[i], S.turnovers), real[i]);
+        ROW("taken off a man, for every 100 possessions", pc(S.lost[2], n), "9");
     }
     puts("passing and frees");
     ROW("passes a possession", (S.hand + S.kick) / n, "6.2 (middle one 5)");

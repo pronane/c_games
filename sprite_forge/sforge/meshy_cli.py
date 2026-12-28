@@ -445,7 +445,7 @@ def hero_prompts(spec, identity):
     if identity not in spec["identities"]:
         raise SystemExit("no identity %r (have: %s)" % (identity, ", ".join(spec["identities"])))
     idn = spec["identities"][identity]
-    p = spec["base"]["prompt"].replace("{identity}", idn["identity"])
+    p = spec["base"]["prompt"].replace("{identity}", idn["identity"]).replace("{age}", idn.get("age", "25-35"))
     t = spec["base"]["texture_prompt"].replace("{identity_texture}", idn["identity_texture"])
     for nm, txt in (("prompt", p), ("texture_prompt", t)):
         if "{" in txt or len(txt) > 800:

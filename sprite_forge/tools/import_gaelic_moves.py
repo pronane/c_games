@@ -10,12 +10,13 @@ hand-pass) and the ball's place until then (`ball_track`: metres, z towards the 
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from sforge import motionlib  # noqa: E402
+from sforge import motionlib, rig  # noqa: E402
 
 OWNED = os.path.join(ROOT, "motion_library_owned")
 SRC = os.path.join(OWNED, "src", "gaelic_game")
@@ -45,6 +46,14 @@ MOVES = {
     "punch_goal": ("Attacking", "The same with a closed fist: cocked at the ear and driven through it, knuckles to the ball."),
     "wrestle_under": ("Ground, kneeling", "Down on his knees curled round the ball, which is in his arms and off the grass, rocking and twisting. Goes round; plays with wrestle_over."),
     "wrestle_over": ("Ground, kneeling", "On one knee against the side of him, an arm over his back and a hand in at the ball. Goes round; plays with wrestle_under, same clock."),
+    "shield_ball": ("Ground, standing", "Bent over a ball on the grass with his back to the man behind him, feet wide, hands off it, shifting from foot to foot. Goes round; plays with shield_behind."),
+    "shield_behind": ("Defending", "The man at his back: leaning on him, a forearm on his back and the other hand going round him. Goes round; plays with shield_ball, same clock."),
+    "toe_lift": ("Ground, standing", "Bent over the ball, he gets his toe under it and flicks it up into his hands, then straightens with it at his chest."),
+    "gather_bounce": ("Ground, standing", "On the run: bends to a ball bouncing at his shins, takes it in both hands and brings it to his chest."),
+    "chip_up_run": ("Ground, standing", "At a run, upright and never breaking stride: a short sharp dig of the toe under a ball on the grass and it pops up to his waist, into both hands."),
+    "sideline_right": ("Set piece", "Sideline kick or a short free, right foot: stands with it, then a step or two and a punt out of the hands. No run-up."),
+    "sideline_left": ("Set piece", "Sideline kick or a short free from standing, left foot."),
+    "arms_up": ("Defending", "In the line of a free, the full distance back: on his feet with both arms straight up and apart, swaying a little. Goes round."),
 }
 LICENCE = {
     "spdx": "LicenseRef-Owned-Meshy", "custom_text": "", "author": "c_games, Gaelic Football 3D",
@@ -55,12 +64,42 @@ LICENCE = {
 }
 
 
+def man(move, rec, t):
+    """His hips `t` seconds in, as the game had them and as the import has them, and how far his hands then are from them."""
+    text = open(os.path.join(SRC, move + ".bvh"), encoding="utf-8").read()
+    rows = text.split("Frame Time:")[1].splitlines()[1:]
+    was = [float(v) / 100 for v in rows[min(round(t * 30), len(rows) - 1)].split()[:3]]
+    world = rig.evaluate(min(rec["keys"], key=lambda k: abs(k[0] * rec["duration"] - t))[1]).world
+    hips, left, right = ([float(world[n][k, 3]) for k in range(3)] for n in ("hips", "hand_L", "hand_R"))
+    return was, hips, math.dist(hips, [(a + b) / 2 for a, b in zip(left, right)])
+
+
+PALM = 0.13         # metres from between his wrists to the middle of the ball on his palms
+
+
+def with_him(move, rec, note):
+    """The import slides a man back over the middle and has him on another body: the ball goes with him."""
+    ball, hit = rec["ball_track"], note["contact_s"]
+    if move.startswith("dive"):                     # as far out as this man gets his hands, and the same way
+        was, now, reach = man(move, rec, hit)
+        met = min(ball, key=lambda b: abs(b[0] - hit))[1:]
+        arm = (reach + PALM) / math.dist(met, was)
+        by = [now[k] + (met[k] - was[k]) * arm - met[k] for k in range(3)]
+        for b in ball:
+            u = min(max((b[0] - hit + 0.35) / 0.35, 0.0), 1.0)
+            b[1:] = [round(b[1] + by[0], 4), round(b[2] + by[1] * u * u * (3 - 2 * u), 4), round(b[3] + by[2], 4)]
+    elif move.startswith(("free_", "sideline", "kickout")):     # in his hands it stays there; on the grass it stays where his boot meets it
+        for b in ball:
+            was, now, _ = man(move, rec, b[0] if move in ("free_left", "free_right", "sideline_left", "sideline_right") else hit)
+            b[1], b[3] = round(b[1] + now[0] - was[0], 4), round(b[3] + now[2] - was[2], 4)
+
+
 def main():
     notes = json.load(open(os.path.join(SRC, "moves.json"), encoding="utf-8"))
     for move, (category, desc) in MOVES.items():
         name = "gf_" + move
         motionlib.import_file(os.path.join(SRC, move + ".bvh"), name=name, library=OWNED, licence=LICENCE,
-                              loop=move == "keeper_set" or move.startswith("wrestle"), category=category, cycle=False)
+                              loop=move in ("keeper_set", "arms_up") or move.startswith(("wrestle", "shield")), category=category, cycle=False)
         path = os.path.join(OWNED, name + ".json")
         rec, note = json.load(open(path, encoding="utf-8")), notes[move]
         rec["desc"], rec["category"] = desc, category
@@ -68,6 +107,7 @@ def main():
             at = round(note["contact_s"] / rec["duration"], 4)
             rec["events"] = {"throw_release" if "hand_pass" in move else "ball_contact": at}
             rec["ball_track"] = [[round(i / note["fps"], 4)] + b for i, b in enumerate(note["ball_m"]) if b]
+            with_him(move, rec, note)
         with open(path, "w", encoding="utf-8") as f:
             json.dump(rec, f, indent=1)
             f.write("\n")
