@@ -1547,7 +1547,7 @@ enum { LIFT_NONE, LIFT_TOE, LIFT_HANDS };
 #define LIFT_MEETS 0.31f            /* it is in his hands */
 #define LIFT_RISES 0.38f            /* and he starts to straighten */
 #define LIFT_ENDS 0.80f
-#define GATHER_LOW 0.85f            /* metres: a ball lower than this he has to bend for */
+#define GATHER_LOW 1.55f            /* metres: a ball lower than this he takes in front of him, bending for it if it is low */
 #define GATHER_MEETS 0.13f
 static Vector3 ballDrawPos;
 static int shieldingIt(int team, int idx)
@@ -4735,7 +4735,8 @@ static void liftBody(AnimState *s)
     from = T < 0.0f ? W(game.ball.x, BALL_R, game.ball.z) : s->liftFrom;
     at = Vector3Scale(Vector3RotateByAxisAngle(Vector3Subtract(from, W(s->lastX, 0, s->lastZ)), (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / size);
     at.z = fminf(at.z, 1.1f);
-    if (s->liftKind == LIFT_HANDS) deep = Clamp((1.05f - at.y) / 0.75f, 0.25f, 0.95f);
+    if (s->liftKind == LIFT_HANDS) deep = Clamp((1.00f - at.y) / 0.70f, 0.0f, 0.95f);
+    if (s->liftKind == LIFT_HANDS) w *= fminf(1.0f, 3.0f * deep);
     meets = s->liftKind == LIFT_TOE ? LIFT_MEETS : GATHER_MEETS;
     sway = T < 0.0f ? sinf(5.0f * game.scramble_time) : 0.0f;
     chest = s->cradleValid && T > 0.45f ? s->cradleCenter : (Vector3){ 0.0f, 1.10f, 0.27f };
@@ -4755,7 +4756,7 @@ static void liftBody(AnimState *s)
         }
         uprightBody(s, 1.06f * deep + (T < 0.0f ? 0.04f * sway + (game.scramble_pushed ? 0.30f * am_smoothstep((0.30f - game.scramble_time) / 0.25f) : 0.0f) : 0.0f), 0.05f * sway, 0.0f, 0.80f, w);
     }
-    meet = s->liftKind == LIFT_TOE ? (Vector3){ at.x * 0.3f, 0.46f, Clamp(at.z, 0.30f, 0.44f) } : (Vector3){ at.x * 0.5f, Clamp(at.y, 0.34f, 0.80f), 0.42f };
+    meet = s->liftKind == LIFT_TOE ? (Vector3){ at.x * 0.3f, 0.46f, Clamp(at.z, 0.30f, 0.44f) } : (Vector3){ at.x * 0.5f, Clamp(at.y, 0.34f, 1.30f), 0.42f };
     if (T < 0.0f) { s->liftHands = 0.0f; s->liftBall = Vector3Scale(at, size); }
     else {
         /* off the toe and up; he has it; and in to his chest as he straightens */
