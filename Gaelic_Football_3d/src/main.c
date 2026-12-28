@@ -4330,6 +4330,8 @@ static void armsUp(AnimState *s, float dt)
         Vector3 at = s->pose[upper[side]].translation, to, along;
         float arm = 0.97f * (Vector3Distance(at, s->pose[lower[side]].translation) + Vector3Distance(s->pose[lower[side]].translation, before.translation));
         along = Vector3Normalize((Vector3){ sx * 0.46f + 0.05f * sway, 0.90f, 0.14f });
+        arena_raise_collar(bodyRig(), s->pose, boneSpine, MODEL_BONES(model)[upper[side]].parent, upper[side], along, w);
+        at = s->pose[upper[side]].translation;
         to = Vector3Add(at, Vector3Scale(along, arm));
         /* round by the side on the way up, never through his head */
         to = Vector3Lerp(before.translation, to, w);
@@ -4341,6 +4343,13 @@ static void armsUp(AnimState *s, float dt)
         if (w > 0.5f) openHand(s->pose, hand[side]);
         else fingersFollowHand(s->pose, hand[side], before);
     }
+}
+/* Whatever has put his arms up, his shoulders come up under them. */
+static void shouldersFollow(AnimState *s)
+{
+    if (!useMeshy || boneArmUL < 0 || boneArmUR < 0 || boneSpine < 0) return;
+    arena_shoulder_follows(bodyRig(), s->pose, boneSpine, MODEL_BONES(model)[boneArmUL].parent, boneArmUL, boneArmLL, boneHandL);
+    arena_shoulder_follows(bodyRig(), s->pose, boneSpine, MODEL_BONES(model)[boneArmUR].parent, boneArmUR, boneArmLR, boneHandR);
 }
 /* The save itself, over the idle or the dive: keeperGoes() has put him where he can reach it. */
 static void keeperSave(AnimState *s)
@@ -5004,6 +5013,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
         fightBody(s);
         liftBody(s);
     }
+    shouldersFollow(s);
     if (bodySize(s) != 1.0f) {      /* last of all: everything above is in the model's own size */
         float size = bodySize(s);
         for (int b = 0; b < MODEL_BONECOUNT(model); b++) {
