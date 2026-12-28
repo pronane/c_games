@@ -3493,7 +3493,7 @@ static void palmIt(AnimState *s, const GamePlayer *p, int team, Vector3 ball)
     const int upper[2] = { boneArmUL, boneArmUR }, lower[2] = { boneArmLL, boneArmLR }, hand[2] = { boneHandL, boneHandR };
     float hit = p->palm_time > 0.0f ? GAME_PALM_FOLLOWS - p->palm_time : -1.0f, left = fmaxf(s->leapPeak - s->leapT, 0.0f), w, arm, len, dl;
     Vector3 goal = W(team == 0 ? GAME_PITCH_LENGTH : 0.0f, 0, GAME_PITCH_WIDTH * 0.5f), to, S, was, want, d;
-    int h, o;
+    int h, o, punch = game_punches((int)(s - as) % GAME_TEAM_SIZE);
     to = Vector3RotateByAxisAngle(Vector3Subtract(goal, W(s->lastX, 0, s->lastZ)), (Vector3){ 0, 1, 0 }, -s->bodyYaw);
     dl = fmaxf(sqrtf(to.x * to.x + to.z * to.z), 0.1f);
     to = (Vector3){ to.x / dl, 0, to.z / dl };
@@ -3516,28 +3516,44 @@ static void palmIt(AnimState *s, const GamePlayer *p, int team, Vector3 ball)
     was = s->pose[hand[h]].translation;
     arm = Vector3Distance(S, s->pose[lower[h]].translation) + Vector3Distance(s->pose[lower[h]].translation, was);
     if (hit < 0.0f) {
-        float back = 0.07f + 0.20f * am_smoothstep(left / 0.20f);       /* cocked, and coming through */
+        float cock = am_smoothstep(left / 0.20f), back = (punch ? 0.13f + 0.24f * cock : 0.07f + 0.20f * cock);       /* cocked, and coming through */
         w = am_smoothstep((s->leapT - 0.04f) / 0.16f);
-        want = Vector3Add(ball, (Vector3){ -to.x * back, 0.07f + 0.05f * am_smoothstep(left / 0.20f), -to.z * back });
+        want = Vector3Add(ball, (Vector3){ -to.x * back, punch ? 0.02f - 0.20f * cock : 0.02f + 0.05f * cock, -to.z * back });
     } else {
         float go = am_smoothstep(hit / 0.17f);
         if (s->palmT < 0.0f) {      /* he was as near to it as he would be */
             ball = Vector3Subtract(ball, Vector3Scale(Vector3RotateByAxisAngle(W(game.ball.velocity_x, game.ball.velocity_y, game.ball.velocity_z), (Vector3){ 0, 1, 0 }, -s->bodyYaw), hit));
-            want = Vector3Add(ball, (Vector3){ -to.x * 0.07f, 0.07f, -to.z * 0.07f });
+            want = Vector3Add(ball, (Vector3){ -to.x * (punch ? BALL_R + 0.03f : BALL_R), punch ? 0.02f : -0.04f, -to.z * (punch ? BALL_R + 0.03f : BALL_R) });
             d = Vector3Subtract(want, S);
             len = Vector3Length(d);
             if (len > arm * 0.97f) want = Vector3Add(S, Vector3Scale(d, arm * 0.97f / len));
             s->palmFrom = want;
-            s->palmOff = Vector3RotateByAxisAngle((Vector3){ to.x * 0.10f, -0.03f, to.z * 0.10f }, (Vector3){ 0, 1, 0 }, s->bodyYaw);
+            s->palmOff = Vector3RotateByAxisAngle((Vector3){ to.x * (BALL_R + (punch ? 0.06f : 0.03f)), punch ? 0.0f : 0.06f, to.z * (BALL_R + (punch ? 0.06f : 0.03f)) }, (Vector3){ 0, 1, 0 }, s->bodyYaw);
         }
         s->palmT = hit;
         w = 1.0f - am_smoothstep((hit - 0.20f) / (GAME_PALM_FOLLOWS - 0.20f));
-        want = Vector3Add(s->palmFrom, (Vector3){ to.x * 0.40f * go, -0.42f * go, to.z * 0.40f * go });
+        want = Vector3Add(s->palmFrom, (Vector3){ to.x * 0.42f * go, (punch ? -0.20f : -0.42f) * go, to.z * 0.42f * go });
     }
     d = Vector3Subtract(want, S);
     len = Vector3Length(d);
     if (len > arm * 0.97f) want = Vector3Add(S, Vector3Scale(d, arm * 0.97f / len));
-    moveHand(s->pose, upper[h], lower[h], hand[h], Vector3Lerp(was, want, w), h);
+    {
+        Transform before;
+        float hx = h ? -1.0f : 1.0f, tip = hit < 0.0f ? 0.0f : 0.9f * am_smoothstep(hit / 0.17f);
+        moveHand(s->pose, upper[h], lower[h], hand[h], Vector3Lerp(was, want, w), h);
+        before = s->pose[hand[h]];
+        {       /* a fist with the knuckles to it; or fingers up and spread behind the ball, and the wrist over it as it goes */
+            Vector3 fingers = punch ? (Vector3){ to.x, 0.25f - 0.6f * tip, to.z } : (Vector3){ to.x * (0.15f + tip), 1.0f - 0.7f * tip, to.z * (0.15f + tip) };
+            Vector3 back = punch ? (Vector3){ -hx * 0.2f * to.z, 0.95f, hx * 0.2f * to.x } : (Vector3){ -to.x, 0.15f + tip, -to.z };
+            fingers = Vector3Normalize(fingers);
+            back = Vector3Normalize(Vector3Subtract(back, Vector3Scale(fingers, Vector3DotProduct(back, fingers))));
+            orientHand(s->pose, hand[h], hx, before.translation, fingers, back);
+            s->pose[hand[h]].rotation = QuaternionSlerp(before.rotation, s->pose[hand[h]].rotation, w);
+            if (punch || w > 0.5f) openHand(s->pose, hand[h]);
+            else fingersFollowHand(s->pose, hand[h], before);
+            if (punch) makeFist(s->pose, h == 0, hand[h], fingers, back, w);
+        }
+    }
     S = s->pose[upper[o]].translation;
     was = s->pose[hand[o]].translation;
     want = Vector3Add(S, (Vector3){ o ? -0.36f : 0.36f, -0.16f, 0.22f });
@@ -7904,7 +7920,7 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_MARK_EXPIRED: commentarySay(ev, "Fifteen seconds gone on the mark - free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_SQUARE_BALL: commentarySay(ev, "Square ball - attacker inside the small rectangle, free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_TOO_CLOSE: commentarySay(ev, "He never went back from it! The free is brought forward fifty metres."); sfxPlay(SND_WHISTLE_DOUBLE, 0.8f); sfxPlay(SND_OOH, 0.6f); break;
-    case GAME_EVENT_PALMED: commentarySay(ev, "Up he goes, and palms it at goal!"); sfxPlay(SND_OOH, 0.6f); break;
+    case GAME_EVENT_PALMED: commentarySay(ev, game_punches(game.last_release_player) ? "Up he goes, and punches it at goal!" : "Up he goes, and palms it at goal!"); sfxPlay(SND_OOH, 0.6f); break;
     case GAME_EVENT_KICK_BLOCKED: if (game.too_close_call > 0.0f) { commentarySay(ev, "Straight into the man in front of him!"); break; }
         commentarySay(ev, "Blocked! Brilliant defending from %s, down on the boot.", T); sfxPlay(SND_CHEER, 0.7f); break;
     case GAME_EVENT_KEEPER_SAVE: commentarySay(ev, "What a save by the %s goalkeeper!", T); sfxPlay(SND_ROAR, 0.55f); crowdSurge(0.5f, 2.0f); break;

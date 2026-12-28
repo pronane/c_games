@@ -92,7 +92,7 @@ typedef enum GameEvent {
     GAME_EVENT_MARK_EXPIRED,    /* Rule 4.16: more than 15 s over a mark, free the other way */
     GAME_EVENT_KICK_BLOCKED,    /* a defender got his hands to the kick as it left the boot; event_team is his */
     GAME_EVENT_TOO_CLOSE,       /* he had not gone back from the free and it hit him: brought forward 50m */
-    GAME_EVENT_PALMED,          /* up at the posts, one hand to it: turned at goal without being caught */
+    GAME_EVENT_PALMED,          /* up at the posts, one hand to it, open or a fist: turned at goal without being caught */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -523,6 +523,8 @@ int game_stands_in(const GameState *game);
  * catch it. The drawing asks too, so that one hand goes up for it and not two. */
 #define GAME_PALM_FOLLOWS 0.45f
 int game_palms(const GameState *game, int team, int player);
+/* Some men turn it in with an open palm and some punch it with a closed fist: each has his own way. */
+int game_punches(int player);
 float game_block_ahead(const GameState *game, int kicking_team, int kicker, int blocker);
 int game_in_small_rectangle(int defending_team, float x, float z);
 void game_set_teams(GameState *game, int home_team, int away_team, int starting_player);

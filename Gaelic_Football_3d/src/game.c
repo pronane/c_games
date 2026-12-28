@@ -1342,6 +1342,8 @@ int game_palms(const GameState *game, int team, int player)
            fabsf(p->z - GAME_PITCH_WIDTH * 0.5f) <= PALM_WIDE;
 }
 
+int game_punches(int player) { return player & 1; }
+
 /* Down and in to the side the keeper is not. */
 static void palm_it(GameState *game, int team, int player)
 {
@@ -7721,7 +7723,7 @@ const char *game_event_text(GameEvent event)
         case GAME_EVENT_SQUARE_BALL: return "Free - square ball (inside small rectangle)";
         case GAME_EVENT_KEEPER_SAVE: return "Save by the goalkeeper!";
         case GAME_EVENT_KICK_BLOCKED: return "Blocked!";
-        case GAME_EVENT_PALMED: return "Palmed at goal!";
+        case GAME_EVENT_PALMED: return "A hand to it at goal!";
         case GAME_EVENT_POST_HIT: return "Off the upright / crossbar!";
         case GAME_EVENT_SHOULDER_BARGE: return "Shoulder barge - ball spills!";
         case GAME_EVENT_ADVANTAGE: return "Advantage - play on!";
