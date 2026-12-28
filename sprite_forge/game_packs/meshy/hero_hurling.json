@@ -60,7 +60,10 @@
   },
   "v3": {
    "identity": "Realistic medium-length wavy light-brown hair, tall rangy build.",
-   "identity_texture": "realistic wavy light-brown hair, fair skin with a light tan, blue eyes."
+   "identity_texture": "realistic wavy light-brown hair, fair skin with a light tan, blue eyes.",
+   "wear": {
+    "sock_top": 0.485
+   }
   },
   "v4": {
    "identity": "Short sandy-blond hair, muscular build, sleeves to mid upper arm.",
@@ -72,47 +75,80 @@
   },
   "v6": {
    "identity": "Realistic very short black hair with a high fade, tall lean build.",
-   "identity_texture": "realistic very short black hair with a high fade, medium brown skin tone, brown eyes."
+   "identity_texture": "realistic very short black hair with a high fade, medium brown skin tone, brown eyes.",
+   "wear": {
+    "sleeve": 0.62,
+    "sock_top": 0.42
+   }
   },
   "v7": {
    "identity": "Realistic short brown hair, full thick beard, broad stocky build.",
-   "identity_texture": "realistic short brown hair and a full thick brown beard, fair weathered skin, blue eyes."
+   "identity_texture": "realistic short brown hair and a full thick brown beard, fair weathered skin, blue eyes.",
+   "wear": {
+    "sock_top": 0.47
+   }
   },
   "v8": {
    "identity": "Boyish clean-shaven face, realistic short blond hair, wiry build.",
    "identity_texture": "realistic short straight blond hair, very fair skin with rosy cheeks, clean-shaven, blue eyes.",
-   "age": "19-21"
+   "age": "19-21",
+   "wear": {
+    "sock_top": 0.48
+   }
   },
   "v9": {
    "identity": "Long narrow face, strong nose, stubble, realistic short black hair.",
-   "identity_texture": "realistic short straight black hair and dark stubble, pale Irish skin tone, grey eyes."
+   "identity_texture": "realistic short straight black hair and dark stubble, pale Irish skin tone, grey eyes.",
+   "wear": {
+    "waist": 1.02
+   }
   },
   "v10": {
    "identity": "Square jaw, moustache, realistic short auburn hair, thick-set.",
-   "identity_texture": "realistic short auburn hair and an auburn moustache, fair freckled skin, hazel eyes."
+   "identity_texture": "realistic short auburn hair and an auburn moustache, fair freckled skin, hazel eyes.",
+   "wear": {
+    "sock_top": 0.4
+   }
   },
   "v11": {
    "identity": "Shaved head, round face, light stubble, strong muscular build.",
    "identity_texture": "shaved head with faint dark stubble, light brown skin tone, dark brown eyes.",
-   "age": "30-35"
+   "age": "30-35",
+   "wear": {
+    "sleeve": 0.62,
+    "sock_top": 0.42
+   }
   },
   "v12": {
    "identity": "Tall build, lined face, realistic short dark greying hair, stubble.",
    "identity_texture": "realistic short dark hair greying at the temples, greying stubble, light tanned skin, brown eyes.",
    "age": "34-38",
-   "note": "the goalkeeper"
+   "note": "the goalkeeper",
+   "wear": {
+    "sleeve": 0.66,
+    "sock_top": 0.51,
+    "trim": 0.46
+   }
   },
   "v13": {
    "identity": "Trim middle-aged build, realistic neat short silver-grey hair.",
    "identity_texture": "realistic neat short silver-grey hair with a side parting, clean-shaven lined face, fair skin, blue eyes.",
    "age": "44-48",
-   "note": "the referee: no helmet, so his face and hair are seen"
+   "note": "the referee: no helmet, so his face and hair are seen",
+   "wear": {
+    "sock_top": 0.525,
+    "trim": 0.4
+   }
   },
   "v14": {
    "identity": "Sturdy older build, slight belly, realistic thin short white hair.",
    "identity_texture": "realistic thinning short white hair, clean-shaven lined ruddy face, fair skin, grey eyes.",
    "age": "55-60",
-   "note": "the umpire: no helmet; the game draws his white coat"
+   "note": "the umpire: no helmet; the game draws his white coat",
+   "wear": {
+    "sleeve": 0.62,
+    "waist": 0.96
+   }
   }
  },
  "rules": {

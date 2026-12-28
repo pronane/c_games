@@ -6,7 +6,8 @@
   1 every BVH in motion_library_owned/src/hurling_game has its clip, licensed, and passes check_motion
   2 the technique is there: hurley up, then down on to the ball at knee height; the lift is off the hurley; a hand pass is struck
   3 the hurling packs play them first
-  4 the recipe is whole, the helmet has no peak and hides what is under it, and the bas is within the rule (13 cm)"""
+  4 the recipe is whole, the helmet has no peak and hides what is under it, and the bas is within the rule (13 cm)
+  5 the fifteen men are there, and `wear` puts back a sleeve the picture left out"""
 from __future__ import annotations
 
 import json
@@ -97,5 +98,25 @@ check("helmet: no peak past the brow", S[:, 2].max() < face[:, 2].max() + 0.035,
 check("helmet: the cage stands off the face and comes down past the chin", C[:, 2].max() > face[:, 2].max() + 0.015 and C[:, 1].min() < 1.60)
 P, hidden = tuck(head)
 check("helmet: the crown is under it and the face is not", bool(hidden[head[:, 1] > 1.78].all()) and not hidden[(head[:, 1] < 1.66) & (head[:, 2] > 0.06)].any())
+heroes = os.path.join(ROOT, "library_owned", "src", "meshy", "hero", "hurling")
+men = load(os.path.join(ROOT, "game_packs", "meshy", "hero_hurling.json"))["identities"]
+check("fifteen men, each with his model, prompts and record",
+      len(men) == 15 and all(os.path.isfile(os.path.join(heroes, v, n)) for v in men for n in ("rigged.glb", "prompts.json", "provenance.json")))
+check("what each man wears is the same in the pack and beside his model",
+      all(load(os.path.join(heroes, v, "prompts.json"))["identity"].get("wear") == men[v].get("wear") for v in men))
+
+
+def sleeve(v, wear):          # how much of the upper arm above the hem is jersey
+    h = HF.load_hero(os.path.join(heroes, v, "rigged.glb"))
+    st = HF.split_regions(h, wear)
+    mid = st["V"][st["F"]].mean(1)
+    a, e = h.heads["LeftArm"], h.heads["LeftForeArm"]
+    t = (mid - a) @ (e - a) / ((e - a) @ (e - a))
+    on = (mid[:, 0] > a[0]) & (t > 0.05) & (t < 0.5) & (np.linalg.norm(mid - a - t[:, None] * (e - a), axis=1) < 0.10)
+    return float((st["L"][on] == HF.JERSEY).mean())
+
+
+was, now = sleeve("v6", None), sleeve("v6", men["v6"]["wear"])
+check("wear: a sleeve the picture left bare is cut as jersey", was < 0.5 and now > 0.95, f"{was:.0%} of it, then {now:.0%}")
 print("all passed" if not failed else f"{failed} failed")
 sys.exit(1 if failed else 0)

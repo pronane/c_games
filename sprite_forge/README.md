@@ -67,7 +67,8 @@ fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy cli
   the clips from it. The batting take it starts from looked like baseball when used whole.
 * **The gear:** `sforge/hurling_gear.py` builds a helmet (no peak, vents, full steel cage) round any player's own head, and a hurley.
 * **Men:** `library_owned/src/meshy/hero/hurling/v6` to `v14`: six more outfield players, a goalkeeper, a referee and an umpire. An
-  identity in `game_packs/meshy/hero_<sport>.json` can carry its own `age`.
+  identity in `game_packs/meshy/hero_<sport>.json` can carry its own `age`, and `wear`: a sleeve, sock or waist line the picture got
+  wrong, which `herofit.split_regions` cuts where it says. Their `rigged.glb` has 4k JPEG textures; `provenance.json` says what was left out.
 * `tools/test_hurling_moves.py` checks the moves, the recipe and the gear.
 
 ## New in v11.55: motion recipes, the main copy of a move that has to meet the ball

@@ -49,6 +49,7 @@ for _s, _S in (("L", "Left"), ("R", "Right")):
 LOOK_HERO = [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11, 1, 9, 12, 13, 14]
 KEEPER, REFEREE, UMPIRE = len(LOOK_HERO) - 3, len(LOOK_HERO) - 2, len(LOOK_HERO) - 1
 TEX = 1024
+SKIN_TRIS = {6: 14000, 7: 14700}                            # more bare skin or beard: keeps the whole man under 30,000
 
 
 def main_weights(W, bones):
@@ -70,8 +71,9 @@ def pack_weights(W):
 
 def build_hero(v):
     h = HF.load_hero(os.path.join(HEROES, f"v{v}", "rigged.glb"))
-    st = HF.split_regions(h)
-    skin = HF.reduce_region(st, HF.SKIN, 15000, 0.52)
+    with open(os.path.join(HEROES, f"v{v}", "prompts.json"), encoding="utf-8") as f:
+        st = HF.split_regions(h, json.load(f)["identity"].get("wear"))
+    skin = HF.reduce_region(st, HF.SKIN, SKIN_TRIS.get(v, 15000), 0.52)
     kit = [HF.reduce_region(st, r, n) for r, n in ((HF.JERSEY, 7000), (HF.SHORTS, 3200), (HF.SOCKS, 2200))]
     boots = HF.reduce_region(st, HF.BOOTS, 2200)
     (skin, boots), tex = HF.bake_skin(st, h.image, [skin, boots], TEX, head_y=h.heads["Neck"][1] + 0.01)
