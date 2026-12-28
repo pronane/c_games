@@ -12,17 +12,17 @@ SPEC.loader.exec_module(PREFLIGHT)
 
 
 class PhotogrammetryPreflightTests(unittest.TestCase):
-    def test_squad_exposes_twelve_skin_only_primitives(self):
+    def test_squad_exposes_seventeen_skin_only_primitives(self):
         target = Path(__file__).resolve().parents[1] / "assets" / "hurler_squad.glb"
         report = PREFLIGHT.inspect_target(target)
-        self.assertEqual(report["mesh_count"], 46)
-        self.assertEqual(report["primitive_count"], 46)
-        self.assertEqual(report["uv0_primitive_count"], 46)
-        self.assertEqual(report["material_names"], ["body", "kit"] + [f"hero_v{i}_skin" for i in range(6)])
-        self.assertEqual(report["dedicated_skin_material_count"], 12)
+        self.assertEqual(report["mesh_count"], 66)
+        self.assertEqual(report["primitive_count"], 66)
+        self.assertEqual(report["uv0_primitive_count"], 66)
+        self.assertEqual(report["material_names"], ["body", "kit"] + [f"hero_v{i}_skin" for i in range(15)])
+        self.assertEqual(report["dedicated_skin_material_count"], 17)
         self.assertTrue(report["skin_materials_have_uv0"])
         self.assertEqual({p["mesh"] for p in report["skin_primitives"]},
-                         {f"v{i}_skin" for i in range(12)})
+                         {f"v{i}_skin" for i in range(17)})
 
     def test_rights_declarations_are_required_and_digest_shaped(self):
         problems = PREFLIGHT.check_rights({"rights": {"status": "cleared"}})
