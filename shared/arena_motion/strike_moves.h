@@ -10,8 +10,12 @@
 #define ARENA_KICK_DROP (-0.25f)    /* Seconds from contact at which the ball leaves his hand, in play. */
 #define ARENA_FREE_DROP (-0.33f)    /* The same for a free. */
 #define ARENA_FREE_RUN_UP 1.55f    /* Seconds from his first step to the ball, a free out of the hands. */
-#define ARENA_FREE_BACK 3.9f    /* Metres off the ball he starts. */
+#define ARENA_FREE_BACK 4.4f    /* Metres off the ball he starts. */
 #define ARENA_FREE_ANGLE 0.5f    /* Radians to the side of straight back. */
+#define ARENA_FREE_COMES_IN 0.3f    /* Radians to the side of straight back on his last stride to a free out of the hands. */
+#define ARENA_FREE_BEND 0.9f    /* And this much further round where he starts: he jogs across, bends his run and comes on to the ball facing the posts. */
+#define ARENA_SIDE_RUN_UP 0.8f    /* Seconds from his first step to the ball when he takes it from standing: a sideline kick, or a short free. */
+#define ARENA_SIDE_BACK 1.35f    /* Metres off the ball he stands for one of those: a step or two. */
 #define ARENA_GROUND_RUN_UP 1.75f    /* Seconds from his first step to the ball, a free off the grass. */
 #define ARENA_GROUND_BACK 3.0f    /* Metres back for a goalkeeper's kick-out. */
 #define ARENA_GROUND_BACK_FREE 4.6f    /* Metres back for a free off the grass. */
@@ -20,12 +24,12 @@
 #define ARENA_FREE_LOOK 0.55f    /* Seconds he looks at the posts. */
 #define ARENA_FREE_SHIMMY 0.45f    /* Seconds he shifts from foot to foot. */
 
-/* Out of the hands in play: the ankle of the kicking foot. */
+/* Out of the hands in play: the ankle of the kicking foot. It comes round the ball too, less than for a free. */
 static const ArenaKey ARENA_KICK_FOOT[] = {
-    { -0.34f, 0.12f, -0.74f, -0.42f }, { -0.24f, 0.18f, -0.46f, -0.64f }, { -0.15f, 0.19f, -0.34f, -0.5f },
-    { -0.07f, 0.16f, -0.56f, -0.04f }, { 0.0f, 0.08f, -0.56f, 0.45f }, { 0.07f, 0.02f, -0.12f, 0.8f },
-    { 0.16f, -0.06f, 0.42f, 0.76f }, { 0.25f, -0.08f, 0.4f, 0.7f }, { 0.35f, -0.02f, -0.3f, 0.58f },
-    { 0.44f, 0.08f, -0.79f, 0.3f }, { 0.52f, 0.08f, -0.8f, 0.24f },
+    { -0.34f, 0.12f, -0.74f, -0.42f }, { -0.24f, 0.24f, -0.47f, -0.62f }, { -0.15f, 0.31f, -0.35f, -0.47f },
+    { -0.07f, 0.27f, -0.56f, -0.04f }, { 0.0f, 0.13f, -0.56f, 0.44f }, { 0.07f, -0.04f, -0.13f, 0.79f },
+    { 0.16f, -0.22f, 0.4f, 0.7f }, { 0.25f, -0.28f, 0.38f, 0.62f }, { 0.35f, -0.18f, -0.28f, 0.55f },
+    { 0.44f, 0.04f, -0.79f, 0.3f }, { 0.52f, 0.08f, -0.8f, 0.24f },
 };
 
 /* How that foot is held: x is toes down from flat, y is toes out, both in radians. */
@@ -43,19 +47,27 @@ static const ArenaKey ARENA_KICK_HAND[] = {
     { 0.52f, 0.3f, -0.06f, 0.06f },
 };
 
-/* The other arm: up in front, out and back, and through to meet the boot. */
+/* The other arm: up and out in front, wide and a little down at the strike, and up again to meet the boot. */
 static const ArenaKey ARENA_KICK_ARM[] = {
-    { -0.36f, -0.16f, 0.3f, 0.46f }, { -0.27f, -0.36f, 0.46f, 0.36f }, { -0.15f, -0.58f, 0.44f, 0.02f },
-    { -0.04f, -0.54f, 0.34f, -0.18f }, { 0.05f, -0.52f, 0.34f, 0.04f }, { 0.16f, -0.34f, 0.4f, 0.4f },
-    { 0.28f, -0.24f, 0.32f, 0.42f }, { 0.52f, -0.28f, -0.06f, 0.08f },
+    { -0.36f, -0.26f, 0.38f, 0.46f }, { -0.27f, -0.52f, 0.6f, 0.3f }, { -0.15f, -0.7f, 0.42f, 0.0f },
+    { -0.04f, -0.67f, 0.26f, -0.12f }, { 0.05f, -0.68f, 0.32f, -0.02f }, { 0.16f, -0.6f, 0.56f, 0.24f },
+    { 0.28f, -0.5f, 0.54f, 0.28f }, { 0.52f, -0.28f, -0.06f, 0.08f },
 };
 
-/* A free out of the hands: the leg finishes high and across him. */
+/* A free out of the hands: the leg comes in from outside him, bends round the ball and finishes high, past his other shoulder. */
 static const ArenaKey ARENA_FREE_FOOT[] = {
-    { -0.34f, 0.12f, -0.72f, -0.46f }, { -0.24f, 0.18f, -0.42f, -0.68f }, { -0.15f, 0.2f, -0.32f, -0.52f },
-    { -0.07f, 0.17f, -0.56f, -0.04f }, { 0.0f, 0.08f, -0.54f, 0.48f }, { 0.07f, -0.04f, -0.08f, 0.8f },
-    { 0.16f, -0.22f, 0.36f, 0.7f }, { 0.26f, -0.32f, 0.3f, 0.62f }, { 0.37f, -0.22f, -0.34f, 0.56f },
-    { 0.46f, 0.0f, -0.79f, 0.34f }, { 0.54f, 0.08f, -0.8f, 0.24f },
+    { -0.34f, 0.15f, -0.72f, -0.46f }, { -0.24f, 0.36f, -0.46f, -0.6f }, { -0.15f, 0.5f, -0.4f, -0.38f },
+    { -0.07f, 0.36f, -0.56f, -0.04f }, { 0.0f, 0.14f, -0.55f, 0.46f }, { 0.07f, -0.2f, -0.14f, 0.72f },
+    { 0.16f, -0.55f, 0.34f, 0.54f }, { 0.26f, -0.68f, 0.36f, 0.36f }, { 0.37f, -0.54f, -0.26f, 0.4f },
+    { 0.46f, -0.1f, -0.77f, 0.36f }, { 0.54f, 0.08f, -0.8f, 0.24f },
+};
+
+/* How that foot is held for a free: turned out, so the inside of the instep goes round the ball. */
+static const ArenaKey ARENA_FREE_TOE[] = {
+    { -0.34f, 0.5f, 0.1f, 0.0f }, { -0.24f, 1.15f, 0.25f, 0.0f }, { -0.15f, 1.35f, 0.4f, 0.0f },
+    { -0.07f, 0.95f, 0.5f, 0.0f }, { 0.0f, 0.42f, 0.35f, 0.0f }, { 0.07f, 0.05f, 0.15f, 0.0f },
+    { 0.16f, -0.4f, -0.2f, 0.0f }, { 0.26f, -0.45f, -0.3f, 0.0f }, { 0.37f, 0.05f, -0.15f, 0.0f },
+    { 0.46f, 0.0f, 0.0f, 0.0f }, { 0.54f, 0.0f, 0.0f, 0.0f },
 };
 
 /* The hand that drops it. */
@@ -65,12 +77,12 @@ static const ArenaKey ARENA_FREE_HAND[] = {
     { 0.54f, 0.3f, -0.06f, 0.06f },
 };
 
-/* The other arm reaches out over the ball early, then swings back and wide. */
+/* The other arm stays long: up and out in front as he lets go, wide and a little down at the strike, and up above the boot as the leg comes round. */
 static const ArenaKey ARENA_FREE_ARM[] = {
-    { -0.7f, -0.17f, 0.04f, 0.4f }, { -0.58f, -0.14f, 0.36f, 0.62f }, { -0.46f, -0.36f, 0.5f, 0.5f },
-    { -0.34f, -0.62f, 0.44f, 0.08f }, { -0.2f, -0.6f, 0.36f, -0.24f }, { -0.05f, -0.56f, 0.32f, -0.16f },
-    { 0.07f, -0.44f, 0.38f, 0.22f }, { 0.18f, -0.24f, 0.42f, 0.46f }, { 0.32f, -0.26f, 0.24f, 0.36f },
-    { 0.54f, -0.28f, -0.06f, 0.08f },
+    { -0.7f, -0.17f, 0.04f, 0.4f }, { -0.58f, -0.32f, 0.42f, 0.52f }, { -0.46f, -0.52f, 0.72f, 0.32f },
+    { -0.34f, -0.7f, 0.6f, 0.1f }, { -0.22f, -0.72f, 0.36f, -0.08f }, { -0.08f, -0.66f, 0.22f, -0.12f },
+    { 0.03f, -0.68f, 0.28f, -0.02f }, { 0.12f, -0.7f, 0.5f, 0.14f }, { 0.2f, -0.6f, 0.72f, 0.26f },
+    { 0.3f, -0.54f, 0.7f, 0.28f }, { 0.42f, -0.44f, 0.32f, 0.28f }, { 0.56f, -0.28f, -0.06f, 0.08f },
 };
 
 /* A shot along the ground: the leg goes through long after the ball, no higher than his knee. */

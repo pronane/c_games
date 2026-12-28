@@ -138,6 +138,28 @@ static inline ArenaGaitFoot arena_gait_foot(const ArenaGaitParams *g, float phas
     return f;
 }
 
+/* The same foot with a loose ankle. In the air behind him the toe points back, further down than square to the shin,
+ * and comes up again as the knee comes through. `shin` is how far the shin is laid back from upright (radians, heel up
+ * behind him positive), `room` the ankle's height above the grass over the length of the foot in front of it, so the
+ * toe never goes under. Returns the pitch to draw; on the ground it is the foot's own. */
+#define ARENA_GAIT_LOOSE 0.45f
+static inline float arena_gait_loose_pitch(const ArenaGaitParams *g, float phase, float shin, float room)
+{
+    ArenaGaitFoot f = arena_gait_foot(g, phase);
+    float u, in, out, want, most;
+    if (f.down) return f.pitch;
+    u = (arena_gait_wrap(phase) - g->duty) / (1.0f - g->duty);
+    in = u / 0.16f; out = (u - 0.40f) / 0.32f;
+    in = in > 1.0f ? 1.0f : in;
+    out = out < 0.0f ? 0.0f : out > 1.0f ? 1.0f : out;
+    in = in * in * (3.0f - 2.0f * in) * (1.0f - out * out * (3.0f - 2.0f * out));
+    want = shin + ARENA_GAIT_LOOSE;
+    if (want > 2.2f) want = 2.2f;
+    most = room < 0.0f ? 0.0f : room < 1.0f ? asinf(room) : 2.2f;
+    if (want > most) want = most;
+    return want > f.pitch ? f.pitch + (want - f.pitch) * in : f.pitch;
+}
+
 /* Hip height above the ankles' resting height: lowest as the weight passes over each foot. */
 static inline float arena_gait_hip(const ArenaGaitParams *g, float phase)
 {

@@ -1,0 +1,55 @@
+{
+ "format": 1,
+ "name": "hurling_swing",
+ "about": "How a hurler strikes from the hand and pucks out, worked out from two swings that are not hurling: the stride and hips of one, the back, arms and hurley of a downswing at a ball on the ground. This is the main copy; sforge/hurling_swing.py reads it.",
+ "source": "Technique from GAA Learning, 'Striking from the hand': the hurley goes up as the ball is thrown, then swings down to meet it at knee height. Nobody was captured for it.",
+ "units": "Seconds, and directions in the player's own frame: x to his left, y up, z the way he faces.",
+ "ground_strike": {
+  "clip": "strike_ground",
+  "contact_s": 0.3
+ },
+ "strikes": {
+  "strike_overhead": {
+   "what": "Strike from the hand, standing or on the run.",
+   "contact_s": 0.566667,
+   "keys_what": "[seconds of this clip, seconds of the ground strike]: the way up is the way down, backwards. The golfer's top and finish are left out.",
+   "keys": [
+    [0.0, 0.235],
+    [0.26, 0.15],
+    [0.4, 0.145],
+    [0.566667, 0.3],
+    [0.69, 0.395],
+    [1.2, 0.41]
+   ]
+  },
+  "puckout": {
+   "what": "The goalkeeper's puck-out.",
+   "contact_s": 1.2,
+   "keys": [
+    [0.0, 0.24],
+    [0.4, 0.235],
+    [0.86, 0.15],
+    [1.03, 0.14],
+    [1.2, 0.3],
+    [1.33, 0.395],
+    [1.8, 0.41]
+   ]
+  }
+ },
+ "cocked": {
+  "what": "Where the hurley points at the top: up and back over his right shoulder.",
+  "direction": [-0.3, 0.8, -0.52]
+ },
+ "upright_deg": {
+  "what": "How much more upright he is at contact than over a ball on the grass.",
+  "value": 14.0
+ },
+ "ball": {
+  "what": "Where a right-hander meets it: 0.74 m to his right, 0.48 m up, 0.30 m in front. He throws it up 0.44 s before (0.60 s for a puck-out).",
+  "at_m": [-0.74, 0.48, 0.3],
+  "thrown_s_before": {
+   "strike_overhead": 0.44,
+   "puckout": 0.6
+  }
+ }
+}

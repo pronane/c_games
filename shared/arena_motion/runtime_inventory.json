@@ -19,8 +19,8 @@
    "licence_status": "Producer records per-clip & Meshy player ownership; no new combined-asset clearance asserted",
    "new_derived_use": "blocked",
    "rig": "52-joint squad; selected bindings audited",
-   "role": "Shipped squad model: eleven Meshy footballers from Sprite Forge squad52, with embedded motion",
-   "sha256": "1961a518d47b8281ba1cafca9a57f15016075b07faa1902b4e2d2fb7ce6feafd",
+   "role": "Shipped squad model: fifteen Meshy footballers from Sprite Forge squad52, with embedded motion",
+   "sha256": "0e8c3229b8623ae7279422d8d1db3c3ecc6c176e285df5eed0c57238690bcb38",
    "status": "evidence-recorded"
   },
   "Gaelic_Football_3d/assets/models/gaelic_player.motion.json": {
@@ -32,7 +32,7 @@
    "new_derived_use": "blocked",
    "rig": null,
    "role": "Motion sidecar: measured stride/contact/grip data generated from the shipped rig (#829)",
-   "sha256": "a4bf82822cbc6d78c438c03a3bf83d8c113ec5ec476c920f8ad8455f6bd1ea16",
+   "sha256": "2fcea3e7490e080d15e853850bbae4d06620a848bef7909c81ce88523f5508a7",
    "status": "evidence-recorded"
   },
   "Gaelic_Football_3d/assets/models/gaelic_player.parts": {
@@ -43,7 +43,7 @@
    "new_derived_use": "blocked",
    "rig": null,
    "role": "Squad variant mapping sidecar",
-   "sha256": "2d265be41571fc0449e8936615ba72a10e07fedd09455e9d850481a3850c26a9",
+   "sha256": "e10862a4cbff46269bdccc3e69681a3bf8f570721ae5a3109220fc4a3335e19a",
    "status": "evidence-recorded"
   },
   "Gaelic_Football_3d/assets/models/meshy_clips.json": {

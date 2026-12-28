@@ -2,6 +2,7 @@
 """Validate Hurling 3D multi-look squad GLB, .parts manifest, textures, and stadium shader."""
 import json
 import os
+import re
 import struct
 import sys
 
@@ -23,6 +24,24 @@ def check_png(path, min_w=64, min_h=64):
         assert w >= min_w and h >= min_h and bd == 8 and col in (2, 6), (path, w, h, bd, col)
 
 
+DIGITS = {    # how each shirt digit must read, top row first
+    0: "### #.# #.# #.# ###", 1: ".#. ##. .#. .#. ###", 2: "### ..# ### #.. ###", 3: "### ..# ### ..# ###",
+    4: "#.# #.# ### ..# ..#", 5: "### #.. ### ..# ###", 6: "### #.. ### #.# ###", 7: "### ..# ..# ..# ..#",
+    8: "### #.# ### #.# ###", 9: "### #.# ### ..# ###"}
+
+
+def check_shirt_digits(src):
+    """The shirt shader's own digit table and bit order must draw every number upright (a 2 once showed as a 5)."""
+    bits = {int(d): int(v) for d, v in re.findall(r"if \(d == (\d)\) return (\d+);", src)}
+    expr = re.search(r"int bit = ([^;]+);", src).group(1)
+    assert re.fullmatch(r"[\dcxy+*() -]+", expr), expr
+    for d, want in DIGITS.items():
+        # g.y grows up the shirt, so the top row is cy = 4
+        got = " ".join("".join("#" if bits[d] >> eval(expr, {"cx": cx, "cy": cy}) & 1 else "." for cx in range(3))
+                       for cy in range(4, -1, -1))
+        assert got == want, f"shirt digit {d} draws as {got}, want {want}"
+
+
 def main():
     assert os.path.isfile(GLB_PATH), f"Missing {GLB_PATH}"
     assert os.path.isfile(PARTS_PATH), f"Missing {PARTS_PATH}"
@@ -36,7 +55,7 @@ def main():
         glb_bin = f.read(bl)
 
     meshes = doc["meshes"]
-    assert len(meshes) == 46, f"Expected 46 meshes (10 looks * 4 parts + 2 officials * 3), got {len(meshes)}"
+    assert len(meshes) == 66, f"Expected 66 meshes (15 looks * 4 parts + 2 officials * 3), got {len(meshes)}"
     assert len(doc["skins"]) == 1 and len(doc["skins"][0]["joints"]) == 62
     names = [doc["nodes"][j]["name"] for j in doc["skins"][0]["joints"]]
     assert names[:5] == ["hips", "spine", "chest", "neck", "head"] and names[17] == "hurley"
@@ -47,11 +66,11 @@ def main():
     assert len(doc["animations"]) == 16
     assert doc["asset"]["extras"]["no_real_likeness"] is True
 
-    # Six generated players, each with its own skin texture.  PNG only: raylib 6.x is built without JPEG by default,
+    # Fifteen generated men, each with its own skin texture.  PNG only: raylib 6.x is built without JPEG by default,
     # and a texture it cannot read is silently drawn white (#1049).
     skin_materials = [m for m in doc["materials"] if m.get("extras", {}).get("role") == "skin"]
-    assert len(skin_materials) == 6
-    assert len(doc["images"]) == 6 and all(i["mimeType"] == "image/png" for i in doc["images"])
+    assert len(skin_materials) == 15
+    assert len(doc["images"]) == 15 and all(i["mimeType"] == "image/png" for i in doc["images"])
     for im in doc["images"]:
         bv = doc["bufferViews"][im["bufferView"]]
         head = glb_bin[bv.get("byteOffset", 0):][:24]
@@ -87,7 +106,7 @@ def main():
     assert ball_idx["count"] >= 9000, f"Sliotar seam tessellation regressed: {ball_idx['count']} indices"
     assert len(ball_bin) > 0
 
-    # Verify .parts aligns 1:1 with 12 variants (0..8 squad, 9 GK, 10 referee, 11 umpire)
+    # Verify .parts aligns 1:1 with 17 variants (0..13 outfield, 14 GK, 15 referee, 16 umpire)
     variants = {}
     valid_roles = {"body", "skin", "kit", "hair"}
     with open(PARTS_PATH) as f:
@@ -102,13 +121,13 @@ def main():
             assert role in valid_roles
             variants.setdefault(vi, {})[role] = mi
 
-    assert len(variants) == 12, f"Expected 12 variants, got {len(variants)}"
-    for v in range(12):
-        want = valid_roles if v < 10 else valid_roles - {"hair"}    # officials wear no helmet or faceguard
+    assert len(variants) == 17, f"Expected 17 variants, got {len(variants)}"
+    for v in range(17):
+        want = valid_roles if v < 15 else valid_roles - {"hair"}    # officials wear no helmet or faceguard
         assert set(variants[v].keys()) == want, f"Variant {v} roles: {variants[v]}"
 
     # Whole players at a believable size, on the turf, and detailed enough to read as people up close.
-    for v in range(12):
+    for v in range(17):
         tris, lo, hi = 0, 9.0, -9.0
         for role, mi in variants[v].items():
             prim = meshes[mi]["primitives"][0]
@@ -121,7 +140,7 @@ def main():
         assert -0.03 < lo < 0.03, f"look {v}: soles at {lo:.3f} m"
         assert 1.74 < hi < 1.90, f"look {v}: {hi:.3f} m tall"
 
-    # Check joint 17 (hurley) presence: present in players/GK (0..9), absent in ref/umpire (10..11)
+    # Check joint 17 (hurley) presence: present in players/GK (0..14), absent in ref/umpire (15..16)
     def has_hurley_verts(mesh_idx):
         acc = doc["accessors"][meshes[mesh_idx]["primitives"][0]["attributes"]["JOINTS_0"]]
         bv = doc["bufferViews"][acc["bufferView"]]
@@ -132,9 +151,9 @@ def main():
                 return True
         return False
 
-    for v in range(10):
+    for v in range(15):
         assert has_hurley_verts(variants[v]["body"]), f"Player/GK variant {v} missing hurley"
-    for v in (10, 11):
+    for v in (15, 16):
         assert not has_hurley_verts(variants[v]["body"]), f"Official variant {v} should not carry hurley"
 
     for name in ("kit_home.png", "kit_away.png", "kit_gk_home.png", "kit_gk_away.png",
@@ -143,11 +162,12 @@ def main():
 
     with open(STADIUM_C) as f:
         st = f.read()
+    check_shirt_digits(st)
     assert "off.0" not in st, "GLSL syntax typo off.0 still present in Hurling_3d/src/stadium.c"
     for u in ("uNormalMap", "uRoughAoMap", "uHasNormalMap", "uHasRoughAoMap", "uCountyId", "uShirtNum"):
         assert u in st, f"Missing uniform {u} in Hurling_3d/src/stadium.c"
 
-    print("Hurling squad model + PBR shader checks passed (12 looks, 46 meshes, 6 textured players, 62 joints, 16 clips).")
+    print("Hurling squad model + PBR shader checks passed (17 looks, 66 meshes, 15 textured men, 62 joints, 16 clips).")
 
 
 if __name__ == "__main__":
