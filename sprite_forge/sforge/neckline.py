@@ -26,9 +26,9 @@ class Neck:
     rib: float = .020            # height of the collar
     stand: float = .0065         # how far the cloth stands off the skin
     thick: float = .0035
-    columns: int = 36
+    columns: int = 29
     cloth: tuple = (.34, .67, 1.)                # rings between the shirt and the neckline
-    rib_rings: tuple = (0., .5, .95, 1.04, .5)   # outside up, over the edge and in again (the last two are inside)
+    rib_rings: tuple = (0., .6, 1.03, .5)   # outside up, over the edge and in again (the last two are inside)
     trim_uv: tuple = (.02, .48, .722, .745)      # a patch of the kit atlas that is all trim (the cuffs)
 
 
@@ -244,6 +244,9 @@ def fill_throat(far, near, shirt, joint):
     """A far level of a body had no skin where the old, higher shirt covered it: the near level's skin round the neckline is added."""
     th, want, z = shirt.extras["neckline"]; m = near.V[near.F].mean(1)
     line = np.interp(np.arctan2(m[:, 0], m[:, 2] - z), th, want, period=2 * math.pi); r = np.hypot(m[:, 0], m[:, 2] - z)
-    F = near.F[(m[:, 1] > line - .012) & (m[:, 1] < joint[1] + .040) & (r < .13) & (m[:, 2] > z - .02)]; u, inv = np.unique(F, return_inverse=True)
+    import open3d as o3d
+    sc = o3d.t.geometry.RaycastingScene(); sc.add_triangles(o3d.core.Tensor(far.V.astype(np.float32)), o3d.core.Tensor(far.F.astype(np.uint32)))
+    pts = np.stack([m] + [near.V[near.F[:, k]] * .7 + m * .3 for k in range(3)], 1).astype(np.float32); bare = sc.compute_distance(o3d.core.Tensor(pts.reshape(-1, 3))).numpy().reshape(-1, 4).max(1) > .0025
+    F = near.F[bare & (m[:, 1] > line - .012) & (m[:, 1] < joint[1] + .040) & (r < .13) & (m[:, 2] > z - .02)]; u, inv = np.unique(F, return_inverse=True)
     c2 = lambda a: np.concatenate([getattr(far, a), getattr(near, a)[u]])            # noqa: E731
     return T.Part(far.name, c2("V"), c2("N"), c2("UV"), c2("J"), c2("W"), np.r_[far.F, inv.reshape(-1, 3) + len(far.V)], material=far.material)

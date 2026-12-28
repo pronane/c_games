@@ -31,7 +31,7 @@ def main():
     marks = json.load(open(os.path.join(HERE, "game_packs", "meshy", plan["marks"])))["marks"]; root = os.path.join(HERE, "library_owned", "src", "meshy", "hero", plan["sport"])
     full = T.read_parts(a.glb, base); good = {k: v for k, v in full.items() if "_lod" not in k}
     # far shirts carry a coarser collar on the coarser cloth
-    ribs = (NL.Neck(), NL.Neck(columns=20, cloth=(.5, 1.), rib_rings=(0., .95, .5)), NL.Neck(columns=12, cloth=(1.,), rib_rings=(0., .95, .5))); by, imgs, lums, necks = {}, {}, {}, {}
+    ribs = (NL.Neck(), NL.Neck(columns=16, cloth=(1.,), rib_rings=(0., .95, .5)), NL.Neck(columns=12, cloth=(1.,), rib_rings=(0., .95, .5))); by, imgs, lums, necks = {}, {}, {}, {}
     for slot, d in plan["heads"].items():
         pre = slot + "_"; body, sheets, rep = HF.fit_head(os.path.join(root, d["hero"]), a.glb, pre, HF.Marks(**marks[d["hero"]]), base=base)
         cur = {k: v for k, v in good.items() if k not in HF.drops(good)}; cur["body"] = body

@@ -71,7 +71,7 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
         s = T.read_parts(glb, v + "_")["jersey"]; b = T.read_parts(glb, v + "_")["body"]
         o = open_edges(s); high = o[(s.V[o][..., 1] > 1.45).all(1) & (np.abs(s.V[o][..., 0]) < .12).all(1)]
         th = np.sort(np.arctan2(s.V[high[:, 0], 0], s.V[high[:, 0], 2])); gap = np.diff(np.r_[th, th[0] + 2 * math.pi]).max() if len(th) else 9
-        rec("%s: the collar is one clean ring (it was a staircase of triangles)" % v, 30 <= len(high) <= 45 and gap < .3, (len(high), round(float(gap), 2)))
+        rec("%s: the collar is one clean ring (it was a staircase of triangles)" % v, 26 <= len(high) <= 45 and gap < .3, (len(high), round(float(gap), 2)))
         rib = (s.UV[:, 1] > .71) & (s.UV[:, 1] < .75) & (s.UV[:, 0] < .5) & (s.V[:, 1] > 1.44) & (np.abs(s.V[:, 0]) < .13); R = s.V[rib]
         ang = np.arctan2(R[:, 0], R[:, 2]); top = np.array([R[np.abs(ang - t) < .15][:, 1].max() if (np.abs(ang - t) < .15).any() else np.nan for t in np.linspace(-3, 3, 41)])
         low = np.array([R[np.abs(ang - t) < .15][:, 1].min() if (np.abs(ang - t) < .15).any() else np.nan for t in np.linspace(-3.1, 3.1, 41)]); far = []
