@@ -2,6 +2,7 @@
 """Validate Hurling 3D multi-look squad GLB, .parts manifest, textures, and stadium shader."""
 import json
 import os
+import re
 import struct
 import sys
 
@@ -21,6 +22,24 @@ def check_png(path, min_w=64, min_h=64):
         assert ct == b"IHDR"
         w, h, bd, col, _, _, _ = struct.unpack(">IIBBBBB", f.read(ln))
         assert w >= min_w and h >= min_h and bd == 8 and col in (2, 6), (path, w, h, bd, col)
+
+
+DIGITS = {    # how each shirt digit must read, top row first
+    0: "### #.# #.# #.# ###", 1: ".#. ##. .#. .#. ###", 2: "### ..# ### #.. ###", 3: "### ..# ### ..# ###",
+    4: "#.# #.# ### ..# ..#", 5: "### #.. ### ..# ###", 6: "### #.. ### #.# ###", 7: "### ..# ..# ..# ..#",
+    8: "### #.# ### #.# ###", 9: "### #.# ### ..# ###"}
+
+
+def check_shirt_digits(src):
+    """The shirt shader's own digit table and bit order must draw every number upright (a 2 once showed as a 5)."""
+    bits = {int(d): int(v) for d, v in re.findall(r"if \(d == (\d)\) return (\d+);", src)}
+    expr = re.search(r"int bit = ([^;]+);", src).group(1)
+    assert re.fullmatch(r"[\dcxy+*() -]+", expr), expr
+    for d, want in DIGITS.items():
+        # g.y grows up the shirt, so the top row is cy = 4
+        got = " ".join("".join("#" if bits[d] >> eval(expr, {"cx": cx, "cy": cy}) & 1 else "." for cx in range(3))
+                       for cy in range(4, -1, -1))
+        assert got == want, f"shirt digit {d} draws as {got}, want {want}"
 
 
 def main():
@@ -143,6 +162,7 @@ def main():
 
     with open(STADIUM_C) as f:
         st = f.read()
+    check_shirt_digits(st)
     assert "off.0" not in st, "GLSL syntax typo off.0 still present in Hurling_3d/src/stadium.c"
     for u in ("uNormalMap", "uRoughAoMap", "uHasNormalMap", "uHasRoughAoMap", "uCountyId", "uShirtNum"):
         assert u in st, f"Missing uniform {u} in Hurling_3d/src/stadium.c"

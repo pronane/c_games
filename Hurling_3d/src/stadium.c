@@ -81,7 +81,7 @@ static const char *LIT_FS =
 "  if (g.x < 0.0 || g.x >= 3.0 || g.y < 0.0 || g.y >= 5.0) return 0.0;\n"
 "  int cx = int(floor(g.x));\n"
 "  int cy = int(floor(g.y));\n"
-"  int bit = (4 - cy)*3 + (2 - cx);\n"
+"  int bit = cy*3 + (2 - cx);\n"
 "  return float((digitBits(d) >> bit) & 1);\n"
 "}\n"
 "float jerseyNumFill(int num, vec2 buv, out float outline){\n"
