@@ -1445,6 +1445,16 @@ enum { FIGHT_NONE, FIGHT_UNDER, FIGHT_OVER, FIGHT_ROUND };
 #define FIGHT_BESIDE 0.52f          /* and the other man's are out to the side of it */
 #define FIGHT_ROCKS 1.25f           /* times a second */
 static float fightRock(float lag) { return sinf(2.0f * PI * FIGHT_ROCKS * (game.scramble_time + lag)) * am_smoothstep(game.scramble_time / 0.25f); }
+/* Where the ball is drawn while they fight. The man who went down with it has it in his arms, clear of the grass: a hand may
+ * not touch it on the ground (Rule 1.2). */
+#define FIGHT_CARRIED 0.19f         /* metres it is off the grass */
+static Vector3 fightBall(int under)
+{
+    Vector3 at = W(game.ball.x, fmaxf(game.ball.height, BALL_R), game.ball.z);
+    if (under < 0) return at;
+    return Vector3Add(at, Vector3RotateByAxisAngle((Vector3){ 0.06f * fightRock(0.0f) * am_smoothstep(as[under].fightOn), FIGHT_CARRIED * am_smoothstep(as[under].fightOn / 0.6f), -0.04f },
+                                                   (Vector3){ 0, 1, 0 }, as[under].bodyYaw));
+}
 /* Who is down on it, and who has hold of him; as numbers in as[], or -1. */
 static int fightMen(int *over)
 {
@@ -1585,7 +1595,7 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         float clipContact = actionContactClip[p->action];
         float segStart = ac->start, segEnd = ac->end;
         *clip = ac->clip;
-        if (p->action == GAME_ACT_PICKUP && keeper) { *clip = C_KEEPER_SCOOP; *t = fminf(0.20f + p->action_time * 1.3f, 1.6f); return; }
+        if (p->action == GAME_ACT_PICKUP && keeper && game_hand_on_ground_ball_allowed(&game, team, 0)) {      /* only there may he use his hands: anywhere else it is his boot, like the rest */ *clip = C_KEEPER_SCOOP; *t = fminf(0.20f + p->action_time * 1.3f, 1.6f); return; }
         if (p->action == GAME_ACT_CATCH && keeper && !useMeshy) { *clip = C_KEEPER_HIGH_CATCH; *t = fminf(0.55f + p->action_time * 1.05f, 1.7f); return; }
         if (p->action == GAME_ACT_FALL && clipIdx[C_RISE] >= 0 && ac->clip != C_KNOCKED_DOWN) {
             /* down, flat on the grass, and up again */
@@ -3651,6 +3661,9 @@ static void palmIt(AnimState *s, const GamePlayer *p, int team, Vector3 ball)
     moveHand(s->pose, upper[o], lower[o], hand[o], Vector3Lerp(was, want, am_smoothstep((s->leapT - 0.04f) / 0.20f) * (hit < 0.0f ? 1.0f : w)), o);
 }
 
+static void squareUp(AnimState *s, float high, float w);
+static void uprightBody(AnimState *s, float over, float roll, float twist, float eyes, float w);
+static void moveFoot(AnimState *s, int left, Vector3 to, float down, float turned, float out, float roll, const ArenaAnkleHold *ankle, float w);
 static void leapBody(AnimState *s)
 {
     int idx = (int)(s - as), side, b, nb = MODEL_BONECOUNT(model);
@@ -3672,15 +3685,31 @@ static void leapBody(AnimState *s)
             Vector3 ball = Vector3RotateByAxisAngle(Vector3Subtract(W(game.ball.x, BALL_R, game.ball.z), W(s->lastX, 0, s->lastZ)),
                                                     (Vector3){ 0, 1, 0 }, -s->bodyYaw);
             ball = Vector3Scale(ball, 1.0f / bodySize(s));
+            squareUp(s, game.scramble_held ? 0.88f : 0.80f, in);     /* knees bent and bodies in, up off his hunkers */
+            for (side = 0; side < 2; side++) moveFoot(s, side == 0, (Vector3){ side ? -0.20f : 0.20f, 0.095f, side ? -0.16f : 0.02f }, 0.0f, side ? -0.15f : 0.15f, side ? -0.12f : 0.12f, 0.0f, NULL, in);
+            uprightBody(s, game.scramble_held ? 0.42f : 0.62f, 0.10f * sinf(5.5f * game.scramble_time + 1.7f * (float)idx), 0.0f, 0.55f, in);
             for (side = 0; side < 2; side++) {
                 Vector3 S = s->pose[upper[side]].translation, was = s->pose[hand[side]].translation, want, d;
                 float arm = Vector3Distance(S, s->pose[lower[side]].translation) + Vector3Distance(s->pose[lower[side]].translation, was), len;
                 float tug = 0.05f * sinf(9.0f * game.scramble_time + 2.3f * (float)idx + (side ? 1.4f : 0.0f));
-                want = Vector3Add(ball, (Vector3){ (side ? -0.13f : 0.13f) + tug, 0.07f + tug, -0.06f });
+                /* his hands are out to hold them off, never on a ball that is on the grass */
+                want = Vector3Add(ball, (Vector3){ (side ? -0.44f : 0.44f) + tug, 0.80f + tug, -0.16f });
                 d = Vector3Subtract(want, S);
                 len = Vector3Length(d);
                 if (len > arm * 0.97f) want = Vector3Add(S, Vector3Scale(d, arm * 0.97f / len));
                 moveHand(s->pose, upper[side], lower[side], hand[side], Vector3Lerp(was, want, in), side);
+            }
+            if (!game.scramble_held) {       /* it is the boot that goes in for it, one and then the other; never with a man down on it */
+                float beat = sinf(5.5f * game.scramble_time + 1.7f * (float)idx), go = in * am_smoothstep(fabsf(beat) * 1.6f - 0.35f);
+                int k = beat < 0.0f;
+                Vector3 was = s->pose[foot[k]].translation, to = Vector3Subtract(ball, (Vector3){ ball.x * 0.22f, 0.0f, 0.19f }), d;
+                float reach = 0.96f * (Vector3Distance(s->pose[thigh[k]].translation, s->pose[calf[k]].translation) + Vector3Distance(s->pose[calf[k]].translation, was)), len;
+                to.y = 0.115f;
+                to = Vector3Lerp(was, to, go);
+                d = Vector3Subtract(to, s->pose[thigh[k]].translation);
+                len = Vector3Length(d);
+                if (len > reach) to = Vector3Add(s->pose[thigh[k]].translation, Vector3Scale(d, reach / len));
+                moveFoot(s, k == 0, to, 0.10f, 0.0f, k ? -0.10f : 0.10f, 0.0f, NULL, go);
             }
             return;
         }
@@ -4573,13 +4602,13 @@ static void fightBody(AnimState *s)
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || w <= 0.0f || (s->fightRole != FIGHT_UNDER && s->fightRole != FIGHT_OVER)) return;
     p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
     under = fightMen(&over);
-    ball = Vector3Subtract(W(game.ball.x, BALL_R, game.ball.z), W(p->x + s->freeX, 0, p->z + s->freeZ));
+    ball = Vector3Subtract(fightBall(under), W(p->x + s->freeX, 0, p->z + s->freeZ));
     ball = Vector3Scale(Vector3RotateByAxisAngle(ball, (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / size);
     if (s->fightRole == FIGHT_UNDER) {
         squareUp(s, 0.48f + 0.025f * rock, w);
         for (side = 0; side < 2; side++) {      /* on his knees, his boots behind him */
             float fx = side ? -1.0f : 1.0f;
-            moveFoot(s, side == 0, (Vector3){ fx * 0.17f, 0.10f, -0.50f }, 0.95f, fx * 0.10f, fx * 0.22f, 0.0f, NULL, w);
+            moveFoot(s, side == 0, (Vector3){ fx * 0.17f, 0.075f, -0.52f }, 2.3f, fx * 0.10f, fx * 0.22f, 0.0f, NULL, w);
         }
         uprightBody(s, 1.40f + 0.05f * lag, 0.20f * rock, 0.30f * rock, 1.05f, w);
         for (side = 0; side < 2; side++) {      /* both arms round it */
@@ -4593,8 +4622,8 @@ static void fightBody(AnimState *s)
         squareUp(s, 0.56f, w);
         for (side = 0; side < 2; side++) {      /* one knee down */
             float fx = side ? -1.0f : 1.0f;
-            Vector3 foot = side == in ? (Vector3){ fx * 0.27f, 0.095f, 0.16f } : (Vector3){ fx * 0.18f, 0.13f, -0.45f };
-            moveFoot(s, side == 0, foot, side == in ? 0.0f : 0.85f, fx * 0.25f, fx * 0.25f, 0.0f, NULL, w);
+            Vector3 foot = side == in ? (Vector3){ fx * 0.27f, 0.095f, 0.16f } : (Vector3){ fx * 0.18f, 0.075f, -0.50f };
+            moveFoot(s, side == 0, foot, side == in ? 0.0f : 2.3f, fx * 0.25f, fx * 0.25f, 0.0f, NULL, w);
         }
         uprightBody(s, 1.10f + 0.07f * lag, (s->fightLeft ? -1.0f : 1.0f) * 0.14f * lag, (s->fightLeft ? -1.0f : 1.0f) * (0.15f + 0.26f * lag), 0.55f, w);
         side = in;
@@ -4916,8 +4945,7 @@ static Vector3 touchedBall(Vector3 at)
 {
     if (game.scramble_time > 0.0f && game.ball_team < 0) {      /* it goes with the two who have hold of it */
         int over, under = fightMen(&over);
-        if (under >= 0) at = Vector3Add(at, Vector3RotateByAxisAngle((Vector3){ 0.06f * fightRock(0.0f) * am_smoothstep(as[under].fightOn), 0, 0 }, (Vector3){ 0, 1, 0 }, as[under].bodyYaw));
-        return at;
+        return under >= 0 ? fightBall(under) : at;
     }
     for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
         const AnimState *s = &as[i];
@@ -6248,6 +6276,7 @@ static BcEventKind directorKind(GameEvent ev)
     case GAME_EVENT_THROW_IN:
     case GAME_EVENT_SQUARE_BALL:
     case GAME_EVENT_HAND_GOAL:
+    case GAME_EVENT_GROUND_HAND:
     case GAME_EVENT_MARK_EXPIRED:
     case GAME_EVENT_TACKLE_BEHIND:
     case GAME_EVENT_TACKLE_SHOULDER:
@@ -8085,6 +8114,7 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_KICKOUT_MARK: commentarySay(ev, "Caught clean from the kick-out - that's a mark for %s.", T); sfxPlay(SND_WHISTLE, 0.6f); break;
     case GAME_EVENT_DISSENT: commentarySay(ev, "Dissent! The free is brought forward fifty metres."); sfxPlay(SND_WHISTLE_DOUBLE, 0.8f); sfxPlay(SND_OOH, 0.6f); break;
     case GAME_EVENT_BACK_PASS: commentarySay(ev, "Back-pass to the keeper - that's a free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
+    case GAME_EVENT_GROUND_HAND: commentarySay(ev, "He put his hand on it on the ground. Free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_HAND_GOAL: commentarySay(ev, "It's in the net, but from the hand - no goal. Free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_MARK_EXPIRED: commentarySay(ev, "Fifteen seconds gone on the mark - free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_SQUARE_BALL: commentarySay(ev, "Square ball - attacker inside the small rectangle, free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;

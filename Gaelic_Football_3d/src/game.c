@@ -141,7 +141,7 @@ static void set_event(GameState *game, GameEvent event)
     case GAME_EVENT_KICKOUT_TOUCHED: case GAME_EVENT_THREE_V_THREE:
     case GAME_EVENT_PENALTY: case GAME_EVENT_TACKLE_BEHIND:
     case GAME_EVENT_TACKLE_SHOULDER: case GAME_EVENT_SQUARE_BALL:
-    case GAME_EVENT_HAND_GOAL: case GAME_EVENT_MARK_EXPIRED:
+    case GAME_EVENT_HAND_GOAL: case GAME_EVENT_MARK_EXPIRED: case GAME_EVENT_GROUND_HAND:
     case GAME_EVENT_THROW_IN_FOUL: case GAME_EVENT_ADVANTAGE_CALLBACK:
         ref->signal = GAME_SIGNAL_FREE; break;
     case GAME_EVENT_ADVANTAGE:
@@ -1343,6 +1343,12 @@ int game_palms(const GameState *game, int team, int player)
 }
 
 int game_punches(int player) { return player & 1; }
+
+int game_hand_on_ground_ball_allowed(const GameState *game, int team, int player)
+{
+    const GamePlayer *p = &game->players[team][player];
+    return player == 0 && game_in_small_rectangle(team, p->x, p->z);
+}
 
 /* Down and in to the side the keeper is not. */
 static void palm_it(GameState *game, int team, int player)
@@ -5814,7 +5820,7 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
 #define SCRAMBLE_ROUND 0.62f        /* metres they stand off the ball */
 #define SCRAMBLE_RUN 5.5f
 #define SCRAMBLE_UP_WITH_IT 0.55f   /* somebody comes up with it */
-#define SCRAMBLE_BREAKS 0.33f       /* it squirts out; otherwise the referee has seen enough */
+#define SCRAMBLE_BREAKS 0.33f       /* it squirts out; otherwise the referee has seen enough: somebody lying on it, or a hand on it on the grass */
 
 static void begin_scramble(GameState *game, int team, float x, float z, float seconds)
 {
@@ -5828,6 +5834,7 @@ static void begin_scramble(GameState *game, int team, float x, float z, float se
     game->from_kickout = 0;
     game->scramble_time = seconds;
     game->scramble_team = team;
+    game->scramble_held = 0;
     game->scramble_winner = 0;
     game->pickup_delay = seconds + 0.1f;
 }
@@ -5905,8 +5912,21 @@ static void update_scramble(GameState *game, float delta_time)
                 dz = bx / d * 0.8f - bz / d * 0.6f;
             }
             knock_ball_loose(game, 1 - had, dx, dz, 3.8f, 1.6f);
-        } else
-            award_free(game, 1 - had, game->ball.x, game->ball.z, GAME_EVENT_FREE);     /* lying on the ball */
+        } else if (game->scramble_held)
+            award_free(game, 1 - had, game->ball.x, game->ball.z, GAME_EVENT_FREE);     /* lying on the ball (4.4) */
+        else {                      /* down on the grass, and one of them puts a hand to it (4.5) */
+            int who = (int)(frand01(game) * (float)n);
+            if (who >= n) who = n - 1;
+            for (k = 0; k < n; k++, who = (who + 1) % n) {
+                const GamePlayer *p = &game->players[team[who]][in[who]];
+                if (distance_squared(p->x, p->z, game->ball.x, game->ball.z) < SCRAMBLE_NEAR * SCRAMBLE_NEAR &&
+                    !game_hand_on_ground_ball_allowed(game, team[who], in[who])) break;
+            }
+            if (k == n) { game->scramble_winner = 1 + had; game->pickup_delay = 0.0f; return; }
+            game->ground_hand_team = team[who];
+            game->ground_hand_player = in[who];
+            award_free(game, 1 - team[who], game->ball.x, game->ball.z, GAME_EVENT_GROUND_HAND);
+        }
     }
 }
 
@@ -5968,6 +5988,7 @@ static int held_carrier(GameState *game, int team, GamePlayer *carrier, float di
             begin_action(carrier, GAME_ACT_FALL);
             begin_scramble(game, team, carrier->x + carrier->facing_x * 0.35f, carrier->z + carrier->facing_z * 0.35f,
                            1.5f + 0.9f * frand01(game));
+            game->scramble_held = 1 + (int)(carrier - game->players[team]);      /* in his arms */
             game->event_team = def;
             set_event(game, GAME_EVENT_TACKLE);
         } else if (roll < 0.66f)                                    /* held on to it too long */
@@ -7719,6 +7740,7 @@ const char *game_event_text(GameEvent event)
         case GAME_EVENT_TACKLE_BEHIND: return "Free - tackle from behind";
         case GAME_EVENT_TACKLE_SHOULDER: return "Free - over the shoulder";
         case GAME_EVENT_HAND_GOAL: return "No goal - from the hand";
+        case GAME_EVENT_GROUND_HAND: return "Free - hand on the ball on the ground";
         case GAME_EVENT_MARK_EXPIRED: return "Free - too long over the mark";
         case GAME_EVENT_SQUARE_BALL: return "Free - square ball (inside small rectangle)";
         case GAME_EVENT_KEEPER_SAVE: return "Save by the goalkeeper!";

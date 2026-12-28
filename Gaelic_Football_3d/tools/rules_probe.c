@@ -18,7 +18,7 @@
 #define WIDE GAME_PITCH_WIDTH
 
 enum { STEPS, BOUNCES, KICK_OUT_ROOM, FREE_ROOM, KICK_OUT_ARC, KICK_OUT_SPOT, PENALTY_ROOM, KEEPER_LINE, SIDELINE_SPOT,
-       FORTY_FIVE_SPOT, TWICE, BACK_PASS, TWO_POINTS, HAND_GOALS, SCORE_VALUE, HALVES, THROW_IN, MARKS, CHANGES, NUMBERS, RULES };
+       FORTY_FIVE_SPOT, TWICE, BACK_PASS, TWO_POINTS, HAND_GOALS, SCORE_VALUE, HALVES, THROW_IN, MARKS, CHANGES, NUMBERS, GROUND_HAND, GROUND_CALL, RULES };
 static const char *name[RULES] = {
     "1.4 / 4.1  more than four steps", "1.4 / 4.6  two bounces running", "2.7   a man within 13 m of a kick-out",
     "2.2   a man within 13 m of a free, 45 or sideline", "2.7   own side plays a kick-out inside the arc",
@@ -26,7 +26,8 @@ static const char *name[RULES] = {
     "2.9   sideline kick from inside the field", "2.8   45 not from the 45 m line", "4.21  a set kick played twice by its taker",
     "4.34  goalkeeper takes a pass he may not", "3.1   two points given or refused wrongly", "4.13  goal from the hand",
     "3.1   a score of the wrong value", "2.14  too few men in a half for two seconds", "2.1   more than one from each side at the throw-in",
-    "2.12  mark given where there is none", "2.3   too many changes", "2.1   more than fifteen a side" };
+    "2.12  mark given where there is none", "2.3   too many changes", "2.1   more than fifteen a side",
+    "1.2   ball taken off the grass with the hands", "4.5   free for a hand on the ground ball given wrongly" };
 static long broken[RULES], seen[RULES];
 static unsigned seed_now;
 static long tick_now;
@@ -116,21 +117,45 @@ int main(int argc, char **argv)
     for (m = 0; m < matches; m++) {
         static GameState g;
         float clock = 0.0f, short_of[2] = { 0, 0 };
-        int points[2] = { 0, 0 }, goals[2] = { 0, 0 }, bounced = 0, action = 0, holder = -1, t, touched_by_mate = 0, by_defender = 0;
+        int points[2] = { 0, 0 }, goals[2] = { 0, 0 }, bounced = 0, action = 0, holder = -1, grass = 0, t, touched_by_mate = 0, by_defender = 0;
         seed_now = ((unsigned)m + 1u) * 2654435761u;
         memset(&last, 0, sizeof last);
         last.team = last.player = -1;
         start(&g, seed_now);
         throw_in(&g);
         for (tick_now = 0; tick_now < 60L * 60 * 40; tick_now++) {
-            int was_team = g.ball_team, was_event = (int)g.event, half = g.half, now;
+            int was_team = g.ball_team, was_event = (int)g.event, half = g.half, now, low, lifting, square, held, lying;
             float was_event_time = g.event_time, period = gaa_period_seconds(gaa_profile_gaelic(), g.half);
             before.pending = g.restart_pending; before.type = g.restart_type;
+            low = g.ball_team < 0 && g.ball.height <= 0.16f && !g.restart_pending;
+            if (g.restart_pending || g.ball_team >= 0) grass = 0;
+            else if (g.pickup_team < 0) grass = low || (grass && g.ball.height < 0.5f);       /* until it is kicked or bounces up again */
+            held = g.scramble_time > 0.0f ? g.scramble_held : 0; lying = g.scramble_team;
+            lifting = g.pickup_team * GAME_TEAM_SIZE + g.pickup_player;
             before.team = g.ball_team; before.player = g.ball_player; before.x = g.ball.x; before.z = g.ball.z;
             game_update_two(&g, NULL, NULL, TICK);
             if (g.shootout_active) break;           /* penalties have their own test */
             now = g.ball_team >= 0 ? g.ball_team * GAME_TEAM_SIZE + g.ball_player : -1;
             if (now != holder) { bounced = 0; action = 0; }
+            /* On the grass it is for the feet: nobody has it in his hands until he has lifted it with his boot, bar a goalkeeper
+             * in his own small rectangle. */
+            if (grass && now >= 0 && !g.restart_pending) {
+                const GamePlayer *c = &g.players[g.ball_team][g.ball_player];
+                square = g.ball_player == 0 && fabsf(c->z - WIDE * 0.5f) <= 7.0f && (g.ball_team == 0 ? c->x <= 4.5f : c->x >= LONG - 4.5f);
+                look(GROUND_HAND, lifting != now && !square);
+            }
+            /* And the whistle for it: a free against the man who did it, who was at the ball, and neither the goalkeeper in his
+             * square nor the man who went down with it. */
+            if (g.event == GAME_EVENT_GROUND_HAND && was_event != GAME_EVENT_GROUND_HAND) {
+                const GamePlayer *o = &g.players[g.ground_hand_team][g.ground_hand_player];
+                square = g.ground_hand_player == 0 && fabsf(o->z - WIDE * 0.5f) <= 7.0f && (g.ground_hand_team == 0 ? o->x <= 4.5f : o->x >= LONG - 4.5f);
+                look(GROUND_CALL, !g.restart_pending || game_restart_team(&g) != 1 - g.ground_hand_team || square || gap(o->x, o->z, before.x, before.z) > 1.6f ||
+                                  (held && lying == g.ground_hand_team && held == g.ground_hand_player + 1));
+            }
+            if (low && (int)g.event != was_event && g.event == GAME_EVENT_KEEPER_SAVE) {
+                const GamePlayer *k = &g.players[g.event_team][0];
+                look(GROUND_HAND, fabsf(k->z - WIDE * 0.5f) > 7.0f || (g.event_team == 0 ? k->x > 4.5f : k->x < LONG - 4.5f));
+            }
             if (now >= 0 && !g.restart_pending) {
                 const GamePlayer *c = &g.players[g.ball_team][g.ball_player];
                 look(STEPS, g.steps_carried > 4);
