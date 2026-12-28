@@ -31,7 +31,6 @@
 #define COVER_AHEAD 7.0f        /* m goal-side of the carrier: where the second man waits for him */
 #define COVER_FROM 22.0f        /* m he will come to do it */
 #define COVER_FROM_PRESSING 16.0f   /* they have gone high: fewer men near enough */
-#define COVER_FROM_SWEEPER 14.0f    /* they have a spare man further back already */
 #define WATCH_WITHIN 5.0f       /* m from where the ball will land */
 #define WATCH_PACE 4.5f         /* m/s: faster than this he looks where he is going */
 #define MARK_LEAD 0.8f          /* s: how early a marker drops off a man running at goal */
@@ -2630,16 +2629,15 @@ static void cover_the_carrier(GameState *game, float delta_time, const int *chas
     int def = 1 - game->ball_team, player, best = -1;
     const GamePlayer *c = &game->players[game->ball_team][game->ball_player];
     float gx = goal_x_of(game->ball_team) - c->x, gz = GAME_PITCH_WIDTH * 0.5f - c->z, goal = sqrtf(gx * gx + gz * gz);
-    float from = game->tactical_shape[def] == GAME_TACTIC_PRESS ? COVER_FROM_PRESSING :
-                 game->tactical_shape[def] == GAME_TACTIC_SWEEPER ? COVER_FROM_SWEEPER : COVER_FROM;
+    float from = game->tactical_shape[def] == GAME_TACTIC_PRESS ? COVER_FROM_PRESSING : COVER_FROM;
     float x, z, nearest = from * from;
     if (goal < 30.0f) return;               /* the backs have it from here */
+    if (game->tactical_shape[def] == GAME_TACTIC_SWEEPER) return;       /* their spare man is the cover, further back */
     x = c->x + c->vel_x * 0.6f + gx / goal * COVER_AHEAD;
     z = c->z + c->vel_z * 0.6f + gz / goal * COVER_AHEAD;
     for (player = 4; player <= 11; player++) {
         float d;
         if (!ai_free(game, def, player, chasers)) continue;
-        if (game->tactical_shape[def] == GAME_TACTIC_SWEEPER && player == 5) continue;      /* he has his own job */
         d = distance_squared(game->players[def][player].x, game->players[def][player].z, x, z);
         if (d < nearest) { nearest = d; best = player; }
     }
@@ -3909,7 +3907,7 @@ static void update_formation(GameState *game, float delta_time, const int *chase
                     /* Two-man inside line: wide, and working back towards the play. (#11 holds his place: when he dropped into
                      * midfield nobody went with him, and once passes were struck the shape won 264-111.) Standing on a fixed
                      * 21 m spot left them free whatever the ball did, and the shape won two games to one. */
-                    tx -= dir * 9.0f;
+                    tx -= dir * 14.0f;
                     tz = team == 0
                         ? (player == 12 ? 25.0f : GAME_PITCH_WIDTH - 25.0f)
                         : (player == 12 ? GAME_PITCH_WIDTH - 25.0f : 25.0f);
@@ -4037,10 +4035,10 @@ static float pass_lane(const GameState *game, int team, float x1, float z1, floa
 }
 
 /* Width in metres, at the posts, that a point attempt on the run can land in. The posts are
- * 6.5 m apart: near enough everything goes over from 20 m, about two in three from 35 m. */
+ * 6.5 m apart. In real matches 55 shots from play in 100 score (REAL_MATCH_STATS.md); at 0.21 a metre ours scored 65. */
 static float shot_spread(float distance, float pressure)
 {
-    return 1.6f + distance * 0.21f + (pressure < 2.5f ? 2.0f : 0.0f);
+    return 1.6f + distance * 0.27f + (pressure < 2.5f ? 2.5f : 0.0f);
 }
 
 /* Distance to the nearest defender inside a wide cone in front of the carrier. */
