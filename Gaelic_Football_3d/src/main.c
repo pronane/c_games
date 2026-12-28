@@ -1549,6 +1549,7 @@ enum { LIFT_NONE, LIFT_TOE, LIFT_HANDS };
 #define LIFT_ENDS 0.80f
 #define GATHER_LOW 1.55f            /* metres: a ball lower than this he takes in front of him, bending for it if it is low */
 #define GATHER_MEETS 0.13f
+#define SHIELD_SWAY (2.0f * PI / 5.0f)      /* seconds: he shifts from foot to foot over it, and the man at his back with him */
 static Vector3 ballDrawPos;
 static int shieldingIt(int team, int idx)
 {
@@ -4703,7 +4704,7 @@ static void liftBody(AnimState *s)
         w = am_smoothstep(s->ringOn);
         if (w <= 0.001f || boneFootL < 0 || boneFootR < 0) return;
         at = Vector3Scale(Vector3RotateByAxisAngle(Vector3Subtract(W(game.ball.x, BALL_R, game.ball.z), W(s->lastX, 0, s->lastZ)), (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / size);
-        sway = sinf(4.2f * game.scramble_time + 1.9f * (float)idx);
+        sway = sinf(2.0f * PI / SHIELD_SWAY * game.scramble_time + 1.9f * (float)idx);
         float shoves = game.scramble_pushed ? am_smoothstep((0.36f - game.scramble_time) / 0.20f) : 0.0f;
         int back = game.scramble_rival == pi + 1 && team == 1 - game.scramble_team && game.scramble_shield > 0;
         squareUp(s, 0.85f + 0.01f * sway, w);
@@ -4738,7 +4739,7 @@ static void liftBody(AnimState *s)
     if (s->liftKind == LIFT_HANDS) deep = Clamp((1.00f - at.y) / 0.70f, 0.0f, 0.95f);
     if (s->liftKind == LIFT_HANDS) w *= fminf(1.0f, 3.0f * deep);
     meets = s->liftKind == LIFT_TOE ? LIFT_MEETS : GATHER_MEETS;
-    sway = T < 0.0f ? sinf(5.0f * game.scramble_time) : 0.0f;
+    sway = T < 0.0f ? sinf(2.0f * PI / SHIELD_SWAY * game.scramble_time) : 0.0f;
     chest = s->cradleValid && T > 0.45f ? s->cradleCenter : (Vector3){ 0.0f, 1.10f, 0.27f };
     if (w > 0.001f) {
         float still = 1.0f - am_smoothstep((s->speed - 2.6f) / 2.4f), plant = T < 0.0f ? w : w * (s->liftKind == LIFT_TOE ? 1.0f - am_smoothstep((T - 0.30f) / 0.16f) : 0.0f);
