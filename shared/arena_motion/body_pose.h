@@ -342,6 +342,45 @@ static inline void arena_upright_body(const ArenaRig *r, ArenaBone *pose, float 
     }
 }
 
+/* ---- the eyes ---- */
+
+/* Which way he is looking, as angles: round to his left, and up. */
+static inline void arena_look_now(const ArenaRig *r, const ArenaBone *pose, float *round, float *up)
+{
+    ArenaVec3 look = arena_quat_turn(arena_v3(0, 0, 1), arena_quat_mul(pose[r->head].rotation, arena_quat_inverse(r->head_level)));
+    *round = atan2f(look.x, look.z);
+    *up = asinf(fmaxf(-1.0f, fminf(1.0f, look.y)));
+}
+/* Turn neck and head so that he looks `round` and `up`, by weight `w`. The neck does its share; he cannot look further
+ * round than ARENA_LOOK_ROUND from the way his chest faces, nor bend his head past what a neck allows. */
+#define ARENA_LOOK_ROUND 1.20f
+#define ARENA_LOOK_UP 0.65f
+#define ARENA_LOOK_DOWN 0.60f
+static inline float arena_angle_near(float a)
+{
+    while (a > ARENA_BODY_PI) a -= 2.0f * ARENA_BODY_PI;
+    while (a < -ARENA_BODY_PI) a += 2.0f * ARENA_BODY_PI;
+    return a;
+}
+static inline void arena_look_toward(const ArenaRig *r, ArenaBone *pose, int chest, float round, float up, float w)
+{
+    ArenaVec3 front;
+    float face, now, high, by, lift;
+    if (w <= 0.0f || r->head < 0 || r->neck < 0 || chest < 0) return;
+    front = arena_quat_turn(arena_v3(0, 0, 1), arena_quat_mul(pose[chest].rotation, arena_quat_inverse(r->tall[chest].rotation)));
+    face = atan2f(front.x, front.z);
+    round = face + fmaxf(-ARENA_LOOK_ROUND, fminf(ARENA_LOOK_ROUND, arena_angle_near(round - face)));
+    up = fmaxf(-ARENA_LOOK_DOWN, fminf(ARENA_LOOK_UP, up));
+    arena_look_now(r, pose, &now, &high);
+    by = arena_angle_near(round - now) * w;
+    lift = (up - high) * w;
+    arena_turn_from(r, pose, r->neck, arena_quat_about(arena_v3(0, 1, 0), 0.45f * by));
+    arena_turn_from(r, pose, r->head, arena_quat_about(arena_v3(0, 1, 0), 0.55f * by));
+    arena_look_now(r, pose, &now, &high);       /* and then up or down, about the line across his face */
+    arena_turn_from(r, pose, r->neck, arena_quat_about(arena_v3(cosf(now), 0, -sinf(now)), -0.40f * lift));
+    arena_turn_from(r, pose, r->head, arena_quat_about(arena_v3(cosf(now), 0, -sinf(now)), -0.60f * lift));
+}
+
 /* ---- a free hand trails behind its wrist ---- */
 typedef struct ArenaWrist { ArenaVec3 was, pull; } ArenaWrist;
 
