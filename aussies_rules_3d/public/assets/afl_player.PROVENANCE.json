@@ -1,7 +1,7 @@
 {
   "asset": "afl_player.glb",
-  "size_mb": 19.44,
-  "sha256": "fb4bf402c89617fada7e27a26d5b956821be49b1af640f41d942b807eff32c26",
+  "size_mb": 19.38,
+  "sha256": "2fbaed1cdfafe468222b52f89d731736b68928fe87f34b3004a4b09ea4ea1f1a",
   "nodes": 212,
   "meshes": 150,
   "materials": 63,

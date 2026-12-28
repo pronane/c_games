@@ -33,7 +33,6 @@ sys.path.insert(0, str(SF))
 from sforge import gamemesh as GM  # noqa: E402
 from sforge import gltfread as GR  # noqa: E402
 from sforge import herofit as HF  # noqa: E402
-from sforge.bindconform import minrot  # noqa: E402
 
 HEROES = SF / "library_owned" / "src" / "meshy" / "hero"
 # the first five are shared with Gaelic football; the others were made for this game, sleeveless from the start
@@ -88,7 +87,10 @@ def cut_guernsey(h, v):
     rim = neck[1] + 0.052 - 0.066 * np.clip(np.cos(turn), 0, 1) ** 1.5
     if LOOKS[v][0] == "aussie":                               # their collars stand higher at the back
         rim = rim + 0.034 * np.clip(-np.cos(turn), 0, 1) ** 0.5
-    top = np.minimum((0.40 - arm) * 0.35, HF._smooth(h.F, n, rim - y, 4))
+    # the shoulders are nearly level next to the neck, so height alone gives a ragged edge there: count distance out too
+    out = np.hypot(x - neck[0], (z - neck[2]) * 0.9)
+    line = 0.75 * (rim - y) + 0.5 * (out - 0.10)
+    top = np.minimum((0.40 - HF._smooth(h.F, n, arm, 12)) * 0.35, HF._smooth(h.F, n, line, 6))
     # the shorts end where their cloth does: the lowest point of the wide part of the thigh
     r, g, b = h.RGB.T
     cloth = ((np.abs(g - b) < 0.06) & (np.abs(r - g) < 0.10) & (h.RGB.max(1) > 0.5)) | ((r > 0.55) & (np.abs(g - b) < 0.08) & (r - g > 0.12))
@@ -221,40 +223,6 @@ def shave_sleeves(h):
     h.N = GM.vertex_normals(h.V, h.F)
 
 
-def fit_fingers(P, N, lab, J, heads, s):
-    """Carry each finger, segment by segment, onto the game's finger joints.  -> (V, N, finger weights by joint)"""
-    V, M, W = P.copy(), N.copy(), {}
-    ramp = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))  # noqa: E731
-    for d, f in enumerate(FINGERS):
-        m = np.nonzero(lab == d)[0]
-        if not len(m):
-            continue
-        T = [heads[f"{f}_0{k}_{s}"] for k in (1, 2, 3)]
-        T.append(T[2] + (T[2] - T[1]) * 0.9)
-        S = J[d]
-        axis = (S[3] - S[0]) / np.linalg.norm(S[3] - S[0])
-        t = (P[m] - S[0]) @ axis
-        cuts = [(S[k] - S[0]) @ axis for k in range(3)]
-        on = [np.ones(len(m))] + [ramp((t - c + 0.006) / 0.012) for c in cuts[1:]] + [np.zeros(len(m))]
-        base = ramp((t + 0.012) / 0.024)                      # the knuckle blends into the palm
-        X, Y = np.zeros((len(m), 3)), np.zeros((len(m), 3))
-        for k in range(3):
-            w = (on[k] - on[k + 1])[:, None]
-            a, b = S[k + 1] - S[k], T[k + 1] - T[k]
-            u = a / np.linalg.norm(a)
-            R = minrot(a, b)
-            A = R @ (np.eye(3) + (np.linalg.norm(b) / np.linalg.norm(a) - 1) * np.outer(u, u))
-            X += w * ((P[m] - S[k]) @ A.T + T[k])
-            Y += w * (N[m] @ R.T)
-            full = np.zeros(len(P))
-            full[m] = w[:, 0] * base
-            W[f"{f}_0{k + 1}_{s}"] = full
-        V[m] = P[m] * (1 - base[:, None]) + X * base[:, None]
-        M[m] = N[m] * (1 - base[:, None]) + Y * base[:, None]
-    M /= np.maximum(np.linalg.norm(M, axis=1, keepdims=True), 1e-9)
-    return V, M, W
-
-
 def jersey_uv(V, F, top, hem):
     """Guernsey atlas layout (src/render/guernsey.ts): front panel u 0-.5, back panel u .5-1, both v 0-.5 from the
     shoulder down.  Vertices on the side seams are doubled so each panel keeps its own edge."""
@@ -294,7 +262,7 @@ def build_hero(v, names, heads):
     paint_skin(h, st, sport == "aussie", 0.105 if v == 5 else 0.0)  # v5 has a dark collar
     black_boots(h, st)
     bind = herofit_bind(heads)
-    pose = HF.Conform(h, st, bind)
+    pose = HF.Conform(h, st, bind, natural_neck=True)
     hi = {b: i for i, b in enumerate(h.bones)}
     ix = {n: i for i, n in enumerate(names)}
     # tell the fingers apart once, on the full surface: the lower levels have too few hand vertices to do it
@@ -312,12 +280,9 @@ def build_hero(v, names, heads):
         d /= np.linalg.norm(d)
         normal = HF.palm_normal(fV, inh, wrist, d, np.array([x, 0, 0.2]))
         lab, J = HF.find_fingers(fV, fF, inh, wrist, d, normal, np.array([0, 0, 1.0]))
-        # turn the open hand onto the game's hand before the fingers: knuckles to knuckles
-        src = np.stack([J[k, 0] for k in range(1, 5)]) - wrist
-        dst = np.stack([heads[f"{f}_01_{s}"] for f in FINGERS[1:]]) - wrist
-        U, _, Vt = np.linalg.svd(src.T @ dst)
-        R = (U @ np.diag([1, 1, np.sign(np.linalg.det(U @ Vt))]) @ Vt).T
-        hands[s] = (S, wrist, lab, (J - wrist) @ R.T + wrist, R)
+        T = np.array([[heads[f"{f}_0{k}_{s}"] for k in (1, 2, 3)] for f in FINGERS])
+        nV, _, nW = HF.natural_hand(fV, fV, lab, J, wrist, d, normal, np.array([0, 0, 1.0]), T, fF, soften=6)
+        hands[s] = (S, nV - fV, nW)
     levels = []
     for tris, res in LEVELS:
         parts = [HF.reduce_region(st, r, n, 0.55 if r == HF.SKIN else None) for r, n in zip(REGIONS, tris)]
@@ -327,12 +292,15 @@ def build_hero(v, names, heads):
             p.V, p.N = pose(p.V, p.N, p.W)
         skin = parts[0]
         fw = {}
-        for s, (S, wrist, lab, J, R) in hands.items():
+        for s, (S, move, more) in hands.items():              # worked out on the full surface, read off at every level
             w = (skin.W[:, hi[S + "Hand"]] + skin.W[:, hi[S + "HandMiddle4"]])[:, None]
-            skin.V = skin.V * (1 - w) + ((skin.V - wrist) @ R.T + wrist) * w
-            skin.N = skin.N * (1 - w) + (skin.N @ R.T) * w
-            skin.V, skin.N, more = fit_fingers(skin.V, skin.N, lab[of], J, heads, s)
-            fw.update({k: (q, "hand_" + s) for k, q in more.items()})
+            skin.V = skin.V + move[of] * w
+            fw.update({f"{FINGERS[k]}_0{i + 1}_{s}": (q[of], "hand_" + s) for (k, i), q in more.items()})
+        turned = (skin.W[:, [hi[S + b] for S in ("Left", "Right") for b in ("Hand", "HandMiddle4")]].sum(1) > 0.05)
+        # points doubled along texture seams must share one normal, or the seams show as creases
+        same = np.unique(np.round(skin.V, 5), axis=0, return_inverse=True)[1].ravel()
+        first = np.unique(same, return_index=True)[1]
+        skin.N[turned] = GM.vertex_normals(skin.V[first], same[skin.F])[same][turned]
         for p in parts:
             G = np.zeros((len(p.V), len(names)))
             for b, i in hi.items():
