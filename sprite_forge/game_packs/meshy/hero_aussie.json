@@ -1,0 +1,78 @@
+{
+ "sport": "aussie",
+ "issue": "https://github.com/pronane/c_games/issues/830",
+ "notes": "Meshy Text to 3D for fictional Australian rules footballers (AI-generated, not a scan). Five more bodies and faces beside the five shared with Gaelic, asked for by the owner on 28 December 2026 (5 players, no more than 200 credits). Same pipeline as hero_gaelic.json. Generated in a true sleeveless guernsey, so no sleeve has to be taken off afterwards, and in plain white, because the game paints every club's kit at run time.",
+ "settings": {
+  "ai_model": "latest",
+  "pose_mode": "a-pose",
+  "geometry_resolution": "4k",
+  "should_remesh": true,
+  "topology": "quad",
+  "target_polycount": 60000,
+  "enable_pbr": true,
+  "texture_resolution": "4k",
+  "target_formats": [
+   "glb",
+   "fbx"
+  ],
+  "moderation": true,
+  "rig": {
+   "height_meters": 1.82,
+   "skeleton_template": "mixamo",
+   "include_fingers": false,
+   "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
+  },
+  "kit_clean": {
+   "jersey_white": {
+    "hex": "#eeeeec",
+    "inpaint": false
+   }
+  }
+ },
+ "credits_estimate": {
+  "preview": 20,
+  "refine": 10,
+  "rig": 5,
+  "note": "Estimate. The Gaelic heroes with the same settings recorded 40 credits each, so allow 40."
+ },
+ "base": {
+  "prompt": "One full-body, original fictional adult Australian rules footballer, age 21-33, with a distinctive invented face that does not resemble any real person. {identity} Neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Close-fitting blank sleeveless guernsey with a round neck, shoulders and arms completely bare, short blank shorts well above the knee, plain socks, plain boots. No ball; no text, numbers, jewelry, tattoos, tape or props. A single complete human with coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, deformation-friendly loops at shoulders, elbows, hips and knees. Full figure in frame.",
+  "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, {identity_texture} Completely blank kit: solid plain white sleeveless guernsey, solid plain white shorts, solid plain white socks, plain matte black boots. No trim, stripes or collars in any colour. Nothing is printed, stitched or embroidered anywhere. Bare arms and shoulders in one even skin tone, no sleeves, armbands or wristbands. Separate clean material regions for skin, hair, eyes, guernsey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows."
+ },
+ "identities": {
+  "v5": {
+   "identity": "Very tall ruckman, long limbs, broad shoulders, short curly dark-brown hair.",
+   "identity_texture": "realistic short curly dark-brown hair and a trimmed dark beard, fair skin, brown eyes."
+  },
+  "v6": {
+   "identity": "Big strong key forward, thick chest and arms, short blond hair.",
+   "identity_texture": "realistic short sandy-blond hair and a moustache, lightly tanned skin, blue eyes."
+  },
+  "v7": {
+   "identity": "Small quick forward, slight wiry build, short tight curly black hair.",
+   "identity_texture": "realistic short tight curly black hair, clean-shaven, deep brown skin tone, dark brown eyes."
+  },
+  "v8": {
+   "identity": "Lean running midfielder, narrow waist, medium-length brown hair swept back.",
+   "identity_texture": "realistic medium-length swept-back brown hair, light stubble, fair tanned skin, green eyes."
+  },
+  "v9": {
+   "identity": "Solid inside midfielder, stocky, powerful legs, shaved head.",
+   "identity_texture": "realistic shaved head with faint dark stubble and a short dark beard, warm brown skin tone, dark eyes."
+  }
+ },
+ "rules": {
+  "no_real_likeness": true,
+  "variants_change_only": [
+   "face",
+   "hair",
+   "skin tone",
+   "build"
+  ],
+  "never": [
+   "real person's photo, name or likeness",
+   "real club, county or team reference",
+   "logos, crests, sponsors"
+  ]
+ }
+}
