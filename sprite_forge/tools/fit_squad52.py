@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fit the stored Meshy footballers to the 52-joint skeleton and store the result as Sprite Forge assets.
 
-    python tools/fit_squad52.py                      # all eleven
+    python tools/fit_squad52.py                      # all fifteen
     python tools/fit_squad52.py --only gaelic_v0     # one
 
 Reads  library_owned/src/meshy/hero/{gaelic,hurling}/v*/rigged.glb  (generated, fictional, owned).
@@ -26,6 +26,7 @@ RIG = os.path.join(OUT, "rig.glb")
 PLAYERS = {
     "gaelic_v0": SQ.Fit(sock_top=0.455), "gaelic_v1": SQ.Fit(sock_top=0.36), "gaelic_v2": SQ.Fit(sock_top=0.42),
     "gaelic_v3": SQ.Fit(sock_top=0.46), "gaelic_v4": SQ.Fit(sock_top=0.34),
+    "gaelic_v5": SQ.Fit(sock_top=0.44), "gaelic_v6": SQ.Fit(sock_top=0.40), "gaelic_v7": SQ.Fit(sock_top=0.38), "gaelic_v8": SQ.Fit(sock_top=0.45),
     "hurling_v0": SQ.Fit(sock_top=0.37), "hurling_v1": SQ.Fit(sock_top=0.45), "hurling_v2": SQ.Fit(sock_top=0.46),
     "hurling_v3": SQ.Fit(sock_top=0.43, waist=-0.012), "hurling_v4": SQ.Fit(sock_top=0.40), "hurling_v5": SQ.Fit(sock_top=0.44)}
 
