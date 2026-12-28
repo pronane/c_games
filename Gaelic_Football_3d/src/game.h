@@ -454,6 +454,7 @@ typedef struct GameState {
     int scramble_rival;     /* 1 + the man at his back, 0 nobody */
     float scramble_roll;    /* 1 + how it is going to end, settled just before it does; 0 not yet */
     int scramble_pushed;    /* and that is with the man at his back pushing him, or both arms round him */
+    int touched_by;         /* 1 + the man (team * 15 + number) who has it and has soloed or bounced it since he got it */
     int ball_bounced;       /* since somebody last had it: 1 it has bounced, 2 and come up clear of the grass */
     int scramble_winner;    /* once it is over: 1 + the side that comes up with it, 0 nobody */
     float team_tackle_time[2];

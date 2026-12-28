@@ -2865,6 +2865,10 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             } else if (shot >= 0 && game.ball.in_flight) {
                 ball = Vector3RotateByAxisAngle((Vector3){ game.ball.x - p->x, 0, game.ball.z - p->z }, (Vector3){ 0, 1, 0 }, -toward);
                 fprintf(f, "[%.6g,%.6g,%.6g]", ball.x, game.ball.height, ball.z);
+            } else if (shot >= 0 && s->saveOn && !s->saveGot && fabsf(now) < 0.6f * dt) {        /* on his palms */
+                ball = Vector3Add((Vector3){ s->freeX, 0, s->freeZ }, Vector3RotateByAxisAngle(Vector3Scale(s->saveBall, bodySize(s)), (Vector3){ 0, 1, 0 }, s->bodyYaw));
+                ball = Vector3RotateByAxisAngle(ball, (Vector3){ 0, 1, 0 }, -toward);
+                fprintf(f, "[%.6g,%.6g,%.6g]", ball.x, ball.y, ball.z);
             } else if (block && s->blockOn > 0.0f && fabsf(now) < 0.6f * dt) {        /* on his palms */
                 ball = Vector3RotateByAxisAngle(Vector3Subtract(s->blockAt, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -toward);
                 fprintf(f, "[%.6g,%.6g,%.6g]", ball.x, ball.y, ball.z);
