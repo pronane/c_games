@@ -71,6 +71,9 @@ player and foot, frame by frame.
   `gf_dive_high_left|right`; and `gf_block_kick`, a kick blocked on the palms with both arms out straight. The full Gaelic
   pack plays the catches, the low save, the low dives and the block first. `tools/test_gaelic_moves.py` checks that both
   hands get to the ball in each.
+* A hand to it at the posts: `gf_palm_goal` (open palm) and `gf_punch_goal` (closed fist), up on the run with the ball
+  coming across. And two men fighting for a ball on the ground: `gf_wrestle_under` and `gf_wrestle_over`, both loops on
+  one clock. Start them together, with the second man half a metre to the side of the ball.
 * `tools/check_motion.py` knows a low save (`save_low` in the name) and a blocked kick (`block_kick`): the body comes
   down with both hands low, together and in front. Every other save, catch and block still has to bring the hands up.
 

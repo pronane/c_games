@@ -38,7 +38,7 @@ def record(move):
     return json.load(open(os.path.join(OWNED, f"gf_{move}.json"), encoding="utf-8"))
 
 
-check("twenty-one moves", len(MOVES) == 21, ", ".join(MOVES))
+check("twenty-five moves", len(MOVES) == 25, ", ".join(MOVES))
 for m in MOVES:
     bad = validate_licence(record(m)["licence"])
     check(f"gf_{m} has its licence", not bad, str(bad) if bad else "")
@@ -47,7 +47,7 @@ r = subprocess.run([sys.executable, os.path.join(HERE, "check_motion.py")] + [os
 check("all pass check_motion", r.returncode == 0, r.stdout.strip().splitlines()[-1])
 
 for m in MOVES:
-    if m == "keeper_set":
+    if m == "keeper_set" or m.startswith("wrestle"):
         continue
     rec = record(m)
     at = next(iter(rec["events"].values()))
@@ -60,6 +60,16 @@ for m in MOVES:
         off = [float(np.linalg.norm(world[h][:3, 3] - np.array(met[1:]))) for h in ("hand_L", "hand_R")]
         check(f"gf_{m}: both hands on the ball", max(off) < 0.36, f"wrists {off[0]:.2f} and {off[1]:.2f} m from it")
     if m == "block_kick":
+        continue
+    if m.endswith("_goal"):     # one hand to it, up in the air, and the other well away
+        from sforge import rig
+        met = ball[-1]
+        world = rig.evaluate(min(rec["keys"], key=lambda k: abs(k[0] - at))[1]).world
+        left, right = (float(np.linalg.norm(world[h][:3, 3] - np.array(met[1:]))) for h in ("hand_L", "hand_R"))
+        check(f"gf_{m}: his right hand meets it and the other does not", right < 0.36 and left > 0.7, f"wrists {right:.2f} and {left:.2f} m from it")
+        check(f"gf_{m}: above his head, off the ground", met[2] > float(world["head"][1, 3]) and min(world[f][1, 3] for f in ("foot_L", "foot_R")) > 0.25,
+              f"ball {met[2]:.2f} m up")
+        check(f"gf_{m}: the ball comes across to him", abs(ball[0][1]) > 3 and abs(met[1]) < 0.6, f"from {abs(ball[0][1]):.1f} m to the side")
         continue
     if m.startswith(("save", "dive")):
         close = min(ball, key=lambda b: abs(b[0] - at * rec["duration"]))
@@ -102,12 +112,14 @@ for left, right in (("free_left", "free_right"), ("free_ground_left", "free_grou
           f"left {al:.0f} v {ar:.0f}, right {br:.0f} v {bl:.0f} degrees")
     check(f"gf_{left} and gf_{right} are the same length", a["duration"] == b["duration"] and a["events"] == b["events"])
 
+under, over = record("wrestle_under"), record("wrestle_over")
+check("the two in the wrestle are on one clock", under["duration"] == over["duration"] and under["loop"] and over["loop"])
 pack = {m["name"]: m for m in json.load(open(os.path.join(ROOT, "game_packs", "gaelic_full.json"), encoding="utf-8"))["moves"]}
 for move, clip in {"hand_pass": "gf_hand_pass_right", "kick_from_hand_long": "gf_punt_right", "free_from_hand": "gf_free_right",
                    "kickout_long": "gf_kickout_tee", "free_from_ground": "gf_free_ground_right", "shoot_goal": "gf_low_shot_right",
                    "goalkeeper_save": "gf_save_catch", "goalkeeper_dive_left": "gf_dive_low_left", "goalkeeper_dive_right": "gf_dive_low_right",
                    "gk_catch_high": "gf_save_high", "gk_ready": "gf_keeper_set",
-                   "gk_low_save": "gf_save_low", "block_down": "gf_block_kick"}.items():
+                   "gk_low_save": "gf_save_low", "block_down": "gf_block_kick", "fist_shoot": "gf_punch_goal"}.items():
     check(f"the Gaelic pack's {move} plays {clip}", pack[move]["prefer"][0] == clip and motionlib.has_move(clip))
 
 print("\n%s" % ("all passed" if not failed else f"{failed} failed"))
