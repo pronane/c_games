@@ -1,0 +1,86 @@
+{
+ "sport": "soccer",
+ "issue": "https://github.com/pronane/c_games/issues/758",
+ "notes": "Meshy Text to 3D for fictional soccer players (AI-generated, not a scan). Same pipeline as hero_gaelic.json. Kit: plain white shirt, shorts and socks with no trim, because the game colours the kits itself; shorts loose and near the knee, as in the owner's reference clips.",
+ "settings": {
+  "ai_model": "latest",
+  "pose_mode": "a-pose",
+  "geometry_resolution": "4k",
+  "should_remesh": true,
+  "topology": "quad",
+  "target_polycount": 60000,
+  "enable_pbr": true,
+  "texture_resolution": "4k",
+  "target_formats": [
+   "glb",
+   "fbx"
+  ],
+  "moderation": true,
+  "rig": {
+   "height_meters": 1.82,
+   "skeleton_template": "mixamo",
+   "include_fingers": false,
+   "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
+  },
+  "kit_clean": {
+   "jersey_white": {
+    "hex": "#eeeeec",
+    "inpaint": false
+   },
+   "shorts_grey": {
+    "hex": "#808080",
+    "inpaint": false
+   }
+  }
+ },
+ "credits_estimate": {
+  "preview": 20,
+  "refine": 15,
+  "rig": 5,
+  "note": "The first eleven heroes consumed 40 credits each (provenance), 5 more than Meshy's sample values."
+ },
+ "base": {
+  "prompt": "One full-body, original fictional adult professional soccer player, age 20-32, athletic, natural proportions, with an invented face that does not resemble any real person. {identity} Neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat. Smooth fitted short-sleeved blank jersey with a round neck, worn outside loose blank shorts ending just above the knee, plain knee-high socks, plain low-cut boots. No ball, text, numbers, jewelry, tattoos or props. One complete human, coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, clean loops at the joints. Full figure in frame.",
+  "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, {identity_texture} Completely blank kit: a solid white jersey, solid plain mid-grey shorts, solid white socks, boots plain matte black; no trim, bands or stripes. Nothing is printed, stitched or embroidered anywhere on the kit or boots. Separate clean material regions for skin, hair, eyes, jersey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows."
+ },
+ "identities": {
+  "v0": {
+   "identity": "Short dark-brown textured crop with a mid fade, lean sprinter's build.",
+   "identity_texture": "realistic short dark-brown textured crop with faded sides, light olive skin, clean-shaven, brown eyes."
+  },
+  "v1": {
+   "identity": "Short black twists with faded sides, tall powerful build.",
+   "identity_texture": "realistic short black twists with faded sides, deep dark brown skin, clean-shaven, dark brown eyes."
+  },
+  "v2": {
+   "identity": "Short blond side-parted hair, tall rangy build.",
+   "identity_texture": "realistic short blond side-parted hair, fair skin, clean-shaven, blue eyes."
+  },
+  "v3": {
+   "identity": "Close-cropped black hair, compact muscular build.",
+   "identity_texture": "realistic close-cropped black hair, brown skin, clean-shaven, dark brown eyes."
+  },
+  "v4": {
+   "identity": "Short straight black hair, slim athletic build.",
+   "identity_texture": "realistic short straight black hair, light East Asian skin tone, clean-shaven, dark brown eyes."
+  },
+  "v5": {
+   "identity": "Medium-length wavy brown hair tucked behind the ears, athletic build.",
+   "identity_texture": "realistic medium-length wavy brown hair, tanned skin, short neat stubble, hazel eyes."
+  }
+ },
+ "rules": {
+  "no_real_likeness": true,
+  "variants_change_only": [
+   "face",
+   "hair",
+   "skin tone",
+   "build"
+  ],
+  "never": [
+   "real person's photo, name or likeness",
+   "real club, county or team reference",
+   "logos, crests, sponsors"
+  ]
+ }
+}
