@@ -6017,6 +6017,11 @@ static void update_scramble(GameState *game, float delta_time)
             float side = (p->x - s->x) * s->facing_z - (p->z - s->z) * s->facing_x >= 0.0f ? 0.18f : -0.18f;
             wx = (s->x - s->facing_x * SHIELD_BACK + s->facing_z * side - p->x) * 5.0f;
             wz = (s->z - s->facing_z * SHIELD_BACK - s->facing_x * side - p->z) * 5.0f;
+            if (bx * s->facing_x + bz * s->facing_z > -0.30f) {     /* from in front he has to go round him, not over the ball */
+                side = side > 0.0f ? 1.15f : -1.15f;
+                wx = (game->ball.x + s->facing_z * side - s->facing_x * 0.55f - p->x) * 5.0f;
+                wz = (game->ball.z - s->facing_x * side - s->facing_z * 0.55f - p->z) * 5.0f;
+            }
         }
         else if (!game->scramble_held && game->scramble_shield) {      /* nobody goes through the man bent over it: round to one side of him */
             const GamePlayer *s = &game->players[game->scramble_team][game->scramble_shield - 1];
@@ -6025,6 +6030,11 @@ static void update_scramble(GameState *game, float delta_time)
                 wx = (game->ball.x + (s->facing_z * side * 0.95f - s->facing_x * 0.30f) * round - p->x) * 5.0f;
                 wz = (game->ball.z + (-s->facing_x * side * 0.95f - s->facing_z * 0.30f) * round - p->z) * 5.0f;
             }
+        }
+        sp = sqrtf(wx * wx + wz * wz);
+        if (!game->scramble_held && sp > sqrtf(1.6f * sp) + 0.3f) {      /* he can pull up in the ground he has left */
+            float slow = (sqrtf(1.6f * sp) + 0.3f) / sp;
+            wx *= slow; wz *= slow;
         }
         for (t = 0; t < 2; t++)
             for (i = 0; i < GAME_TEAM_SIZE; i++) {      /* shoulder room */
