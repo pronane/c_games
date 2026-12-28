@@ -1,0 +1,57 @@
+{
+ "sport": "soccer",
+ "notes": "Eye centres (x, x, y) and chin (y) in the front face panel of each review_sheet.png, read off by eye.",
+ "marks": {
+  "v0": {
+   "eye_px": [
+    1463,
+    1554,
+    237
+   ],
+   "chin_px": 407
+  },
+  "v1": {
+   "eye_px": [
+    1460,
+    1556,
+    243
+   ],
+   "chin_px": 412,
+   "short": false
+  },
+  "v2": {
+   "eye_px": [
+    1465,
+    1555,
+    240
+   ],
+   "chin_px": 410
+  },
+  "v3": {
+   "eye_px": [
+    1462,
+    1555,
+    232
+   ],
+   "chin_px": 405
+  },
+  "v4": {
+   "eye_px": [
+    1458,
+    1553,
+    245
+   ],
+   "chin_px": 417,
+   "short": false
+  },
+  "v5": {
+   "eye_px": [
+    1459,
+    1551,
+    238
+   ],
+   "chin_px": 407,
+   "short": false
+  }
+ }
+}
