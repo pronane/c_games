@@ -12,22 +12,22 @@ Real figures are senior inter-county, 2026 season, 92 games [1], unless marked. 
 
 | | Real | Ours before | Ours now | |
 |---|---|---|---|---|
-| Puck-outs that go long | 55.4% | 9.9% | 55.2% | right |
-| Puck-outs that go short | 36.4% | 46.8% | 33.0% | close |
-| Own puck-outs kept, all | 70.7% | 81.4% | 64.1% | a little low |
-| Own long puck-outs kept | 50.4% | 46.5% | 53.7% | right |
-| Scored after keeping a long one | 44.0% | 39.1% | 49.9% | a little high |
-| Scored after keeping a short one | 24.2% | 42.0% | 32.3% | nearer, still a little easy |
-| Shots that score | 60.2% | 61.7% | 70.0% | too high |
-| Open-play shots that score | 54.9% | 59.7% | 64.9% | a little high |
-| Frees: possessions that win one | about 18% | 2.3% | 19.5% | right |
-| Shots from placed balls | 26.5% | 0.8% | 12.5% | nearer |
-| Passes struck with the hurley | 63% | 12.6% | 66.7% | right |
+| Puck-outs that go long | 55.4% | 9.9% | 54.0% | right |
+| Puck-outs that go short | 36.4% | 46.8% | 34.7% | right |
+| Own puck-outs kept, all | 70.7% | 81.4% | 64.5% | a little low |
+| Own long puck-outs kept | 50.4% | 46.5% | 53.6% | right |
+| Scored after keeping a long one | 44.0% | 39.1% | 40.7% | close |
+| Scored after keeping a short one | 24.2% | 42.0% | 29.5% | nearer |
+| Shots that score | 60.2% | 61.7% | 61.6% | right |
+| Open-play shots that score | 54.9% | 59.7% | 55.9% | right |
+| Frees: possessions that win one | about 18% | 2.3% | 19.8% | right |
+| Shots from placed balls | 26.5% | 0.8% | 12.6% | nearer |
+| Passes struck with the hurley | 63% | 12.6% | 66.5% | right |
 | Passes in a possession | 1.87 | 2.73 | 1.81 | right |
-| Possessions that end in a shot | about 53% | 72.2% | 59.2% | close |
-| Goals as a share of scores | about 7% | 10.5% | 10.9% | a little high |
-| Metres a minute, by line [2] | 98 to 125 | 242 to 290 | 153 to 212 | nearer, still about half as far again |
-| Top speed [2] | about 31 km/h | about 32 km/h | 32.4 to 32.9 km/h | close |
+| Possessions that end in a shot | about 53% | 72.2% | 58.5% | close |
+| Goals as a share of scores | about 7% | 10.5% | 11.5% | a little high |
+| Metres a minute, by line [2] | 98 to 125 | 242 to 290 | 153 to 211 | nearer, still about half as far again |
+| Top speed [2] | about 31 km/h | about 32 km/h | 32.4 to 33.0 km/h | close |
 
 "About" marks a figure worked out from the report's own averages: possessions 145 a game for both teams, 77 shots, 25.9 frees, 3.06 goals. Top speed was first given here as 39.6 km/h: the report was counting men being set on their spots at restarts. Short, medium and long are not given in metres in the report. We read short as inside the 45 m line and long as past the 65 m line.
 
@@ -63,7 +63,7 @@ Rucks fell from 18.5 a game in January 2026 to 6.3 in July [1], so summer hurlin
 2. **Struck passes.** Done on 26 December, agreed by the owner. He strikes one more often than not when it is on, 14 m or more. Passes under that still go by hand. Struck passes kept went up, from 66% to 78%: nobody running to meet a hard-hit ball could catch it, and now they can.
 3. **Pace.** Done in part on 25 December: men more than about 35 m from the ball now jog, and those by it or under its flight still go flat out. Running fell by a quarter, and running over 17 km/h by over half in the full lines. Again on 28 December, agreed by the owner: a man off the ball eases right down when the other side has it or nobody does, and nobody sprints to a dead ball. The side with the ball keeps moving. When its men jogged too, they hung back as free men in midfield and everything got easier to score from. Midfielders still run furthest over the real figure.
 4. **Building from a short puck-out.** Done in part on 28 December, agreed by the owner: scored from 32% of the time, was 37%, real 24%. The side without the ball drops off to get men behind it while it is in the other half, and a second man fills the gap goal-side of the carrier. Struck passes kept fell from 78% to 75% with it. Players go for goal only from in front now, and take the point from a tighter angle, which keeps goals at about two a match.
-5. **Shots go over too often**: 70% score, real 60%. Making them wilder would cost about two points a match, so ask the owner first.
+5. **Shooting.** Done on 28 December, asked for by the owner: 56% of shots from play score (real 55), 75% of placed balls (real 75). That costs two points a match, about 15 now where there were 17 or 18. It also brought scores from puck-outs, short and long, nearer the real rates. A player's own shots still go where he aims them.
 
 ## Sources
 

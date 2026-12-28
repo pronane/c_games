@@ -2748,6 +2748,29 @@ static void test_the_side_without_the_ball_gets_behind_it(void)
     assert(cover / cover_n > 0.145);
 }
 
+/* The owner asked on 28 Dec 2026 for shooting as hard as in real matches. Counted here as scores against wides. */
+static void test_shooting_is_as_hard_as_a_real_match(void)
+{
+    int scores = 0, wides = 0;
+    for (int seed = 1; seed <= 12; seed++) {
+        static GameState g;
+        game_init(&g);
+        g.rng = (unsigned)seed * 7919u;
+        g.tactical_ai = g.ai_support = g.use_role_profiles = g.advantage_enabled = 1;
+        game_start_half(&g, 1);
+        for (int t = 0; t < 60 * 300; t++) {
+            GameEvent was = g.event;
+            float when = g.event_time;
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            if (g.event == GAME_EVENT_WIDE && (was != GAME_EVENT_WIDE || g.event_time > when + 0.05f)) wides++;
+        }
+        for (int k = 0; k < 2; k++) scores += g.team_goals[k] + g.team_points[k];
+    }
+    printf("shooting: %d scores, %d wides, %.0f%% on target\n", scores, wides, 100.0 * scores / (scores + wides));
+    assert(scores * 100 < (scores + wides) * 73);      /* was 81%, now 65% */
+    assert(scores * 100 > (scores + wides) * 57);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -2829,6 +2852,7 @@ int main(void)
     test_hurling_assist_profiles();
     test_hurling_seeded_ai_match_pacing();
     test_the_side_without_the_ball_gets_behind_it();
+    test_shooting_is_as_hard_as_a_real_match();
     test_hurling_legal_hook_and_block_down();
     test_contests_settle_when_the_hurley_arrives();
     test_a_lift_can_be_contested();
