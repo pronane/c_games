@@ -412,6 +412,8 @@ typedef struct {
     int palmOn, palmRight;         /* one hand up for this one, to palm it in: which */
     float palmT;                   /* seconds since it met the ball, or -1 */
     Vector3 palmFrom, palmOff;     /* where his hand was then, in his own frame; and the ball off it, on the pitch */
+    float fightOn, fightClock;     /* down fighting for the ball on the ground, 0..1; and how long he has been at it */
+    int fightRole, fightLeft;      /* FIGHT_*; and he is on the left of the man who is down */
     int kickPlantOn;               /* standing foot fixed for this kick (#1046) */
     float kickPlantX, kickPlantZ, kickPlantWeight;
     float handRelaxEnvelope;       /* visual-only, hard reset when guarded or culled */
@@ -1433,6 +1435,95 @@ static void keeperGoes(AnimState *s, int team, int idx, float dt)
         float far = hypotf(s->freeX, s->freeZ), by = far > 1e-4f ? fmaxf(0.0f, 1.0f - 1.6f * dt / far) : 0.0f;
         s->freeX *= by; s->freeZ *= by;
     }
+}
+/* ---- Two men fighting for it on the ground. The man who went down with it is on his knees and elbows, curled round the
+ * ball; the nearest of the other side is down on one knee against his side, an arm across his back and a hand in at the
+ * ball. They rock and twist together, one clock for both, so neither goes through the other. The rules only say who
+ * is in and for how long; this is where they are drawn. ---- */
+enum { FIGHT_NONE, FIGHT_UNDER, FIGHT_OVER, FIGHT_ROUND };
+#define FIGHT_HIPS 0.44f            /* metres his hips are behind the ball */
+#define FIGHT_BESIDE 0.52f          /* and the other man's are out to the side of it */
+#define FIGHT_ROCKS 1.25f           /* times a second */
+static float fightRock(float lag) { return sinf(2.0f * PI * FIGHT_ROCKS * (game.scramble_time + lag)) * am_smoothstep(game.scramble_time / 0.25f); }
+/* Who is down on it, and who has hold of him; as numbers in as[], or -1. */
+static int fightMen(int *over)
+{
+    int under = -1, i;
+    float best = 1.6f;
+    *over = -1;
+    if (game.scramble_time <= 0.0f || game.ball_team >= 0) return -1;
+    for (i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
+        const GamePlayer *p = &game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
+        if (!p->off && p->action == GAME_ACT_FALL && hypotf(p->x - game.ball.x, p->z - game.ball.z) < 1.2f) { under = i; break; }
+    }
+    if (under < 0) return -1;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        int k = (1 - under / GAME_TEAM_SIZE) * GAME_TEAM_SIZE + i;
+        const GamePlayer *p = &game.players[1 - under / GAME_TEAM_SIZE][i];
+        float d = hypotf(p->x - game.ball.x, p->z - game.ball.z) - (as[k].fightRole == FIGHT_OVER ? 1.2f : 0.0f);     /* once he has hold of him he keeps it */
+        if (p->off || p->action != GAME_ACT_NONE || d >= best) continue;
+        best = d;
+        *over = k;
+    }
+    return under;
+}
+static void fightGoes(AnimState *s, int team, int idx, float dt)
+{
+    const GamePlayer *p = &game.players[team][idx];
+    int me = team * GAME_TEAM_SIZE + idx, over, under, role = FIGHT_NONE;
+    float tx, tz, by, d;
+    if (idx == 0 || !useMeshy || !haveModel || boneSpine1 < 0) return;
+    under = fightMen(&over);
+    if (me == under && p->action_time > 0.30f) role = FIGHT_UNDER;
+    else if (me == over && as[under].fightOn > 0.25f) role = FIGHT_OVER;
+    else if (under >= 0 && fightingForIt(p) > 0.0f) role = FIGHT_ROUND;
+    if (role != FIGHT_NONE && role != s->fightRole) {
+        s->fightRole = role;
+        s->fightClock = 0.0f;
+        if (role == FIGHT_OVER) {
+            float yaw = as[under].bodyYaw;      /* whichever side of him he came from */
+            s->fightLeft = cosf(yaw) * (p->x - game.ball.x) - sinf(yaw) * (p->z - game.ball.z) >= 0.0f;
+        }
+    }
+    s->fightOn = Clamp(s->fightOn + (role != FIGHT_NONE ? dt / 0.30f : -dt / 0.40f), 0.0f, 1.0f);
+    if (role == FIGHT_NONE) {
+        if (s->fightOn <= 0.0f) { s->fightRole = FIGHT_NONE; return; }
+        d = hypotf(s->freeX, s->freeZ);         /* back to where the game has him */
+        by = d > 1e-4f ? fmaxf(0.0f, 1.0f - 1.8f * dt / d) : 0.0f;
+        s->freeX *= by; s->freeZ *= by;
+        return;
+    }
+    s->fightClock += dt;
+    {
+        const AnimState *u = &as[under];
+        float yaw = u->bodyYaw, fx = sinf(yaw), fz = cosf(yaw), lx = cosf(yaw), lz = -sinf(yaw), rock = fightRock(0.0f);
+        if (role == FIGHT_UNDER) {
+            tx = game.ball.x - fx * FIGHT_HIPS + lx * 0.08f * rock;
+            tz = game.ball.z - fz * FIGHT_HIPS + lz * 0.08f * rock;
+        } else if (role == FIGHT_OVER) {
+            float side = s->fightLeft ? 1.0f : -1.0f;
+            tx = game.ball.x + lx * (side * FIGHT_BESIDE + 0.10f * fightRock(0.05f)) - fx * 0.12f;
+            tz = game.ball.z + lz * (side * FIGHT_BESIDE + 0.10f * fightRock(0.05f)) - fz * 0.12f;
+        } else {        /* no room for him: round the outside, looking for it to come out */
+            float ox = p->x - game.ball.x, oz = p->z - game.ball.z;
+            d = fmaxf(hypotf(ox, oz), 0.05f);
+            tx = game.ball.x + ox / d * 1.15f;
+            tz = game.ball.z + oz / d * 1.15f;
+        }
+    }
+    tx -= p->x; tz -= p->z;
+    d = hypotf(tx - s->freeX, tz - s->freeZ);
+    if (d > 1e-4f) { by = fminf(1.0f, fmaxf(2.4f * dt / d, dt / 0.12f * am_smoothstep(s->fightOn))); s->freeX += (tx - s->freeX) * by; s->freeZ += (tz - s->freeZ) * by; }
+}
+/* Which way he is turned for it: the man on top is square to the side of him, a little up along his back. */
+static int fightFace(const AnimState *s, float *face)
+{
+    int over, under;
+    if (s->fightRole != FIGHT_OVER || s->fightOn < 0.05f) return 0;
+    under = fightMen(&over);
+    if (under < 0) return 0;
+    *face = as[under].bodyYaw + (s->fightLeft ? -1.0f : 1.0f) * 1.25f;
+    return 1;
 }
 static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, float dt, int *clip, float *t)
 {
@@ -4455,6 +4546,76 @@ static void strikeBall(AnimState *s, int clip)
 /* Blend and upload the pose for one character, keeping a copy for bone queries. */
 static int poseLodReuse = 0;
 static void measureCarrierFoot(void);
+static Vector3 boneWorld(const AnimState *s, int bone, float x, float z, float yaw);
+/* A hand somewhere, fingers and the back of it as asked, blended in. */
+static void putHand(AnimState *s, int side, Vector3 to, Vector3 fingers, Vector3 back, Vector3 elbow, float w)
+{
+    const int upper = side ? boneArmUR : boneArmUL, lower = side ? boneArmLR : boneArmLL, hand = side ? boneHandR : boneHandL;
+    Transform before = s->pose[hand];
+    Vector3 S = s->pose[upper].translation, d;
+    float arm = 0.98f * (Vector3Distance(S, s->pose[lower].translation) + Vector3Distance(s->pose[lower].translation, before.translation)), len;
+    to = Vector3Lerp(before.translation, to, w);
+    d = Vector3Subtract(to, S);
+    len = Vector3Length(d);
+    if (len > arm) to = Vector3Add(S, Vector3Scale(d, arm / len));
+    solveArm(s->pose, upper, lower, hand, -1, to, elbow, to);
+    back = Vector3Normalize(Vector3Subtract(back, Vector3Scale(fingers, Vector3DotProduct(back, fingers))));
+    orientHand(s->pose, hand, side ? -1.0f : 1.0f, s->pose[hand].translation, Vector3Normalize(fingers), back);
+    s->pose[hand].rotation = QuaternionSlerp(before.rotation, s->pose[hand].rotation, w);
+    fingersFollowHand(s->pose, hand, before);
+}
+static void fightBody(AnimState *s)
+{
+    int idx = (int)(s - as), side, over, under;
+    float w = am_smoothstep(s->fightOn), size = bodySize(s), rock = fightRock(0.0f), lag = fightRock(0.05f);
+    const GamePlayer *p;
+    Vector3 ball;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || w <= 0.0f || (s->fightRole != FIGHT_UNDER && s->fightRole != FIGHT_OVER)) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    under = fightMen(&over);
+    ball = Vector3Subtract(W(game.ball.x, BALL_R, game.ball.z), W(p->x + s->freeX, 0, p->z + s->freeZ));
+    ball = Vector3Scale(Vector3RotateByAxisAngle(ball, (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / size);
+    if (s->fightRole == FIGHT_UNDER) {
+        squareUp(s, 0.48f + 0.025f * rock, w);
+        for (side = 0; side < 2; side++) {      /* on his knees, his boots behind him */
+            float fx = side ? -1.0f : 1.0f;
+            moveFoot(s, side == 0, (Vector3){ fx * 0.17f, 0.10f, -0.50f }, 0.95f, fx * 0.10f, fx * 0.22f, 0.0f, NULL, w);
+        }
+        uprightBody(s, 1.40f + 0.05f * lag, 0.20f * rock, 0.30f * rock, 1.05f, w);
+        for (side = 0; side < 2; side++) {      /* both arms round it */
+            float hx = side ? -1.0f : 1.0f;
+            putHand(s, side, Vector3Add(ball, (Vector3){ hx * 0.125f, 0.03f, 0.02f }), (Vector3){ -hx * 0.35f, -0.45f, 0.80f }, (Vector3){ hx * 0.9f, 0.4f, 0 },
+                    (Vector3){ hx * 0.8f, -0.15f, -0.3f }, w);
+        }
+    } else {
+        int in = s->fightLeft ? 0 : 1;      /* the hand nearer his head goes in at the ball, the other over his back */
+        Vector3 on;
+        squareUp(s, 0.56f, w);
+        for (side = 0; side < 2; side++) {      /* one knee down */
+            float fx = side ? -1.0f : 1.0f;
+            Vector3 foot = side == in ? (Vector3){ fx * 0.27f, 0.095f, 0.16f } : (Vector3){ fx * 0.18f, 0.13f, -0.45f };
+            moveFoot(s, side == 0, foot, side == in ? 0.0f : 0.85f, fx * 0.25f, fx * 0.25f, 0.0f, NULL, w);
+        }
+        uprightBody(s, 1.10f + 0.07f * lag, (s->fightLeft ? -1.0f : 1.0f) * 0.14f * lag, (s->fightLeft ? -1.0f : 1.0f) * (0.15f + 0.26f * lag), 0.55f, w);
+        side = in;
+        {
+            float hx = side ? -1.0f : 1.0f;
+            putHand(s, side, Vector3Add(ball, (Vector3){ hx * 0.02f, 0.05f, -0.13f }), (Vector3){ 0.0f, -0.6f, 0.7f }, (Vector3){ 0.0f, 0.6f, -0.7f },
+                    (Vector3){ hx * 0.6f, 0.2f, -0.5f }, w);
+        }
+        if (under >= 0) {       /* across his shoulders */
+            const AnimState *u = &as[under];
+            const GamePlayer *q = &game.players[under / GAME_TEAM_SIZE][under % GAME_TEAM_SIZE];
+            float hx = in ? 1.0f : -1.0f;
+            on = boneWorld(u, boneSpine1, q->x + u->freeX, q->z + u->freeZ, u->bodyYaw);
+            on = Vector3Add(on, Vector3RotateByAxisAngle((Vector3){ s->fightLeft ? -0.10f : 0.10f, 0.17f, 0.06f }, (Vector3){ 0, 1, 0 }, u->bodyYaw));
+            on = Vector3Subtract(on, W(p->x + s->freeX, 0, p->z + s->freeZ));
+            on = Vector3Scale(Vector3RotateByAxisAngle(on, (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / size);
+            putHand(s, !in, on, (Vector3){ hx * 0.1f, -0.25f, 0.95f }, (Vector3){ 0, 1, 0 }, (Vector3){ hx * 0.7f, 0.5f, -0.1f }, w * am_smoothstep((as[under].fightOn - 0.3f) / 0.5f));
+        }
+    }
+    if (s->gaitWeight > 0.0f) s->gaitWeight *= 1.0f - w;
+}
 static void poseCharacter(AnimState *s, int clip, float t, float dt)
 {
 #if RAYLIB_VERSION_MAJOR >= 6
@@ -4538,6 +4699,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
         coordinateTurn(s);
         blockKick(s);
         holdOff(s);
+        fightBody(s);
     }
     if (bodySize(s) != 1.0f) {      /* last of all: everything above is in the model's own size */
         float size = bodySize(s);
@@ -4752,6 +4914,11 @@ static Vector3 actionVisualOffset(const AnimState *s, int clip, float yaw)
 #define PALM_GOES 0.10f
 static Vector3 touchedBall(Vector3 at)
 {
+    if (game.scramble_time > 0.0f && game.ball_team < 0) {      /* it goes with the two who have hold of it */
+        int over, under = fightMen(&over);
+        if (under >= 0) at = Vector3Add(at, Vector3RotateByAxisAngle((Vector3){ 0.06f * fightRock(0.0f) * am_smoothstep(as[under].fightOn), 0, 0 }, (Vector3){ 0, 1, 0 }, as[under].bodyYaw));
+        return at;
+    }
     for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
         const AnimState *s = &as[i];
         if (s->saveOn && !s->saveGot && s->poseValid && s->saveT >= 0.0f && s->saveT < TOUCH_STAYS + TOUCH_GOES &&
@@ -7667,6 +7834,7 @@ static void drawWorld(float dt)
             freeStance(s, team, i, dt);
             keeperGoes(s, team, i, dt);
             blockGoes(s, team, i, dt);
+            fightGoes(s, team, i, dt);
             px += s->freeX;
             pz += s->freeZ;
             float dx = px - s->lastX, dz = pz - s->lastZ;
@@ -7681,6 +7849,7 @@ static void drawWorld(float dt)
             face = yawOf(p->facing_x, p->facing_z);
             if (p->off && s->speed > 0.6f && (dx * dx + dz * dz) > 1e-6f) face = yawOf(dx, dz);
             if (s->freeOn) face = freeYaw(team, i);
+            fightFace(s, &face);
             if (p->action == GAME_ACT_DIVE && p->dive_step) face = yawOf(p->release_dx, p->release_dz);
             if (s->saveOn) face = i ? s->saveFace : team == 0 ? PI / 2 : -PI / 2;
             else if (p->action == GAME_ACT_DIVE && !useMeshy) face += (float)game.keeper_guess * PI / 2 * (team == 0 ? 1.0f : -1.0f);
