@@ -2042,6 +2042,21 @@ static void solveArm(Transform *pose, int upper, int lower, int hand, int mid, V
     (void)mid; (void)curlAt;
     arena_solve_limb(pose, upper, lower, hand, target, pole);
 }
+/* solveArm swings the arm bones from wherever the clip had them, and can leave the forearm wrung round on the upper arm:
+ * the elbow pinches. Lay both the way they hang from his shoulder at rest, pointing where they point now. */
+static Transform bindOf(int i);
+static void unwindArm(Transform *pose, int upper, int lower, int hand, float w)
+{
+    int chain[4] = { upper >= 0 ? MODEL_BONES(model)[upper].parent : -1, upper, lower, hand }, i;
+    if (chain[0] < 0 || lower < 0 || hand < 0 || w <= 0.0f) return;
+    for (i = 1; i < 3; i++) {
+        Quaternion turn = QuaternionMultiply(pose[chain[i - 1]].rotation, QuaternionInvert(bindOf(chain[i - 1]).rotation));
+        Vector3 rest = Vector3RotateByQuaternion(Vector3Subtract(bindOf(chain[i + 1]).translation, bindOf(chain[i]).translation), turn);
+        Vector3 now = Vector3Subtract(pose[chain[i + 1]].translation, pose[chain[i]].translation);
+        Quaternion to = QuaternionMultiply(quatFromTo(rest, now), QuaternionMultiply(turn, bindOf(chain[i]).rotation));
+        pose[chain[i]].rotation = QuaternionSlerp(pose[chain[i]].rotation, QuaternionNormalize(to), w);
+    }
+}
 /* Put the three knuckles of one finger on the ball so the hand closes around it. */
 static void plantFinger(Transform *pose, int b1, int b2, int b3, Vector3 p1, Vector3 p2, Vector3 p3)
 {
@@ -3570,6 +3585,12 @@ static void runGait(AnimState *s, int clip)
         }
         solveArm(s->pose, thigh[side], calf[side], foot[side], -1, target,
                  (Vector3){ 0.06f * (side ? -1.0f : 1.0f), 0.10f, 1.0f }, target);
+        if (s->gaitDirZ > 0.3f && toe[side] >= 0) {     /* a loose ankle: the toe trails behind him */
+            Vector3 shin = Vector3Subtract(s->pose[foot[side]].translation, s->pose[calf[side]].translation);
+            float length = Vector3Distance(flat[toe[side]].translation, flat[foot[side]].translation) + 0.07f;      /* to the end of the boot */
+            float loose = arena_gait_loose_pitch(&g, s->gait + (side ? 0.5f : 0.0f), atan2f(-shin.z, -shin.y), target.y / length);
+            pitch += fmaxf(loose - f.pitch, 0.0f) * am_smoothstep((s->gaitDirZ - 0.3f) / 0.4f) * (s->soloFoot == foot[side] + 1 ? 1.0f - soloU : 1.0f);
+        }
         turn = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, pitch * (s->gaitDirZ >= -0.2f ? 1.0f : 0.4f));
         footWant = QuaternionNormalize(QuaternionMultiply(turn, flat[foot[side]].rotation));
         s->pose[foot[side]].rotation = QuaternionSlerp(s->pose[foot[side]].rotation, footWant, w);
@@ -4165,8 +4186,9 @@ static void strikeFromHands(AnimState *s, int clip, float dt)
         if (!drops) { away.y += 0.10f * own.arm * (1.0f - stands); away.x -= 0.06f * own.wide; }
         away = Vector3Add(hips, Vector3RotateByAxisAngle((Vector3){ k * away.x, away.y, away.z }, (Vector3){ 0, 1, 0 }, aim * 0.5f));
         solveArm(s->pose, upper, lower, hand, -1, Vector3Lerp(on, away, off), (Vector3){ sx * 0.55f, -0.75f, -0.45f }, ball);
+        if (!ground && !drops) unwindArm(s->pose, upper, lower, hand, off);
         finger = Vector3Normalize(Vector3Subtract(s->pose[hand].translation, s->pose[lower].translation));
-        finger = arena_wrist_trail(&s->wrist[side], s->pose[hand].translation, finger, 1.0f + 0.30f * own.loose, dt);
+        finger = arena_wrist_trail(&s->wrist[side], s->pose[hand].translation, finger, (drops || ground ? 1.0f : 0.45f) + 0.30f * own.loose, dt);
         finger = Vector3Normalize(Vector3Lerp(grip, finger, off));
         back = Vector3Normalize(Vector3Lerp(n, Vector3Lerp((Vector3){ sx * 0.35f, 0.85f, -0.20f }, (Vector3){ sx * 0.90f, 0.05f, 0.35f }, stands), off));
         orientHand(s->pose, hand, sx, s->pose[hand].translation, finger, back);
