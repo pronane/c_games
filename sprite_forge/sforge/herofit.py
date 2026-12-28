@@ -302,7 +302,7 @@ def kit_shade(p: Part):
 class Conform:
     """Move the hero's limbs onto a game bind pose: rotate each limb to the bind direction and match its length."""
 
-    def __init__(self, h: Hero, st, bind):
+    def __init__(self, h: Hero, st, bind, natural_neck=False):
         V, H = h.V, h.heads
         self.bones = h.bones
         self.M = {}
@@ -315,6 +315,13 @@ class Conform:
         self.M["Neck"] = shift(H["Neck"], bind["neck"])
         for b in ("Head", "HeadTop_End", "headfront"):
             self.M[b] = shift(H["Head"], bind["head"])
+        if natural_neck:
+            # The game's shoulders can sit lower than the hero's and its head joint higher.  Taking the head to that joint
+            # makes up the difference in neck, so move neck and head with the chest and shoulders instead.
+            arms = np.mean([bind[s + "_arm"][1] - H[S + "Arm"][1] for s, S in (("L", "Left"), ("R", "Right"))])
+            move = np.array([tm[0] - mid[0], (arms + tm[1] - mid[1]) / 2, tm[2] - mid[2]])
+            for b in ("Neck", "Head", "HeadTop_End", "headfront"):
+                self.M[b] = shift(H["Neck"], H["Neck"] + move)
         for s, S in (("L", "Left"), ("R", "Right")):
             sgn = 1 if s == "L" else -1
             a, e, w = H[S + "Arm"], H[S + "ForeArm"], H[S + "Hand"]
@@ -451,6 +458,62 @@ def find_fingers(V, F, in_hand, wrist, arm_dir, normal, thumb_hint):
             fr = (0, 0.42, 0.72, 1)
         J[i] = [base + (tip - base) * k for k in fr]
     return lab, J
+
+
+def natural_hand(P, N, lab, J, wrist, d, normal, thumb_hint, T, F=None, soften=12):
+    """Put an open hand on a game's hand and keep its own shape: finger lengths and spacing stay the hero's.
+
+    The four fingers bend together to the average of the game's resting fingers, so fingers that touch are never pulled
+    apart into a web.  P, N: hand vertices with the wrist at the game's wrist; lab, J, d, normal as for find_fingers;
+    T: (5, 3, 3) the game's finger joints.  With the faces F the skin between thumb and fingers is spread evenly.  -> (V, N, {(finger, joint 0..2): weight within the hand})"""
+    unit = lambda q: q / max(np.linalg.norm(q), 1e-9)  # noqa: E731
+
+    def frame(f, c):
+        f = unit(f)
+        c = unit(c - f * (c @ f))
+        return np.stack([f, c, np.cross(f, c)], 1)
+
+    c = np.cross(d, normal)
+    c = c if c @ thumb_hint > 0 else -c
+    R = frame(T[1:, 0].mean(0) - wrist, T[1, 0] - T[4, 0]) @ frame(J[1:, 0].mean(0) - wrist, c).T
+    V, M, S = (P - wrist) @ R.T + wrist, N @ R.T, (J - wrist) @ R.T + wrist
+    fwd = unit(S[1:, 0].mean(0) - wrist)
+    reach = (S[1:, 0].mean(0) - wrist) @ fwd
+    off = T[1:, 0].mean(0) - S[1:, 0].mean(0)                 # knuckles onto knuckles, shared out along the palm
+    V = V + off * np.clip((V - wrist) @ fwd / reach, 0, 1)[:, None]
+    S = S + off * np.clip((S - wrist) @ fwd / reach, 0, 1)[..., None]
+    ramp = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))  # noqa: E731
+    game = lambda q: [q[1] - q[0], q[2] - q[1], q[2] - q[1]]  # noqa: E731
+    four = [np.mean([unit(game(T[k])[i]) for k in range(1, 5)], 0) for i in range(3)]
+    own4 = np.mean([unit(S[k, 3] - S[k, 0]) for k in range(1, 5)], 0)
+    out, nout, W = V.copy(), M.copy(), {}
+    for k in range(5):
+        m = np.nonzero(lab == k)[0]
+        if not len(m):
+            continue
+        A = S[k]
+        turn = [minrot(own4, q) for q in four] if k else [minrot(A[i + 1] - A[i], q) for i, q in enumerate(game(T[0]))]
+        axis = unit(A[3] - A[0])
+        t = (V[m] - A[0]) @ axis
+        cuts = [(A[i] - A[0]) @ axis for i in range(3)]
+        on = [np.ones(len(m))] + [ramp((t - q + 0.007) / 0.014) for q in cuts[1:]] + [np.zeros(len(m))]
+        base = ramp((t + 0.014) / 0.028)
+        at = A[0] + (0 if k else 1) * (T[0, 0] - A[0]) * 0.5
+        X, Y = np.zeros((len(m), 3)), np.zeros((len(m), 3))
+        for i in range(3):
+            w = (on[i] - on[i + 1])[:, None]
+            X += w * ((V[m] - A[i]) @ turn[i].T + at)
+            Y += w * (M[m] @ turn[i].T)
+            full = np.zeros(len(P))
+            full[m] = w[:, 0] * base
+            W[(k, i)] = full
+            at = at + turn[i] @ (A[i + 1] - A[i])
+        out[m] = V[m] * (1 - base[:, None]) + X * base[:, None]
+        nout[m] = M[m] * (1 - base[:, None]) + Y * base[:, None]
+    if F is not None and soften:
+        out = P + _smooth(F, len(P), out - P, soften)
+        W = {k: _smooth(F, len(P), q, soften // 2) for k, q in W.items()}
+    return out, nout / np.maximum(np.linalg.norm(nout, axis=1, keepdims=True), 1e-9), W
 
 
 HELPER_STEMS = ("clav", "elbow", "knee", "glute", "arm_tw", "fore_tw", "toe")
