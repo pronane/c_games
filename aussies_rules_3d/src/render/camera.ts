@@ -64,8 +64,8 @@ function onTheKicker(state: MatchState): MatchState {
   return p ? { ...state, ball: { ...state.ball, x: p.x, y: 1, z: p.z, vx: 0, vy: 0, vz: 0, mode: 'dead', holderId: null } } : state;
 }
 const CELEBRATION_WIDEN = 0.5;
-/** Where the camera stands for a set shot, measured from the mark: far enough back for the run-up. */
-const SET_SHOT_BACK = 14;
+/** Where the camera stands for a set shot, measured from the mark: the 8 m he walks back, and 12 m more to see all of him. */
+const SET_SHOT_BACK = 20;
 const SET_SHOT_HEIGHT = 3.8;
 
 /** The views the player can pick besides the television one. `width` is metres of ground across at the ball. */
