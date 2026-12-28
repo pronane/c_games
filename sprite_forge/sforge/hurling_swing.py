@@ -1,4 +1,4 @@
-"""A hurler's swing, from Hurling 3D (motion_recipes/hurling_swing.json holds the timings and says where they come from).
+"""A hurler's swing, from Hurling 3D (motion_recipes/clips/hurling_swing.json holds the timings and says where they come from).
 
 A batting take used whole looks like baseball: the bat waits above the shoulder, then goes flat through belt height. This keeps
 that take's stride and hips and takes the back, arms and hurley from a downswing at a ball on the ground."""
@@ -13,7 +13,7 @@ from scipy.spatial.transform import Rotation, Slerp
 
 from . import clipfit as CF
 
-RECIPE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "motion_recipes", "hurling_swing.json")
+RECIPE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "motion_recipes", "clips", "hurling_swing.json")
 HURLEY_ALONG = np.array([-0.309017, -0.951057, 0.0])          # grip to bas in the game skeleton's bind pose
 
 

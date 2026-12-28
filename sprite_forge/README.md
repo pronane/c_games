@@ -63,7 +63,7 @@ fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy cli
   (`ball_track`) and the hurley from hand to bas (`hurley_track`). The hurling packs play them first.
 * **To refresh them** after the game changes: `Hurling_3d/tools/export_moves.py` writes the BVH files into
   `motion_library_owned/src/hurling_game/`, then `python tools/import_hurling_moves.py`.
-* **The swing:** `motion_recipes/hurling_swing.json` is the main copy of how a hurler strikes, and `sforge/hurling_swing.py` makes
+* **The swing:** `motion_recipes/clips/hurling_swing.json` is the main copy of how a hurler strikes, and `sforge/hurling_swing.py` makes
   the clips from it. The batting take it starts from looked like baseball when used whole.
 * **The gear:** `sforge/hurling_gear.py` builds a helmet (no peak, vents, full steel cage) round any player's own head, and a hurley.
 * **Men:** `library_owned/src/meshy/hero/hurling/v6` to `v14`: six more outfield players, a goalkeeper, a referee and an umpire. An
