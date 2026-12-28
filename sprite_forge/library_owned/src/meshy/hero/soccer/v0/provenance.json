@@ -1,0 +1,85 @@
+{
+ "role": "hero",
+ "sport": "soccer",
+ "identity": "v0",
+ "issue": "https://github.com/pronane/c_games/issues/758",
+ "generator": "meshy text-to-3d + rigging (Sprite Forge forge.py meshy hero)",
+ "ai_generated_not_scan": true,
+ "no_real_likeness": true,
+ "task_id": "01a2bcaa-e4aa-7627-b2aa-91ebd6c4992e",
+ "preview_task_id": "01a2bca9-aeb5-7338-8263-dec5475d5066",
+ "rig_task_id": "01a2bcab-ccde-77b6-81c7-2d79c333a7b6",
+ "rig_status": "needs_inspection",
+ "rig_notes": "Meshy humanoid auto-rig. Inspect weights and the hurley grip before game use.",
+ "prompt": "One full-body, original fictional adult professional soccer player, age 20-32, athletic, natural proportions, with an invented face that does not resemble any real person. Short dark-brown textured crop with a mid fade, lean sprinter's build. Neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat. Smooth fitted short-sleeved blank jersey with a round neck, worn outside loose blank shorts ending just above the knee, plain knee-high socks, plain low-cut boots. No ball, text, numbers, jewelry, tattoos or props. One complete human, coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, clean loops at the joints. Full figure in frame.",
+ "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, realistic short dark-brown textured crop with faded sides, light olive skin, clean-shaven, brown eyes. Completely blank kit: a solid white jersey, solid plain mid-grey shorts, solid white socks, boots plain matte black; no trim, bands or stripes. Nothing is printed, stitched or embroidered anywhere on the kit or boots. Separate clean material regions for skin, hair, eyes, jersey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows.",
+ "issue_prompt": null,
+ "settings": {
+  "ai_model": "latest",
+  "pose_mode": "a-pose",
+  "geometry_resolution": "4k",
+  "should_remesh": true,
+  "topology": "quad",
+  "target_polycount": 60000,
+  "enable_pbr": true,
+  "texture_resolution": "4k",
+  "target_formats": [
+   "glb",
+   "fbx"
+  ],
+  "moderation": true,
+  "rig": {
+   "height_meters": 1.82,
+   "skeleton_template": "mixamo",
+   "include_fingers": false,
+   "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
+  },
+  "kit_clean": {
+   "jersey_white": {
+    "hex": "#eeeeec",
+    "inpaint": false
+   },
+   "shorts_grey": {
+    "hex": "#808080",
+    "inpaint": false
+   }
+  }
+ },
+ "consumed_credits": 40,
+ "credits_estimate": 40,
+ "finished_at": 1798461699423,
+ "files": {
+  "base_color.png": "14a41dd2523b72201c60f52cd8351ad52ff5d508f49e2207bae5fad0c60deba6",
+  "metallic.png": "70f9229f7bebef093a22c04f6a2ce294088582b7439cd2ab485f4415619614ba",
+  "model.glb": "b92c0f9d58126a0e646f97f0d84edfc452b4794593210238e586f494eeff5ee0",
+  "normal.png": "8392ac6920f9f9ac781796481f78ab8f1daddb0cf36e5f3d2f7547c1974b68df",
+  "rigged.glb": "2eb4f2830f0dd61d763bd96f34c2c91a7dea145b2ce3d66c03673b82adf57d3a",
+  "roughness.png": "047f1cf18031c1aa846b87d9c6c66be91f4200c1fec3aadef4780f32e894ea85"
+ },
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D, Rigging)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Text to 3D and auto-rigging on the owner's paid plan plan; the owner holds the rights and allows it in this project's repo and builds. AI-generated fictional athlete: not a scan, not photogrammetry, no real person's likeness.",
+  "meshy_plan": "paid plan"
+ },
+ "kit_blank": {
+  "tool": "sforge/kit_clean.py blank_kit",
+  "why": "the generator printed real sports brands; the kit is not used, so all of it is painted flat",
+  "texels_flattened": 0.434,
+  "glb_images": {
+   "model.glb": 3,
+   "rigged.glb": 3
+  },
+  "removed": [
+   "anim_running.glb",
+   "anim_running_armature.glb",
+   "anim_walking.glb",
+   "anim_walking_armature.glb",
+   "kit_clean_qa.png",
+   "review_sheet.png"
+  ]
+ }
+}
