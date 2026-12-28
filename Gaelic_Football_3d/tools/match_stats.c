@@ -145,7 +145,8 @@ static void play(unsigned seed)
         if (g.event != GAME_EVENT_NONE && (g.event != last || g.event_time > last_time + 0.05f)) {
             if (g.event == GAME_EVENT_POINT || g.event == GAME_EVENT_GOAL || g.event == GAME_EVENT_TWO_POINT) scored(&g);
             else if (g.event == GAME_EVENT_FREE || g.event == GAME_EVENT_FOUL_TACKLE || g.event == GAME_EVENT_TACKLE_BEHIND ||
-                     g.event == GAME_EVENT_TACKLE_SHOULDER || g.event == GAME_EVENT_ADVANTAGE_CALLBACK || g.event == GAME_EVENT_PENALTY) S.frees++;
+                     g.event == GAME_EVENT_TACKLE_SHOULDER || g.event == GAME_EVENT_ADVANTAGE_CALLBACK || g.event == GAME_EVENT_PENALTY || g.event == GAME_EVENT_PUSHED ||
+                     g.event == GAME_EVENT_OVERHELD || g.event == GAME_EVENT_GROUND_HAND || g.event == GAME_EVENT_FOUR_STEPS) S.frees++;
         }
         if (g.event == GAME_EVENT_PALMED && last != GAME_EVENT_PALMED) {         /* a shot, though he never had it */
             memset(&Shot, 0, sizeof Shot);

@@ -2564,7 +2564,7 @@ static void export_partner(int team, int idx, float dt)
     const GamePlayer *p = &game.players[team][idx];
     float px, pz, face, t, w;
     int clip;
-    fightGoes(s, team, idx, dt);
+    fightGoes(s, team, idx, dt); liftGoes(s, team, idx, dt);
     px = p->x + s->freeX; pz = p->z + s->freeZ;
     s->speed = 0.0f; s->lastX = px; s->lastZ = pz;
     face = yawOf(p->facing_x, p->facing_z);
@@ -2575,7 +2575,7 @@ static void export_partner(int team, int idx, float dt)
     w = updatePoseBlend(s, clip, t, dt);
     sampleBlendedPose(s, clip, t, w);
     runGait(s, clip); leapBody(s);
-    fightBody(s);
+    fightBody(s); liftBody(s);
     s->poseValid = 1; s->poseClip = clip;
 }
 
@@ -2589,7 +2589,7 @@ static int ground_hands(const char *asset, const char *bindpath, int matches)
     const float dt = 1.0f / 60.0f;
     long looked[4] = { 0 }, wrong[4] = { 0 };
     float nearest[4] = { 9, 9, 9, 9 };
-    static const char *when[4] = { "fighting for it with their feet", "down with it in his arms", "lifting it with the boot", "goalkeeper in his square" };
+    static const char *when[4] = { "bent over it, or standing over him", "down with it in his arms", "lifting it with the boot", "goalkeeper in his square" };
     if (!load_model_animation(asset) || !read_bind(bindpath, bind)) return 0;
     applyKickTakePolicy(); detectContacts(); detectJogDirection(); initActionMetadata();
     model.bindPose = bind;
@@ -2611,7 +2611,7 @@ static int ground_hands(const char *asset, const char *bindpath, int matches)
                 AnimState *s = &as[i];
                 const GamePlayer *p = &game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
                 if (!s->yawInit) { s->bodyYaw = s->faceYaw = yawOf(p->facing_x, p->facing_z); s->yawInit = 1; s->blend = 1.0f; s->clip = s->prevClip = C_IDLE; s->lastX = p->x; s->lastZ = p->z; }
-                if (p->off || hypotf(p->x - game.ball.x, p->z - game.ball.z) > 5.0f) { s->yawInit = 0; s->fightOn = 0.0f; s->fightRole = 0; s->freeX = s->freeZ = 0.0f; s->poseValid = 0; continue; }
+                if (p->off || hypotf(p->x - game.ball.x, p->z - game.ball.z) > 5.0f) { s->yawInit = 0; s->fightOn = 0.0f; s->fightRole = 0; s->liftKind = 0; s->liftBend = s->ringOn = 0.0f; s->liftClock = 0; s->freeX = s->freeZ = 0.0f; s->poseValid = 0; continue; }
                 export_partner(i / GAME_TEAM_SIZE, i % GAME_TEAM_SIZE, dt);
             }
             if (!loose) continue;

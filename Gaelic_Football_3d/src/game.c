@@ -88,6 +88,8 @@ int game_set_contest_params_from_text(GameState *game, const char *text)
 #define STRIDE_CATCH_RADIUS 0.95f
 #define STRIDE_CATCH_LOW 0.55f
 #define STRIDE_CATCH_HIGH 2.05f
+#define BOUNCE_CLEAR 0.50f          /* metres: it has bounced up clear of the grass, not just skipped along it */
+#define STRIDE_CATCH_BOUNCE 0.27f   /* a ball coming up off the grass is his to take in his hands, no boot needed */
 #define HIGH_FIELD_RADIUS 2.1f
 #define HIGH_FIELD_REACH 4.2f
 #define KICKER_PICKUP_GUARD 3.5f
@@ -96,6 +98,9 @@ int game_set_contest_params_from_text(GameState *game, const char *text)
 #define JOCKEY_SPEED 5.4f
 #define STAMINA_DRAIN 0.048f        /* full bar lasts about 20 s of sprinting */
 #define PICKUP_ANIMATION_TIME 0.45f
+#define PICKUP_TOE 0.17f            /* s: bent over it with his toe under it; until then it is on the grass where it lay */
+#define PICKUP_STAND 0.34f          /* metres he stands off it to do that */
+#define PICKUP_RUN 5.5f
 #define FOOT_PICKUP_RADIUS 1.6f
 
 static const GaaSportProfile *sport_profile(void)
@@ -142,6 +147,7 @@ static void set_event(GameState *game, GameEvent event)
     case GAME_EVENT_PENALTY: case GAME_EVENT_TACKLE_BEHIND:
     case GAME_EVENT_TACKLE_SHOULDER: case GAME_EVENT_SQUARE_BALL:
     case GAME_EVENT_HAND_GOAL: case GAME_EVENT_MARK_EXPIRED: case GAME_EVENT_GROUND_HAND:
+    case GAME_EVENT_PUSHED: case GAME_EVENT_OVERHELD:
     case GAME_EVENT_THROW_IN_FOUL: case GAME_EVENT_ADVANTAGE_CALLBACK:
         ref->signal = GAME_SIGNAL_FREE; break;
     case GAME_EVENT_ADVANTAGE:
@@ -1217,6 +1223,15 @@ static void run_through(GameState *game, int team, int index, float delta_time)
     if (game->restart_pending || game->shootout_active || !runs_through(player->action)) return;
     speed = player_speed_now(player);
     if (speed < 0.05f) return;
+    if (game->tactical_ai && player->action == GAME_ACT_PICKUP && player->action_time < PICKUP_TOE &&
+        game->pickup_team == team && game->pickup_player == index) {       /* up to it: it waits where it lies */
+        float ux = game->ball.x - player->facing_x * PICKUP_STAND - player->x, uz = game->ball.z - player->facing_z * PICKUP_STAND - player->z;
+        float left = sqrtf(ux * ux + uz * uz), go = fminf(left, PICKUP_RUN * delta_time);
+        go = fminf(go, left * delta_time / fmaxf(PICKUP_TOE - player->action_time, delta_time));
+        if (left > 1e-4f) { player->x += ux / left * go; player->z += uz / left * go; }
+        player->movement = clampf(go / delta_time / PLAYER_SPEED, 0.0f, 1.0f);
+        return;
+    }
     run_through_speed(player, player->action_time, &settle, &brake);
     step = speed;
     if (step > settle) step = fmaxf(settle, step - brake * delta_time);
@@ -4368,8 +4383,8 @@ static int overhead_spot(const GameState *game, float *x, float *z)
 #define TACKLE_BODY_GAP 0.78f       /* where he runs to, just off his man */
 #define TACKLE_RUN_ACCEL 30.0f
 #define TACKLE_FOUL_SHARE 0.10f
-#define TACKLE_FOUL_COMPUTER 0.05f
-#define TACKLE_FOUL_LATE 0.06f      /* and a computer player gets there late this often */
+#define TACKLE_FOUL_COMPUTER 0.04f
+#define TACKLE_FOUL_LATE 0.04f     /* and a computer player gets there late this often */
 #define TACKLE_FOUL_ARC 0.11f       /* and more often still stepping out to a man lining it up at the arc */
 #define TACKLE_WON_SHARE 0.20f      /* of the good ones; the rest are ridden */
 #define TACKLE_WON_HUMAN 0.8f       /* a person picked his moment, and nobody else swings for him */
@@ -4381,7 +4396,10 @@ static int overhead_spot(const GameState *game, float *x, float *z)
 #define HELD_TIME 2.6f              /* s he has to get it away */
 #define HELD_GATHER 0.75f           /* s before he can look up */
 #define HELD_LOOK 2.2f              /* chances a second to get the ball away while he is held */
-#define HELD_DRAGGED 0.4f           /* chances a second that two men or more bring him to the ground */
+#define HELD_DRAGGED 0.2f           /* chances a second that two men or more bring him to the ground */
+#define HELD_DOWN 0.15f            /* what happens to him then: down with it in his arms, */
+#define HELD_TOO_LONG 0.23f         /* the whistle for holding it, */
+#define HELD_PULLED 0.25f           /* or pulled down; or he gets away */
 #define HELD_RING 1.8f              /* metres: a defender this close is in on him */
 #define HELD_SPEED 1.3f
 #define HELD_BRAKE 13.0f
@@ -5599,7 +5617,7 @@ static float defender_ahead(const GameState *game, int team, const GamePlayer *c
 /* A computer player's kick-pass drops into the chest: lofted enough to come down at the man it is for,
  * not to go through at head height and bounce four metres behind him. */
 #define KICK_RACE 0.6f          /* a defender has this share of the receiver's distance to spare, and then */
-#define KICK_SPARE 3.5f         /* these metres more, or the ball is not on */
+#define KICK_SPARE 2.5f         /* these metres more, or the ball is not on */
 #define KICK_LANE 2.5f          /* metres clear of a defender where the ball is low enough to cut out */
 
 static float kick_pass_speed(float distance) { return 12.0f + distance * 0.30f; }
@@ -5653,7 +5671,7 @@ static float kick_missed_by(const GameState *game, int team, float x1, float z1,
 
 #define CARRY_PRESSED_TIME 0.62f    /* seconds: a man on him, he pops it off as soon as he has it */
 #define HAND_LANE 2.0f              /* metres clear of a defender on the way */
-#define HAND_SPACE 3.0f             /* and round the man it is for */
+#define HAND_SPACE 3.5f             /* and round the man it is for */
 #define KICK_ROOM 2.2f              /* metres he needs to get a kick away without it being smothered */
 #define CARRY_LEAST 0.9f            /* seconds a man keeps the ball before he looks to move it on, */
 #define CARRY_MORE 1.2f             /* and up to this much longer */
@@ -5664,8 +5682,9 @@ static float kick_missed_by(const GameState *game, int team, float x1, float z1,
 #define GOAL_ROOM 4.2f             /* and with this much round him, he goes for goal */
 #define KICK_WORTH 3.0f            /* with time on the ball he only kicks it for something this good */
 #define KICK_WAIT 0.8f              /* seconds past his run he will look for a hand-pass first */
+#define KICK_OVER -2.0f             /* this much better than the hand-pass that is on, and he kicks it instead */
 #define KICK_UP 1.0f               /* metres up the pitch it has to gain */
-#define ARC_KICK_LIKED 6.0f         /* around the arc, a kick across to the far side is worth this much more than another short one */
+#define ARC_KICK_LIKED 9.0f         /* around the arc, a kick across to the far side is worth this much more than another short one */
 #define HAND_NEAR 7.0f              /* metres: a free man this close gets it from the hand, not a kick over his head */
 #define HANDPASS_EARLY_TIME 0.6f
 #define HANDPASS_EARLY_SCORE 8.0f   /* metres of space and progress, roughly */
@@ -5686,7 +5705,7 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
     int in_space = ahead > SPACE_AHEAD && pressure > SPACE_ROUND && t < SPACE_LONGEST;
     int tired_of_it = (t > game->carry_budget && !in_space) || hold_half;
     int in_no_hurry = !counter_attack(game, team, game_distance_to_goal(team, carrier->x, carrier->z));
-    int hand = -1, foot = -1, near = -1, player;
+    int hand = -1, foot = -1, near = -1, beside = 0, player;
     float hand_score = -1000000.0f, foot_score = -1000000.0f;
     float hand_x = 0.0f, hand_z = 0.0f, hand_d = 0.0f, foot_x = 0.0f, foot_z = 0.0f, foot_d = 0.0f;
     float near_x = 0.0f, near_z = 0.0f, near_d = HAND_NEAR;
@@ -5713,6 +5732,7 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
             if (score > hand_score) { hand_score = score; hand = player; hand_x = x; hand_z = z; hand_d = d; }
         }
         if (d >= 2.5f && d < near_d && lane > 1.1f && space > HAND_SPACE) { near = player; near_x = x; near_z = z; near_d = d; }
+        beside |= d < HAND_NEAR + 0.5f && space > 2.8f;
         /* kick-pass: to where he will be when it drops, if he is the man who gets there */
         d = sqrtf(distance_squared(kx, kz, mate->x, mate->z));
         time = game_action_contact(GAME_ACT_KICK) + kick_flight_time(d);
@@ -5743,6 +5763,8 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
         frand01(game) < 0.03f) hand = -1;
     else if (!pressed && !tired_of_it &&      /* a free man in a better place, and somebody coming */
              !(hand >= 0 && !in_space && t > HANDPASS_EARLY_TIME && pressure < 6.0f && hand_score > HANDPASS_EARLY_SCORE)) return 0;
+    /* a long one up the field to a man on his own is better than another short one, with time to pick him out */
+    if (hand >= 0 && foot >= 0 && near < 0 && !beside && can_kick && !pressed && !hold_half && pressure > KICK_ROOM && foot_score > hand_score + KICK_OVER) hand = -1;
     if (hand < 0 && foot >= 0 && near >= 0) { hand = near; hand_x = near_x; hand_z = near_z; hand_d = near_d; }
     if (hand >= 0) {
         float speed = HANDPASS_SPEED + hand_d * 0.45f;
@@ -5753,6 +5775,7 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
         return 1;
     }
     if (foot >= 0 && !pressed && !hold_half && in_no_hurry && foot_score < KICK_WORTH && t < game->carry_budget + KICK_WAIT) return 0;
+    if (foot >= 0 && beside && !pressed && t < game->carry_budget + 2.0f * KICK_WAIT) return 0;      /* he waits for the man beside him to get clear */
     if (foot >= 0 && can_kick && pressure > KICK_ROOM && (!pressed || t > 0.8f)) {
         float speed = kick_pass_speed(foot_d);
         set_ai_intent(game, carrier, GAME_AI_KICKPASS, "kickpass forward into space");
@@ -5783,11 +5806,16 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
     GamePlayer *carrier = &game->players[team][game->ball_player];
     float hx, hz, kx, kz, best = 0.0f, bx = 0.0f, bz = 0.0f, bd = 0.0f, goal = game_distance_to_goal(team, carrier->x, carrier->z);
     float here = arc_angle(team, carrier->x, carrier->z), eager = clampf(game->arc_time / ARC_PATIENCE, 0.0f, 1.0f);
-    int who = -1, by_hand = 0, inside = 0, player, near = -1;
+    int who = -1, by_hand = 0, inside = 0, player, near = -1, beside = 0;
     float nx = 0.0f, nz = 0.0f, nd = HAND_NEAR;
     int move_it = pressure < 2.4f || t > fminf(game->carry_budget, ARC_GIVE);
     release_point(carrier, GAME_ACT_HANDPASS, &hx, &hz);
     release_point(carrier, GAME_ACT_KICK, &kx, &kz);
+    for (player = 1; player < GAME_TEAM_SIZE; player++) {      /* a free man beside him: no call to kick it */
+        const GamePlayer *m = &game->players[team][player];
+        beside |= !m->off && player != game->ball_player && distance_squared(carrier->x, carrier->z, m->x, m->z) < HAND_NEAR * HAND_NEAR &&
+                  nearest_defender_distance(game, team, m->x, m->z) > 3.0f;
+    }
     for (player = 1; player < GAME_TEAM_SIZE; player++) {
         const GamePlayer *m = &game->players[team][player];
         float d = sqrtf(distance_squared(carrier->x, carrier->z, m->x, m->z)), x, z, time, space, lane, score, mg;
@@ -5808,7 +5836,7 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
         lane = hand ? pass_lane(game, team, hx, hz, x, z) : kick_lane(game, team, kx, kz, x, z, d) - 1.2f;
         if (space < (in ? 5.0f - 1.8f * eager : 2.6f) || lane < (in ? 2.8f - 0.6f * eager : hand ? 1.3f + d * 0.05f : 2.2f)) continue;
         if (!hand && kick_missed_by(game, team, kx, kz, x, z, d) <= KICK_SAFE) continue;
-        score = fminf(space, 7.0f) + fminf(lane, 4.0f) - d * 0.08f + (d <= HAND_NEAR ? 3.0f : 0.0f) + (hand ? 0.0f : ARC_KICK_LIKED);
+        score = fminf(space, 7.0f) + fminf(lane, 4.0f) - d * 0.08f + (d <= HAND_NEAR ? 3.0f : 0.0f) + (hand ? 0.0f : beside ? -3.0f : ARC_KICK_LIKED);
         if (in) score += 6.0f;
         else {
             if (!move_it) continue;
@@ -5841,11 +5869,21 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
 
 /* Held up (GAA-1102): he slows, turns his body between ball and tackler and looks for a man. With no pass
  * on before the others are in, it comes loose, goes to ground or is whistled. Returns 1 while he is held. */
-#define SCRAMBLE_FROM 7.0f          /* metres: how far the nearest two on each side come from */
+#define SCRAMBLE_FROM 12.0f          /* metres: how far the nearest two on each side come from */
 #define SCRAMBLE_ROUND 0.62f        /* metres they stand off the ball */
-#define SCRAMBLE_RUN 5.5f
-#define SCRAMBLE_UP_WITH_IT 0.55f   /* somebody comes up with it */
-#define SCRAMBLE_BREAKS 0.33f       /* it squirts out; otherwise the referee has seen enough: somebody lying on it, or a hand on it on the grass */
+#define SCRAMBLE_RUN 6.0f
+/* A ball on the grass: the man over it turns his back to them, spreads himself round it and gets his toe under it. */
+#define SHIELD_LIFTS 0.75f          /* he comes up with it */
+#define SHIELD_POKED 0.10f          /* a boot gets past him to it */
+#define SHIELD_PUSHED 0.08f         /* the man at his back pushes him, or puts both arms round him: a free. The rest is a hand on it on the grass */
+#define SHIELD_KNOWN 0.36f          /* seconds before the end that it is settled, so that a push is seen before the whistle */
+#define SHIELD_STAND 0.36f          /* metres his feet are off the ball */
+#define SHIELD_BACK 0.60f           /* and the man at his back is behind him */
+#define SHIELD_RING 1.10f           /* the rest of them are this far from it */
+#define SHIELD_TURNS 2.6f           /* radians a second he can come round to keep his back to them */
+/* A man who has gone down with it in his arms. */
+#define DOWN_UP_WITH_IT 0.60f       /* it comes out to somebody's feet */
+#define DOWN_BREAKS 0.20f           /* it squirts away; otherwise the whistle */
 
 static void begin_scramble(GameState *game, int team, float x, float z, float seconds)
 {
@@ -5860,12 +5898,69 @@ static void begin_scramble(GameState *game, int team, float x, float z, float se
     game->scramble_time = seconds;
     game->scramble_team = team;
     game->scramble_held = 0;
+    game->scramble_shield = game->scramble_rival = game->scramble_pushed = 0;
+    game->scramble_roll = 0.0f;
     game->scramble_winner = 0;
     game->pickup_delay = seconds + 0.1f;
 }
 
 /* Two from each side get down round the ball. It ends with a man coming up with it, the ball breaking out
  * to the side, or the whistle when nobody can. */
+/* The man over it: picked once, and he keeps between it and the nearest of them. */
+static void shield_it(GameState *game, float delta_time)
+{
+    int team = game->scramble_team, i, near = -1;
+    float best = SCRAMBLE_FROM * SCRAMBLE_FROM, fx, fz, d, turn, c, s, wx, wz, sp;
+    GamePlayer *p = game->scramble_shield ? &game->players[team][game->scramble_shield - 1] : NULL;
+    if (!p || p->off || player_busy(p) || human_controls(game, team, game->scramble_shield - 1) ||
+        distance_squared(p->x, p->z, game->ball.x, game->ball.z) > 2.5f * 2.5f) {
+        game->scramble_shield = 0;
+        for (i = 1; i < GAME_TEAM_SIZE; i++) {
+            const GamePlayer *m = &game->players[team][i];
+            d = distance_squared(m->x, m->z, game->ball.x, game->ball.z);
+            if (m->off || player_busy(m) || human_controls(game, team, i) || d >= best) continue;
+            best = d;
+            near = i;
+        }
+        if (near < 0) return;
+        game->scramble_shield = 1 + near;
+        p = &game->players[team][near];
+    }
+    best = 4.0f * 4.0f;
+    near = -1;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *o = &game->players[1 - team][i];
+        d = distance_squared(o->x, o->z, p->x, p->z) * (game->scramble_rival == i + 1 ? 0.2f : 1.0f);     /* the man who is on him stays on him */
+        if (o->off || player_busy(o) || d >= best) continue;
+        best = d;
+        near = i;
+    }
+    game->scramble_rival = near + 1;
+    fx = p->facing_x; fz = p->facing_z;
+    d = sqrtf(fx * fx + fz * fz);
+    if (d < 0.05f) { fx = 1.0f; fz = 0.0f; } else { fx /= d; fz /= d; }
+    if (near >= 0) {
+        float ax = game->ball.x - game->players[1 - team][near].x, az = game->ball.z - game->players[1 - team][near].z;
+        turn = fx * az - fz * ax;
+        c = fx * ax + fz * az;
+        d = fmaxf(sqrtf(ax * ax + az * az), 0.05f);
+        turn /= d; c /= d;
+        s = SHIELD_TURNS * delta_time;
+        s = turn > 0.0f ? (c > 0.0f ? fminf(s, turn) : s) : (c > 0.0f ? fmaxf(-s, turn) : -s);
+        wx = fx - fz * s; wz = fz + fx * s;
+        d = sqrtf(wx * wx + wz * wz);
+        fx = wx / d; fz = wz / d;
+    }
+    p->facing_x = fx; p->facing_z = fz;
+    wx = (game->ball.x - fx * SHIELD_STAND - p->x) * 9.0f;
+    wz = (game->ball.z - fz * SHIELD_STAND - p->z) * 9.0f;
+    sp = sqrtf(wx * wx + wz * wz);
+    if (sp > 4.5f) { wx *= 4.5f / sp; wz *= 4.5f / sp; sp = 4.5f; }
+    p->x = clampf(p->last_x + wx * delta_time, 1.0f, GAME_PITCH_LENGTH - 1.0f);
+    p->z = clampf(p->last_z + wz * delta_time, 1.0f, GAME_PITCH_WIDTH - 1.0f);
+    p->movement = clampf(sp / AI_SPEED, 0.0f, 1.0f);
+}
+
 static void update_scramble(GameState *game, float delta_time)
 {
     int in[4], team[4], n = 0, near[2] = { 0, 0 }, t, i, k;
@@ -5878,6 +5973,7 @@ static void update_scramble(GameState *game, float delta_time)
         return;
     }
     if (game->restart_pending || game->ball_team >= 0) { game->scramble_time = 0.0f; game->scramble_winner = 0; return; }
+    if (game->scramble_time > SHIELD_KNOWN) { game->scramble_roll = 0.0f; game->scramble_pushed = 0; }
     game->ball.height = fmaxf(GAME_BALL_REST, game->ball.height - 3.0f * delta_time);   /* down with him */
     for (t = 0; t < 2; t++) {
         int taken = -1;
@@ -5898,17 +5994,46 @@ static void update_scramble(GameState *game, float delta_time)
             near[t] += best < SCRAMBLE_NEAR * SCRAMBLE_NEAR;
         }
     }
+    if (!game->scramble_held) shield_it(game, delta_time);
+    if (game->scramble_time <= SHIELD_KNOWN && game->scramble_roll == 0.0f) {
+        const GamePlayer *a = &game->players[game->scramble_team][game->scramble_shield > 0 ? game->scramble_shield - 1 : 0];
+        const GamePlayer *b = &game->players[1 - game->scramble_team][game->scramble_rival > 0 ? game->scramble_rival - 1 : 0];
+        float roll = frand01(game);
+        game->scramble_roll = 1.0f + roll;
+        game->scramble_pushed = !game->scramble_held && game->scramble_shield > 0 && game->scramble_rival > 0 &&
+                                roll >= SHIELD_LIFTS + SHIELD_POKED && roll < SHIELD_LIFTS + SHIELD_POKED + SHIELD_PUSHED &&
+                                distance_squared(a->x, a->z, b->x, b->z) < 1.3f * 1.3f;
+    }
     for (k = 0; k < n; k++) {
         GamePlayer *p = &game->players[team[k]][in[k]];
+        float room = game->scramble_held ? 0.75f : 0.95f, push = game->scramble_held ? 6.0f : 11.0f;
+        int back = !game->scramble_held && game->scramble_shield && team[k] == 1 - game->scramble_team && in[k] + 1 == game->scramble_rival;
+        float round = game->scramble_held ? SCRAMBLE_ROUND : SHIELD_RING;
         float bx = p->x - game->ball.x, bz = p->z - game->ball.z, d = fmaxf(sqrtf(bx * bx + bz * bz), 0.05f), sp;
-        float wx = (game->ball.x + bx / d * SCRAMBLE_ROUND - p->x) * 5.0f, wz = (game->ball.z + bz / d * SCRAMBLE_ROUND - p->z) * 5.0f;
+        float wx = (game->ball.x + bx / d * round - p->x) * 5.0f, wz = (game->ball.z + bz / d * round - p->z) * 5.0f;
+        if (!game->scramble_held && team[k] == game->scramble_team && in[k] + 1 == game->scramble_shield) continue;     /* shield_it() has him */
+        if (back) {
+            const GamePlayer *s = &game->players[game->scramble_team][game->scramble_shield - 1];
+            float side = (p->x - s->x) * s->facing_z - (p->z - s->z) * s->facing_x >= 0.0f ? 0.18f : -0.18f;
+            wx = (s->x - s->facing_x * SHIELD_BACK + s->facing_z * side - p->x) * 5.0f;
+            wz = (s->z - s->facing_z * SHIELD_BACK - s->facing_x * side - p->z) * 5.0f;
+        }
+        else if (!game->scramble_held && game->scramble_shield) {      /* nobody goes through the man bent over it: round to one side of him */
+            const GamePlayer *s = &game->players[game->scramble_team][game->scramble_shield - 1];
+            float behind = -(bx * s->facing_x + bz * s->facing_z) / d, side = bx * s->facing_z - bz * s->facing_x >= 0.0f ? 1.0f : -1.0f;
+            if (behind > 0.35f) {
+                wx = (game->ball.x + (s->facing_z * side * 0.95f - s->facing_x * 0.30f) * round - p->x) * 5.0f;
+                wz = (game->ball.z + (-s->facing_x * side * 0.95f - s->facing_z * 0.30f) * round - p->z) * 5.0f;
+            }
+        }
         for (t = 0; t < 2; t++)
             for (i = 0; i < GAME_TEAM_SIZE; i++) {      /* shoulder room */
                 const GamePlayer *o = &game->players[t][i];
                 float ox = p->x - o->x, oz = p->z - o->z, od = sqrtf(ox * ox + oz * oz);
-                if (o == p || o->off || od > 0.75f || od < 0.01f) continue;
-                wx += ox / od * (0.75f - od) * 6.0f;
-                wz += oz / od * (0.75f - od) * 6.0f;
+                if (o == p || o->off || od < 0.01f) continue;
+                if (od > (back ? 0.55f : room)) continue;       /* the others make room for the man who is on him */
+                wx += ox / od * (room - od) * push;
+                wz += oz / od * (room - od) * push;
             }
         sp = sqrtf(wx * wx + wz * wz);
         if (sp > SCRAMBLE_RUN) { wx *= SCRAMBLE_RUN / sp; wz *= SCRAMBLE_RUN / sp; sp = SCRAMBLE_RUN; }
@@ -5917,17 +6042,20 @@ static void update_scramble(GameState *game, float delta_time)
         p->movement = clampf(sp / AI_SPEED, 0.0f, 1.0f);
         if (d < 2.0f) { p->facing_x = -bx / d; p->facing_z = -bz / d; }
     }
-    game->scramble_time -= delta_time;
-    if (game->scramble_time > 0.0f) return;
+    /* with only the two of them there he holds him off a little longer, and the others get to it */
+    game->scramble_time -= delta_time * (!game->scramble_held && near[0] + near[1] < 3 && game->scramble_time > SHIELD_KNOWN && game->scramble_time < 0.8f ? 0.4f : 1.0f);
+    if (game->scramble_time > 0.0f) { game->pickup_delay = fmaxf(game->pickup_delay, game->scramble_time + 0.1f); return; }
     game->scramble_time = 0.0f;
     {
-        float roll = frand01(game);
-        int had = game->scramble_team, all = near[0] + near[1];
-        if (roll < SCRAMBLE_UP_WITH_IT && all > 0) {
-            int keeps = frand01(game) * (float)all < (float)near[had];
+        float roll = game->scramble_roll - 1.0f;
+        int had = game->scramble_team, all = near[0] + near[1], held = game->scramble_held != 0;
+        int rival = game->scramble_rival - 1, over = game->scramble_shield - 1;
+        float lifts = held ? DOWN_UP_WITH_IT : SHIELD_LIFTS, breaks = lifts + (held ? DOWN_BREAKS : SHIELD_POKED);
+        if (roll < lifts && all > 0) {
+            int keeps = !held || frand01(game) * (float)all < (float)near[had];
             game->scramble_winner = 1 + (keeps ? had : 1 - had);
             game->pickup_delay = 0.0f;
-        } else if (roll < SCRAMBLE_UP_WITH_IT + SCRAMBLE_BREAKS || all < 3 || !near[1 - had]) {
+        } else if (roll < breaks || !near[1 - had]) {
             float dx = 1.0f, dz = 0.0f, d;
             if (n > 0) {        /* out past the shoulder of the nearest man, away from the crowd */
                 const GamePlayer *p = &game->players[team[0]][in[0]];
@@ -5937,8 +6065,15 @@ static void update_scramble(GameState *game, float delta_time)
                 dz = bx / d * 0.8f - bz / d * 0.6f;
             }
             knock_ball_loose(game, 1 - had, dx, dz, 3.8f, 1.6f);
-        } else if (game->scramble_held)
-            award_free(game, 1 - had, game->ball.x, game->ball.z, GAME_EVENT_FREE);     /* lying on the ball (4.4) */
+        } else if (held) {
+            if (near[1 - had] >= 2) award_free(game, 1 - had, game->ball.x, game->ball.z, GAME_EVENT_FREE);       /* lying on the ball (4.4) */
+            else award_free(game, had, game->ball.x, game->ball.z, GAME_EVENT_PUSHED);     /* one man, and he brought him down */
+        } else if (game->scramble_pushed && rival >= 0 && over >= 0) {
+            GamePlayer *o = &game->players[had][over];
+            o->stumble_time = 0.5f;
+            shove(o, o->facing_x, o->facing_z, 2.0f);
+            commit_foul(game, 1 - had, rival, over, GAME_FOUL_TECHNICAL, game->ball.x, game->ball.z, GAME_EVENT_PUSHED);      /* 5.5, 5.8 */
+        }
         else {                      /* down on the grass, and one of them puts a hand to it (4.5) */
             int who = (int)(frand01(game) * (float)n);
             if (who >= n) who = n - 1;
@@ -6005,19 +6140,19 @@ static int held_carrier(GameState *game, int team, GamePlayer *carrier, float di
     if (carrier->held_time <= 0.0f || (ring >= 2 && carrier->held_time < HELD_TIME - 1.2f && frand01(game) < HELD_DRAGGED * delta_time)) {
         float roll = carrier->held_time > 0.0f ? 0.0f : frand01(game);
         carrier->held_time = 0.0f;
-        if (ring < 2 || roll > 0.80f) return 0;                     /* he wriggles out */
+        if (ring < 2 || roll > HELD_PULLED) return 0;                     /* he wriggles out */
         if (carrier->tactical_observation.decision_count == 0)
             tactical_observe_hold_owner(&carrier->tactical_observation, game->tactical_tick, "held_carrier",
                                         "stopped where he is: the hold ends here", TACTICAL_OWNER_CARRIER);
-        if (roll < 0.50f) {                                         /* down he goes, on top of it */
+        if (roll < HELD_DOWN) {                                     /* down he goes, on top of it */
             begin_action(carrier, GAME_ACT_FALL);
             begin_scramble(game, team, carrier->x + carrier->facing_x * 0.35f, carrier->z + carrier->facing_z * 0.35f,
                            1.5f + 0.9f * frand01(game));
             game->scramble_held = 1 + (int)(carrier - game->players[team]);      /* in his arms */
             game->event_team = def;
             set_event(game, GAME_EVENT_TACKLE);
-        } else if (roll < 0.66f)                                    /* held on to it too long */
-            award_free(game, def, carrier->x, carrier->z, GAME_EVENT_FREE);
+        } else if (roll < HELD_TOO_LONG)                            /* they are all round him and he hangs on to it (4.1) */
+            award_free(game, def, carrier->x, carrier->z, GAME_EVENT_OVERHELD);
         else                                                        /* pulled down */
             commit_foul(game, def, nearest, game->ball_player, GAME_FOUL_TECHNICAL, carrier->x, carrier->z,
                         GAME_EVENT_FOUL_TACKLE);
@@ -6318,7 +6453,7 @@ static int can_catch_in_stride(const GameState *game, int team, int player, int 
     const GamePlayer *m = &game->players[team][player];
     float vx = game->ball.velocity_x - m->vel_x, vz = game->ball.velocity_z - m->vel_z;
     float limit = team == game->last_release_team ? 24.0f : 13.0f;  /* a pass to him, or a cut-out */
-    if (game->restart_type == GAME_RESTART_THROW_IN || game->from_kickout) return 0;
+    if (game->restart_type == GAME_RESTART_THROW_IN || (game->from_kickout && !(game->tactical_ai && game->ball_bounced))) return 0;
     if (player_busy(m) || m->stumble_time > 0.0f) return 0;
     if (team == game->last_release_team && player == game->last_release_player) return 0;
     if (human_controls(game, team, player) && !pickup_input) return 0;
@@ -6347,9 +6482,18 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
         game->pickup_time -= delta_time;
         if (game->pickup_time < 0.0f) game->pickup_time = 0.0f;
         progress = 1.0f - game->pickup_time / PICKUP_ANIMATION_TIME;
-        game->ball.x = picker->x + picker->facing_x * 0.45f;
-        game->ball.z = picker->z + picker->facing_z * 0.45f;
-        game->ball.height = GAME_BALL_REST + 0.87f * progress;
+        if (game->tactical_ai) {
+            float up = clampf((PICKUP_ANIMATION_TIME - game->pickup_time - PICKUP_TOE) / (PICKUP_ANIMATION_TIME - PICKUP_TOE), 0.0f, 1.0f);
+            if (up > 0.0f) {
+                game->ball.x += (picker->x + picker->facing_x * 0.32f - game->ball.x) * fminf(12.0f * delta_time, 1.0f);
+                game->ball.z += (picker->z + picker->facing_z * 0.32f - game->ball.z) * fminf(12.0f * delta_time, 1.0f);
+            }
+            game->ball.height = GAME_BALL_REST + 0.87f * up;
+        } else {
+            game->ball.x = picker->x + picker->facing_x * 0.45f;
+            game->ball.z = picker->z + picker->facing_z * 0.45f;
+            game->ball.height = GAME_BALL_REST + 0.87f * progress;
+        }
         if (game->pickup_time == 0.0f) {
             int team = game->pickup_team;
             int player = game->pickup_player;
@@ -6371,6 +6515,14 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             game->pickup_team = -1;
             game->pickup_player = -1;
             set_event(game, GAME_EVENT_PICKUP);
+            if (game->tactical_ai && player > 0 && !human_controls(game, team, player)) {     /* up with it, and they are all round him */
+                int i, round = 0;
+                for (i = 1; i < GAME_TEAM_SIZE; i++) {
+                    const GamePlayer *o = &game->players[1 - team][i];
+                    round += !o->off && distance_squared(o->x, o->z, picker->x, picker->z) < HELD_RING * HELD_RING;
+                }
+                if (round >= 2) picker->held_time = HELD_TIME;
+            }
         }
         return;
     }
@@ -6380,6 +6532,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
         game->ball.x = carrier->x;
         game->ball.z = carrier->z;
         game->ball.height = 1.05f;
+        game->ball_bounced = 0;
         return;
     }
 
@@ -6418,6 +6571,9 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             game->ball.curve = bs.spin;
             game->ball.tumble = bs.tumble;
             game->ball.in_flight = bs.in_flight;
+            if (was_in_flight && previous_velocity_y < 0.0f && bs.vy > 0.0f) game->ball_bounced = 1;
+            if (game->ball_bounced && previous_height > BOUNCE_CLEAR && bs.y > GAME_BALL_REST + 0.05f) game->ball_bounced = 2;
+            else if (game->ball_bounced == 2 && bs.y <= GAME_BALL_REST + 0.05f) game->ball_bounced = 1;
         }
 
         /* GAA Rule 4.18 (Square Ball): flag if an attacker is inside the opponent's
@@ -6698,8 +6854,10 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
         }
         return;
     }
+    {
+    const float low = game->tactical_ai && game->ball_bounced ? (game->ball_bounced == 2 ? STRIDE_CATCH_BOUNCE : 9.0f) : STRIDE_CATCH_LOW;     /* only just off the grass: not yet */
     if (was_in_flight && game->pickup_delay <= 0.0f &&
-        (previous_height > STRIDE_CATCH_LOW || game->ball.height > STRIDE_CATCH_LOW)) {
+        (previous_height > low || game->ball.height > low)) {
         int stride_catch = 0;
         int team;
         int player;
@@ -6740,7 +6898,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
                     float reach = STRIDE_CATCH_RADIUS * (game->tactical_ai && game->release_by_hand && team != game->last_release_team &&
                                                          !human_controls(game, team, player) ? CUT_OUT : 1.0f);
                     if (distance <= reach * reach &&
-                        ball_height >= STRIDE_CATCH_LOW && ball_height <= STRIDE_CATCH_HIGH &&
+                        ball_height >= low && ball_height <= STRIDE_CATCH_HIGH &&
                         2.0f - sqrtf(distance) > best_score + 0.02f) {
                         best_score = 2.0f - sqrtf(distance);
                         best_grade = 2;
@@ -6902,7 +7060,8 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             GameEvent mark = GAME_EVENT_NONE;
             game->contest_grade = best_grade;
             game->contest_time = 1.5f;
-            if (game->from_kickout && game->last_release_team >= 0 &&
+            if (game->tactical_ai && game->ball_bounced) ;      /* a mark is for a ball taken in the air */
+            else if (game->from_kickout && game->last_release_team >= 0 &&
                 fabsf(c->x - goal_x_of(1 - game->last_release_team)) >= 45.0f)
                 mark = GAME_EVENT_KICKOUT_MARK;        /* rule 2.12 (i) */
             else if (game->kick_clean && !game->kick_touched && game->last_release_team == catcher_team &&
@@ -6955,6 +7114,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             if (!stride_catch) set_event(game, GAME_EVENT_HIGH_FIELD);
             return;
         }
+    }
     }
 
     if (game->kickout_in_progress) {
@@ -7043,10 +7203,11 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
                                          game->ball.x, game->ball.z);
                     /* Opposite player in the same handful of centimetres: no claim.
                      * Awarding it to the lower team index gave one side every break. */
-                    if (game->tactical_ai && !game->scramble_winner && d < SCRAMBLE_RIVAL * SCRAMBLE_RIVAL && nearest_distance < 1.0f &&
+                    if (game->tactical_ai && !game->scramble_winner && d < SCRAMBLE_RIVAL * SCRAMBLE_RIVAL &&
                         !game->ball.in_flight && !human_near(game, 4.0f)) {
+                        if (nearest_distance >= 1.0f) { nearest_team = -1; ot = 2; break; }      /* he is not over it yet */
                         /* both there: it has to be fought for on the ground */
-                        begin_scramble(game, nearest_team, game->ball.x, game->ball.z, 0.8f + 0.7f * frand01(game));
+                        begin_scramble(game, nearest_team, game->ball.x, game->ball.z, 1.0f + 0.6f * frand01(game));
                         return;
                     }
                     if (game->scramble_winner) continue;
@@ -7107,8 +7268,10 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             game->pickup_player = nearest_player;
             game->pickup_time = PICKUP_ANIMATION_TIME;
             begin_action(picker, GAME_ACT_PICKUP);
-            game->ball.x = picker->x + picker->facing_x * 0.45f;
-            game->ball.z = picker->z + picker->facing_z * 0.45f;
+            if (!game->tactical_ai) {
+                game->ball.x = picker->x + picker->facing_x * 0.45f;
+                game->ball.z = picker->z + picker->facing_z * 0.45f;
+            }
             game->ball.height = GAME_BALL_REST;
             game->ball.in_flight = 0;
             game->ball.tumble = 0.0f;
@@ -7766,6 +7929,8 @@ const char *game_event_text(GameEvent event)
         case GAME_EVENT_TACKLE_SHOULDER: return "Free - over the shoulder";
         case GAME_EVENT_HAND_GOAL: return "No goal - from the hand";
         case GAME_EVENT_GROUND_HAND: return "Free - hand on the ball on the ground";
+        case GAME_EVENT_PUSHED: return "Free - pushed as he bent for the ball";
+        case GAME_EVENT_OVERHELD: return "Free - surrounded, and held it too long";
         case GAME_EVENT_MARK_EXPIRED: return "Free - too long over the mark";
         case GAME_EVENT_SQUARE_BALL: return "Free - square ball (inside small rectangle)";
         case GAME_EVENT_KEEPER_SAVE: return "Save by the goalkeeper!";

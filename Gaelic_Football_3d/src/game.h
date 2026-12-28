@@ -94,6 +94,8 @@ typedef enum GameEvent {
     GAME_EVENT_TOO_CLOSE,       /* he had not gone back from the free and it hit him: brought forward 50m */
     GAME_EVENT_PALMED,          /* up at the posts, one hand to it, open or a fist: turned at goal without being caught */
     GAME_EVENT_GROUND_HAND,     /* Rule 4.5: a hand on the ball on the ground, free to the other side */
+    GAME_EVENT_PUSHED,          /* Rules 5.5, 5.8: pushed, or held with the arms, as he bent over the ball: free to him */
+    GAME_EVENT_OVERHELD,        /* Rule 4.1: hemmed in, and held it longer than four steps would take: free against him */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -447,6 +449,11 @@ typedef struct GameState {
     int scramble_team;      /* the side that had it, or got there first */
     int scramble_held;      /* 1 + the man of scramble_team who went down with it and has it in his arms, off the grass; 0 it is on the ground */
     int ground_hand_team, ground_hand_player;       /* who last put a hand on it there */
+    int scramble_shield;    /* 1 + the man of scramble_team bent over a ball on the grass, his back to them, to get his toe under it; 0 nobody yet */
+    int scramble_rival;     /* 1 + the man at his back, 0 nobody */
+    float scramble_roll;    /* 1 + how it is going to end, settled just before it does; 0 not yet */
+    int scramble_pushed;    /* and that is with the man at his back pushing him, or both arms round him */
+    int ball_bounced;       /* since somebody last had it: 1 it has bounced, 2 and come up clear of the grass */
     int scramble_winner;    /* once it is over: 1 + the side that comes up with it, 0 nobody */
     float team_tackle_time[2];
     int team_tackle_plan[2];
