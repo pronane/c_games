@@ -1,0 +1,33 @@
+{
+ "recipe": "aussie_hold_ball",
+ "sport": "aussie",
+ "what": "Both hands on the ball while a player has it, over any clip: standing on a mark, walking and running. The clip keeps his legs and trunk; the arms are drawn in with two-bone reach, elbows out and down, palms either side of the ball, fingers ahead.",
+ "used_by": "aussies_rules_3d/src/render/holdBall.ts (a test keeps the numbers the same)",
+ "units": "metres and seconds, at life size, from the chest joint (spine_03)",
+ "standing": {
+  "ahead": 0.33,
+  "down": 0.22
+ },
+ "running": {
+  "ahead": 0.36,
+  "down": 0.17
+ },
+ "half_ball": 0.105,
+ "palm": 0.085,
+ "take_s": 0.28,
+ "leave_s": 0.12,
+ "arm_swing_kept": 0.1,
+ "one_hand": {
+  "handball": "left, punched with the right",
+  "fend_off_right": "left",
+  "fend_off_left": "right"
+ },
+ "let_go_for": [
+  "kick",
+  "handball",
+  "bounce",
+  "fend-off",
+  "being tackled"
+ ],
+ "licence": "Project-owned"
+}
