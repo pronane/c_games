@@ -2662,6 +2662,8 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         { "wrestle_under", 0, 9, GAME_ACT_NONE, 0, 0 }, { "wrestle_over", 1, 9, GAME_ACT_NONE, 0, 0 },
         { "shield_ball", 0, 9, GAME_ACT_NONE, 0, 0 }, { "shield_behind", 1, 9, GAME_ACT_NONE, 0, 0 },
         { "toe_lift", 0, 9, GAME_ACT_NONE, 0, 0 }, { "gather_bounce", 0, 9, GAME_ACT_NONE, 0, 4.0f }, { "chip_up_run", 0, 9, GAME_ACT_NONE, 0, 5.5f },
+        { "sideline_right", 0, 10, GAME_ACT_FREE_KICK, GAME_RESTART_SIDELINE, 0 }, { "sideline_left", 0, 11, GAME_ACT_FREE_KICK, GAME_RESTART_SIDELINE, 0 },
+        { "arms_up", 0, 5, GAME_ACT_NONE, 0, 0 },
     };
     /* the shot each save is for: across the goal to his right (his left is the other way), how high, and whether he holds it */
     static const struct { const char *name; float across, high; int held; } shots[] = {
@@ -2688,7 +2690,7 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         GamePlayer *p;
         int act = moves[m].action, first = 1, frames = 0;
         float contact = act ? game_action_contact(act) : 0.0f, length = act ? game_action_duration(act) : 1.0f, lead = moves[m].restart > 0 ? 6.0f : 0.6f;
-        float dir = moves[m].team ? -1.0f : 1.0f, keep = act == GAME_ACT_FREE_KICK ? 1.40f : act ? 0.10f : 0.0f, contact_at = -1.0f;
+        float dir = moves[m].team ? -1.0f : 1.0f, keep = moves[m].restart == GAME_RESTART_SIDELINE ? 0.80f : act == GAME_ACT_FREE_KICK ? 1.40f : act ? 0.10f : 0.0f, contact_at = -1.0f;
         int low = !strncmp(moves[m].name, "low", 3), shot = -1, block = !strcmp(moves[m].name, "block_kick");
         int up = strstr(moves[m].name, "_goal") != NULL, down = !strncmp(moves[m].name, "wrestle", 7);     /* a hand to it at the posts; on the ground */
         int over = !strncmp(moves[m].name, "shield", 6) || !strcmp(moves[m].name, "toe_lift"), lifts = !strcmp(moves[m].name, "toe_lift"), gathers = !strcmp(moves[m].name, "gather_bounce"), chips = !strcmp(moves[m].name, "chip_up_run");
@@ -2750,6 +2752,12 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             }
             game.scramble_team = 0; game.scramble_shield = 10; game.scramble_rival = 10; game.scramble_held = 0;
             dir = 1.0f; lead = lifts ? 0.9f : 1.5f; keep = lifts ? 0.5f : 0.0f; length = lifts ? 0.95f : 2.0f * SHIELD_SWAY; contact_at = lifts ? keep + LIFT_FLICK : -1.0f;
+        }
+        if (!strcmp(moves[m].name, "arms_up")) {       /* the other side's free, straight in front of the posts, and he is the full distance off it */
+            GamePlayer *k = &game.players[1][10];
+            k->x = 40.0f; k->z = HW; k->action = GAME_ACT_NONE;
+            game.ball_team = 1; game.ball_player = 10; game.ball.x = k->x; game.ball.z = HW; game.restart_pending = 1; game.restart_type = GAME_RESTART_FREE;
+            p->x = k->x - 13.4f; s->lastX = p->x; lead = 1.6f; length = ARMS_UP_SWAY;       /* one sway, so that it goes round */
         }
         if (chips) { game.ball_team = game.ball_player = -1; game.ball.height = GAME_BALL_REST; lead = 1.2f; keep = 0.35f; length = 0.85f; contact_at = keep + LIFT_FLICK; }
         if (gathers) { game.ball_team = game.ball_player = -1; game.ball.x = p->x + 20.0f; lead = 0.9f; keep = 0.3f; length = 0.85f; contact_at = keep + GATHER_MEETS; }
@@ -2848,7 +2856,7 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             w = updatePoseBlend(s, clip, t, dt);
             sampleBlendedPose(s, clip, t, w);
             runGait(s, clip); shapeKick(s); if (up) leapBody(s); balanceTorso(s, clip); shapeRunningTorso(s, clip, dt);
-            cradleBall(s, clip); strikeHandpass(s); clearHandpassFingers(s); strikeFromHands(s, clip, dt); keeperSet(s, dt);
+            cradleBall(s, clip); strikeHandpass(s); clearHandpassFingers(s); strikeFromHands(s, clip, dt); keeperSet(s, dt); armsUp(s, dt);
             if (s->saveOn) keeperSave(s);
             else { plantKickingBase(s, clip); strikeBall(s, clip); blockKick(s); if (down) fightBody(s); if (over || gathers || chips) liftBody(s); }
             s->poseValid = 1; s->poseClip = clip;

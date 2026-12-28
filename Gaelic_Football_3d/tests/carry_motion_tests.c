@@ -809,6 +809,41 @@ static void standing_in_at_a_free(void)
     check(hit > 0 && hit <= stood && forward == hit && wrong == 0, "and it costs him fifty metres when it hits him");
 }
 
+/* A free at the posts: one of the others gets into the line of it, the full 13 m back, and never nearer. Sideline balls
+ * are not hurried. */
+static void a_man_in_the_line_of_a_free(void)
+{
+    int m, t, frees = 0, there = 0, close = 0, counted = 0;
+    for (m = 0; m < 24; m++) {
+        GameState g;
+        int team = m & 1;
+        game_init(&g);
+        g.rng = 77u + (unsigned)m * 7919u;
+        g.tactical_ai = 1;
+        g.human_team[0] = g.human_team[1] = 0;
+        for (t = 0; t < 400; t++) game_update_two(&g, NULL, NULL, DT);
+        g.throw_in_active = 0; g.restart_pending = 0; g.restart_type = GAME_RESTART_NONE; g.advantage_enabled = 0;
+        g.ball.in_flight = 0; g.ball_team = team; g.ball_player = 10;
+        g.players[team][10].action = GAME_ACT_NONE;
+        g.players[team][10].x = g.ball.x = team ? 34.0f : 106.0f;
+        g.players[team][10].z = g.ball.z = 42.5f + (float)(m % 5 - 2) * 5.0f;
+        game_force_foul(&g, 1 - team, 4, GAME_FOUL_TECHNICAL);
+        for (t = 0, counted = 0; t < 1200 && !counted; t++) {
+            int at_posts = game_free_at_posts(&g) && !g.mark_play_on, who = game_in_the_line(&g);
+            if (who >= 0 && g.restart_clear) {
+                const GamePlayer *p = &g.players[1 - team][who];
+                float dx = p->x - g.ball.x, dz = p->z - g.ball.z;
+                close += dx * dx + dz * dz < 12.8f * 12.8f;         /* the game calls the last 20 cm clear */
+            }
+            if (at_posts && g.ball_team == team && g.players[team][g.ball_player].action == GAME_ACT_FREE_KICK) { frees++; there += who >= 0; counted = 1; }
+            game_update_two(&g, NULL, NULL, DT);
+        }
+    }
+    printf("frees at the posts: %d, a man in the line of %d\n", frees, there);
+    check(frees >= 16 && there * 10 >= frees * 7, "somebody stands in the line of a free at the posts");
+    check(close == 0, "and he is never inside the 13 m");
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -830,6 +865,7 @@ int main(void)
     kicks_are_stretched_for();
     palming_it_in();
     standing_in_at_a_free();
+    a_man_in_the_line_of_a_free();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }

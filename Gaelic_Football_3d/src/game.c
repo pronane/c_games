@@ -564,6 +564,7 @@ float game_action_duration(int action)
 int game_left_footed(int player_index) { return player_index % 4 == 3; }
 
 #define FREE_WAIT 0.7f              /* seconds, once everybody is back, before a computer player kicks */
+#define FREE_WAIT_SIDELINE 1.9f     /* stands on the line with it, looking for a man */
 #define FREE_WAIT_POSTS 3.4f        /* and when it is for a score: back to his mark, hop it, a look and a breath, then the run-up */
 
 int game_free_at_posts(const GameState *game)
@@ -577,6 +578,7 @@ int game_free_at_posts(const GameState *game)
 
 float game_free_wait(const GameState *game)
 {
+    if (game->tactical_ai && !game->shootout_active && game->restart_type == GAME_RESTART_SIDELINE) return FREE_WAIT_SIDELINE;
     if (!game->tactical_ai || game->shootout_active || !game_free_at_posts(game)) return FREE_WAIT;
     return FREE_WAIT_POSTS - clampf(game->restart_wait - game->restart_time - 3.6f, 0.0f, 0.9f);      /* he had a long way to come to it: less fussing over it */
 }
@@ -4682,6 +4684,58 @@ static void apply_shoves(GameState *game, float delta_time)
         }
 }
 
+/* Where a man stands to put a free-taker off: on the line from the ball to the posts, as near as the rules let him. */
+#define IN_THE_LINE (GAME_KICKOUT_ARC_RADIUS + 0.4f)
+static int spot_in_the_line(const GameState *game, float *x, float *z)
+{
+    float gx, gz, l;
+    if (!game->tactical_ai || game->shootout_active || !game_free_at_posts(game) || game->mark_play_on) return 0;
+    gx = goal_x_of(game->ball_team) - game->ball.x;
+    gz = GAME_PITCH_WIDTH * 0.5f - game->ball.z;
+    l = am_hypotf(gx, gz);
+    if (l < IN_THE_LINE + 4.0f) return 0;       /* he would be in on top of his goalkeeper */
+    *x = game->ball.x + gx / l * IN_THE_LINE;
+    *z = game->ball.z + gz / l * IN_THE_LINE;
+    return 1;
+}
+static int nearest_to_the_line(const GameState *game, float x, float z, float within)
+{
+    int i, who = -1, team = 1 - game->ball_team;
+    float best = within * within;
+    for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *p = &game->players[team][i];
+        float d = distance_squared(p->x, p->z, x, z);
+        if (p->off || d >= best || human_controls(game, team, i) || i == game_stands_in(game)) continue;
+        best = d;
+        who = i;
+    }
+    return who;
+}
+int game_in_the_line(const GameState *game)
+{
+    float x, z;
+    return spot_in_the_line(game, &x, &z) ? nearest_to_the_line(game, x, z, 1.2f) : -1;
+}
+static void stand_in_the_line(GameState *game, float delta_time)
+{
+    float x, z, fx, fz, l;
+    int who, team = 1 - game->ball_team;
+    GamePlayer *p;
+    if (!spot_in_the_line(game, &x, &z)) return;
+    who = nearest_to_the_line(game, x, z, 26.0f);
+    if (who < 0 || ai_handled[team][who] || player_busy(&game->players[team][who])) return;
+    p = &game->players[team][who];
+    ai_move_to(game, p, team, who, x, z, delta_time);
+    if (distance_squared(p->x, p->z, x, z) < 1.0f) {        /* facing the man with the ball */
+        fx = game->ball.x - p->x; fz = game->ball.z - p->z;
+        l = fmaxf(am_hypotf(fx, fz), 0.1f);
+        p->facing_x = fx / l;
+        p->facing_z = fz / l;
+    }
+    set_ai_intent(game, p, GAME_AI_HOLD_RESTART, "stand in the line of the free");
+    ai_handled[team][who] = 1;
+}
+
 /* A long ball dropping: besides the man who goes for it, the next nearest on each side goes up with him and
  * two more wait a few metres off for the break. They spread out again as soon as somebody has it. */
 static void gather_under_high_ball(GameState *game, const int *chasers, float delta_time)
@@ -5237,6 +5291,7 @@ position_off_ball:
     memset(ai_composite, 0, sizeof ai_composite);
     enforce_three_v_three_cover(game, chasers, delta_time);
     gather_under_high_ball(game, chasers, delta_time);
+    stand_in_the_line(game, delta_time);
     if (game->tactical_ai && !game->ai_support && !game->restart_pending) {
         update_tactical_formation_composite(game, chasers, delta_time);
     } else {

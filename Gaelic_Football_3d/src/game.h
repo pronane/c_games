@@ -531,6 +531,8 @@ int game_stretch_gets_it(const GameState *game, int kicking_team, int kicker, in
 /* How far in front of the kicker's boot his palms meet it: at arm's length, not off his body. */
 /* The opponent standing in too close at a free that is being kicked, or -1. */
 int game_stands_in(const GameState *game);
+/* A free at the posts: the opponent, or -1, who is in the line of it with his arms up, the full 13 m away. */
+int game_in_the_line(const GameState *game);
 /* A man in the air in front of the posts with the ball coming to him off one of his own: he palms it at goal rather than
  * catch it. The drawing asks too, so that one hand goes up for it and not two. */
 #define GAME_PALM_FOLLOWS 0.45f
