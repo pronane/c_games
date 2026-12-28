@@ -1172,6 +1172,40 @@ static void resolve_player_collisions(GameState *game)
     }
 }
 
+/* Everybody else: two men do not run through each other because neither has the ball. They ease apart over a few ticks, a
+ * little to the side, as men do who see each other coming. The man a person is playing is never moved: the other gives way.
+ * Men in the air for the same ball come shoulder to shoulder. */
+#define BODIES_APART 0.62f
+#define BODIES_IN_THE_AIR 0.50f
+#define BODIES_EASE 3.4f        /* m/s each */
+static int takes_up_room(const GamePlayer *p)
+{
+    return !p->off && p->action != GAME_ACT_FALL && p->action != GAME_ACT_DIVE && p->action != GAME_ACT_TACKLE;
+}
+static void ease_bodies_apart(GameState *game, float delta_time)
+{
+    int i, j;
+    if (!game->tactical_ai) return;
+    for (i = 0; i < GAME_TEAM_SIZE * 2; i++) {
+        GamePlayer *a = &game->players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
+        int mine = human_controls(game, i / GAME_TEAM_SIZE, i % GAME_TEAM_SIZE);
+        if (!takes_up_room(a)) continue;
+        for (j = i + 1; j < GAME_TEAM_SIZE * 2; j++) {
+            GamePlayer *b = &game->players[j / GAME_TEAM_SIZE][j % GAME_TEAM_SIZE];
+            float dx = b->x - a->x, dz = b->z - a->z, d, room, push, most = 2.0f * BODIES_EASE * delta_time;
+            int up = (a->jump_time > 0.0f) + (b->jump_time > 0.0f);
+            if (dx * dx + dz * dz >= BODIES_APART * BODIES_APART || !takes_up_room(b) || up == 1) continue;
+            if (mine && human_controls(game, j / GAME_TEAM_SIZE, j % GAME_TEAM_SIZE)) continue;
+            if (game->scramble_time > 0.0f && distance_squared(a->x, a->z, game->ball.x, game->ball.z) < 4.0f) continue;     /* down at a ball: they are meant to be */
+            room = up ? BODIES_IN_THE_AIR : BODIES_APART;
+            d = am_hypotf(dx, dz);
+            push = room - d;
+            if (push <= 0.0f) continue;
+            separate_contact_pair(a, b, d + fminf(push, most), mine ? 0.0f : human_controls(game, j / GAME_TEAM_SIZE, j % GAME_TEAM_SIZE) ? 1.0f : 0.5f);
+        }
+    }
+}
+
 static int count_steps(GameState *game, float distance);
 
 /* #1050: actions a player performs on the move. Tackles, dives, falls, strikes and every
@@ -4055,7 +4089,7 @@ static const float cover_across[COVER_MEN] = { 0.0f, 8.0f };   /* and towards th
 #define MARK_REACH 26.0f
 #define MARK_GOAL_SIDE 1.8f
 #define MARK_LEAD 0.7f          /* seconds of his man's run he reads */
-#define MARK_GET_BACK 0.35f     /* m/s faster than his man for each metre on the wrong side */
+#define MARK_GET_BACK 0.60f     /* m/s faster than his man for each metre he is short of where he wants to be, goal side */
 static void mark_up(GameState *game, int team, int markers, float from_goal, const int *chasers, float delta_time)
 {
     int att = 1 - team, man[GAME_TEAM_SIZE], taken[GAME_TEAM_SIZE] = { 0 }, player, k;
@@ -4093,7 +4127,7 @@ static void mark_up(GameState *game, int team, int markers, float from_goal, con
                            /* around the arc markers hold the line inside it, not follow him out */
                            working_arc(game, att) && game_distance_to_goal(att, a->x, a->z) > GAME_SCORING_ARC - 2.0f ?
                            ARC_SIT_OFF : MARK_GOAL_SIDE, &mx, &mz);
-        ai_run_to(game, m, team, player, mx, mz, player_speed_now(a) + MARK_GET_BACK * fmaxf((m->x - a->x) * out, 0.0f), delta_time);
+        ai_run_to(game, m, team, player, mx, mz, player_speed_now(a) + MARK_GET_BACK * fmaxf((m->x - mx) * out, 0.0f), delta_time);
         tactical_observe_target(&m->tactical_observation, game->tactical_tick, mx, mz, att, man[player]);
         set_ai_intent(game, m, GAME_AI_MARK_GOALSIDE, "mark attacker goal-side");
     }
@@ -7932,6 +7966,7 @@ void game_update_two(GameState *game, const GameInput *home_in,
     apply_shoves(game, delta_time);
     hold_the_ring(game);
     if (!game->restart_pending) resolve_player_collisions(game);
+    if (!game->restart_pending) ease_bodies_apart(game, delta_time);
     last_three_stay(game);
 
     any_pickup = home.pickup || (away_in && away.pickup);

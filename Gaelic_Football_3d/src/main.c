@@ -380,6 +380,7 @@ typedef struct {
     int plantOn[2];
     float plantWeight[2];
     int sideOn;                     /* a dead ball he takes from standing: a sideline kick, or a short free */
+    float watchOn, watchRound, watchUp, watchT;     /* his eyes: how much, which way as he is standing, and his own clock */
     float lineOn, lineHold, lineT;         /* arms up in the line of a free, 0..1; and how long he keeps them there once it is gone */
     float freeX, freeZ;            /* where he is drawn from the ball while he takes a free: back, then on to it */
     int freeOn, groundOn;           /* any dead-ball kick drawn by strikeFromHands; and one off the grass or a tee */
@@ -4344,6 +4345,62 @@ static void armsUp(AnimState *s, float dt)
         else fingersFollowHand(s->pose, hand[side], before);
     }
 }
+/* He watches the game. Off the ball his head follows it, and a man marking somebody looks across at him now and then; the
+ * man who has it looks up the field and picks out a team-mate. Not while a move has his head for itself. */
+#define WATCH_TURN 5.5f             /* radians a second, at most */
+static void watchPlay(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), team = idx / GAME_TEAM_SIZE, me = idx % GAME_TEAM_SIZE, i, official = idx >= 2 * GAME_TEAM_SIZE, on = 1;
+    float x = game.ball.x, z = game.ball.z, y = fmaxf(game.ball.height, 0.2f), dx, dz, d, round, up, most, turn;
+    float beat = fmodf(s->watchT + 1.7f * (float)idx, 3.4f);
+    if (!useMeshy || !haveModel || boneNeck < 0 || boneHead < 0 || boneSpine < 0 || clipIdx[C_IDLE] < 0) return;
+    s->watchT += dt;
+    if (!official) {
+        const GamePlayer *p = &game.players[team][me];
+        int carries = game.ball_team == team && game.ball_player == me;
+        on = p->action == GAME_ACT_NONE && p->jump_time <= 0.0f && p->stumble_time <= 0.0f && !s->freeOn && !s->kickOn && !s->saveOn && !s->leapOn &&
+             s->blockOn <= 0.0f && s->fightOn <= 0.0f && s->liftKind == 0 && !(s->reactClip && s->reactT > 0.0f);
+        if (carries) {      /* up the field, and across at the nearest man in front of him for a moment */
+            float dir = team == 0 ? 1.0f : -1.0f, best = 26.0f;
+            x = p->x + 12.0f * p->facing_x; z = p->z + 12.0f * p->facing_z; y = 1.5f;
+            if (beat < 1.1f)
+                for (i = 1; i < GAME_TEAM_SIZE; i++) {
+                    const GamePlayer *m = &game.players[team][i];
+                    float ox = m->x - p->x, oz = m->z - p->z, od = hypotf(ox, oz);
+                    if (i == me || m->off || od < 4.0f || od > best || ox * dir < -3.0f) continue;
+                    best = od; x = m->x; z = m->z; y = 1.5f;
+                }
+        } else {
+            if (game.ball_team >= 0) y = 1.2f;
+            if (game.ball_team == 1 - team && me > 0 && beat < 0.9f && hypotf(x - p->x, z - p->z) > 9.0f) {      /* where has his man gone? */
+                float best = 7.0f;
+                for (i = 1; i < GAME_TEAM_SIZE; i++) {
+                    const GamePlayer *m = &game.players[1 - team][i];
+                    float od = hypotf(m->x - p->x, m->z - p->z);
+                    if (m->off || od >= best) continue;
+                    best = od; x = m->x; z = m->z; y = 1.4f;
+                }
+            }
+        }
+    }
+    dx = x - s->lastX; dz = z - s->lastZ;
+    d = hypotf(dx, dz);
+    if (d < 0.6f) on = 0;
+    s->watchOn = Clamp(s->watchOn + (on ? dt / 0.30f : -dt / 0.16f), 0.0f, 1.0f);
+    if (s->watchOn <= 0.0f) { arena_look_now(bodyRig(), s->pose, &s->watchRound, &s->watchUp); return; }
+    if (on) {
+        round = Clamp(wrapAngle(yawOf(dx, dz) - s->bodyYaw), -PI, PI);
+        /* right behind him he would have to choose a shoulder: he keeps the one he has */
+        if (fabsf(round) > 2.5f && round * s->watchRound < 0.0f) round = -round;
+        round = Clamp(round, -1.45f, 1.45f);
+        up = Clamp(atan2f(y - 1.62f, d), -0.45f, 0.60f);
+        most = WATCH_TURN * dt;
+        turn = round - s->watchRound;
+        s->watchRound += Clamp(turn * fminf(1.0f, 9.0f * dt), -most, most);
+        s->watchUp += Clamp((up - s->watchUp) * fminf(1.0f, 9.0f * dt), -most, most);
+    }
+    arena_look_toward(bodyRig(), s->pose, boneSpine, s->watchRound, s->watchUp, am_smoothstep(s->watchOn));
+}
 /* Whatever has put his arms up, his shoulders come up under them. */
 static void shouldersFollow(AnimState *s)
 {
@@ -5013,6 +5070,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
         fightBody(s);
         liftBody(s);
     }
+    watchPlay(s, dt);
     shouldersFollow(s);
     if (bodySize(s) != 1.0f) {      /* last of all: everything above is in the model's own size */
         float size = bodySize(s);

@@ -844,6 +844,49 @@ static void a_man_in_the_line_of_a_free(void)
     check(close == 0, "and he is never inside the 13 m");
 }
 
+/* Two men are never in the same place, on the ball or off it, and a man marking a forward is on the goal side of him. */
+static void bodies_and_markers(void)
+{
+    int m, t, a, b, k, i, near = 0, inside = 0, marked = 0, goal_side = 0;
+    for (m = 0; m < 12; m++) {
+        GameState g;
+        game_init(&g);
+        g.rng = 991u + (unsigned)m * 7919u;
+        g.human_team[0] = g.human_team[1] = 0;
+        g.tactical_ai = g.ai_support = g.enforce_three_v_three = g.use_role_profiles = g.keeper_sweeper = 1;
+        for (t = 0; t < 3 * 3600; t++) {
+            game_update_two(&g, NULL, NULL, DT);
+            if (g.restart_pending || g.throw_in_active) continue;
+            for (a = 0; a < 2 * GAME_TEAM_SIZE; a++)
+                for (b = a + 1; b < 2 * GAME_TEAM_SIZE; b++) {
+                    const GamePlayer *p = &g.players[a / GAME_TEAM_SIZE][a % GAME_TEAM_SIZE], *q = &g.players[b / GAME_TEAM_SIZE][b % GAME_TEAM_SIZE];
+                    float d = hypotf(p->x - q->x, p->z - q->z);
+                    if (p->off || q->off || d >= 1.0f || p->action == GAME_ACT_FALL || q->action == GAME_ACT_FALL ||
+                        (p->jump_time > 0.0f) != (q->jump_time > 0.0f)) continue;
+                    near++;
+                    inside += d < 0.40f;
+                }
+            if (t % 15 || g.ball_team < 0) continue;
+            k = g.ball_team;
+            for (i = 12; i < GAME_TEAM_SIZE; i++) {
+                const GamePlayer *p = &g.players[k][i], *w = NULL;
+                float best = 8.0f;
+                for (b = 1; b < GAME_TEAM_SIZE; b++) {
+                    const GamePlayer *q = &g.players[1 - k][b];
+                    float d = hypotf(p->x - q->x, p->z - q->z);
+                    if (!q->off && d < best) { best = d; w = q; }
+                }
+                if (p->off || i == g.ball_player || !w) continue;
+                marked++;
+                goal_side += (w->x - p->x) * (k ? -1.0f : 1.0f) > 0.0f;
+            }
+        }
+    }
+    printf("men within a metre: %d, one inside the other %.2f%%; forwards marked goal side %.0f%% of the time\n", near, 100.0 * inside / near, 100.0 * goal_side / marked);
+    check(near > 1000 && inside * 100 < near * 2, "nobody runs through anybody");
+    check(goal_side * 100 > marked * 60, "a marker is goal side of his man");
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -866,6 +909,7 @@ int main(void)
     palming_it_in();
     standing_in_at_a_free();
     a_man_in_the_line_of_a_free();
+    bodies_and_markers();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }
