@@ -562,7 +562,8 @@ export class MatchSim {
       b.vz = carrier.vz;
       b.vy = 0;
       // running with the ball: track metres and auto-bounce
-      const moved = Math.hypot(carrier.vx, carrier.vz) * dt;
+      // Setting himself on his mark is not running with it: the count starts when he plays on.
+      const moved = s.phase === 'freeKick' ? 0 : Math.hypot(carrier.vx, carrier.vz) * dt;
       this.runSinceBounce += moved;
       if (this.runSinceBounce > 0.01) this.engine.onRunMetres(carrier.id, moved);
       if (this.runSinceBounce > BOUNCE_AT_METRES || (human.bounce && carrier.id === this.controlledId)) {
