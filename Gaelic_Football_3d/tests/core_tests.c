@@ -2152,6 +2152,58 @@ static void test_square_ball_in_small_rectangle(void)
     assert(game_in_small_rectangle(1, game.ball.x, game.ball.z));      /* the free is where the foul was */
 }
 
+/* Rules 1.2 and 4.5: nobody may put a hand to a ball on the ground but a goalkeeper in his own small rectangle, and the man
+ * who fell with it may knock it away. Anybody else, and it is a free to the other side: a penalty if it was a defender in his
+ * own small rectangle (2.2). */
+static void test_hand_on_the_ball_on_the_ground(void)
+{
+    static GameState g;
+    int seed, t, i, called[2] = { 0, 0 }, lying = 0, penalties = 0, keeper = 0, where;
+    game_init(&g);
+    g.players[0][0].x = 3.0f; g.players[0][0].z = GAME_PITCH_WIDTH * 0.5f;
+    assert(game_hand_on_ground_ball_allowed(&g, 0, 0));
+    g.players[0][0].x = GAME_SMALL_RECT_DEPTH + 0.5f;                                  /* a step outside it */
+    assert(!game_hand_on_ground_ball_allowed(&g, 0, 0));
+    g.players[0][0].x = GAME_PITCH_LENGTH - 3.0f;                                      /* the other goalkeeper's */
+    assert(!game_hand_on_ground_ball_allowed(&g, 0, 0));
+    g.players[0][3].x = 3.0f; g.players[0][3].z = GAME_PITCH_WIDTH * 0.5f;             /* a full back in it */
+    assert(!game_hand_on_ground_ball_allowed(&g, 0, 3));
+    /* fights for it: on the grass in midfield, in the arms of a man who is down, and on the grass in front of a goal */
+    for (where = 0; where < 3; where++)
+        for (seed = 0; seed < 400; seed++) {
+            game_init(&g);
+            g.tactical_ai = g.ai_support = 1;
+            g.human_team[0] = 0;
+            game_start_half(&g, 1);
+            g.rng = 500u + 7919u * (unsigned)seed;
+            g.throw_in_active = g.restart_pending = 0; g.restart_type = GAME_RESTART_NONE;
+            for (t = 0; t < 2; t++) for (i = 0; i < GAME_TEAM_SIZE; i++) { g.players[t][i].x = 70.0f + (t ? 25.0f : -25.0f); g.players[t][i].z = 5.0f + 5.0f * i; }
+            g.ball.x = where == 2 ? 2.5f : 70.0f; g.ball.z = GAME_PITCH_WIDTH * 0.5f; g.ball.height = GAME_BALL_REST; g.ball.in_flight = 0;
+            g.ball.velocity_x = g.ball.velocity_y = g.ball.velocity_z = 0.0f;
+            g.ball_team = g.ball_player = -1; g.last_release_team = -1;
+            for (t = 0; t < 2; t++) for (i = 0; i < 2; i++) {
+                GamePlayer *p = &g.players[t][5 + i];
+                p->x = p->last_x = g.ball.x + (t ? 0.7f : -0.7f); p->z = p->last_z = g.ball.z + (i ? 0.6f : -0.6f);
+            }
+            g.scramble_time = 0.05f; g.scramble_team = seed & 1; g.scramble_held = where == 1 ? 6 : 0; g.scramble_winner = 0; g.pickup_delay = 0.2f;
+            g.ground_hand_team = -1;
+            for (t = 0; t < 6 && !g.restart_pending; t++) game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            if (!g.restart_pending) continue;
+            if (where == 1) {       /* he has it in his arms: the free is for lying on it, never for a hand */
+                assert(g.ground_hand_team < 0 && g.event != GAME_EVENT_GROUND_HAND && game_restart_team(&g) == 1 - g.scramble_team);
+                lying++;
+                continue;
+            }
+            assert(g.ground_hand_team >= 0 && game_restart_team(&g) == 1 - g.ground_hand_team);
+            keeper += g.ground_hand_player == 0;
+            if (where == 0) { assert(g.event == GAME_EVENT_GROUND_HAND && g.restart_type == GAME_RESTART_FREE); called[g.ground_hand_team]++; }
+            else if (g.ground_hand_team == 0) { assert(g.restart_type == GAME_RESTART_PENALTY); penalties++; }
+            else assert(g.restart_type == GAME_RESTART_FREE);
+        }
+    printf("a hand on the ball on the ground: %d by one side and %d by the other, %d penalties; %d frees for lying on it\n", called[0], called[1], penalties, lying);
+    assert(called[0] >= 8 && called[1] >= 8 && penalties >= 5 && lying >= 15 && keeper == 0);
+}
+
 static void test_gaelic_keeper_open_play_save_and_rebound(void)
 {
     GameState game;
@@ -3204,6 +3256,7 @@ int main(void)
     test_two_point_arc_boundary_and_deflection();
     test_high_point_above_15m_scores_point_not_wide();
     test_square_ball_in_small_rectangle();
+    test_hand_on_the_ball_on_the_ground();
     test_gaelic_keeper_open_play_save_and_rebound();
     test_gaelic_goalpost_and_crossbar_rebound();
     test_shared_contract_adapter_parity();

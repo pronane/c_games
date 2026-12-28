@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Bring the Gaelic game's own moves into the motion library (v11.54).
+
+    (in the game folder) python3 tools/export_moves.py OUT, with OUT the src/gaelic_game folder below
+    python tools/import_gaelic_moves.py
+
+Reads motion_library_owned/src/gaelic_game/*.bvh and moves.json, and writes motion_library_owned/gf_<move>.json. Each
+clip keeps the fraction of its length at which the ball is struck (`events.ball_contact`, `throw_release` for a
+hand-pass) and the ball's place until then (`ball_track`: metres, z towards the target)."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from sforge import motionlib  # noqa: E402
+
+OWNED = os.path.join(ROOT, "motion_library_owned")
+SRC = os.path.join(OWNED, "src", "gaelic_game")
+MOVES = {
+    "hand_pass_right": ("Passing", "Gaelic hand-pass: the ball still on the left palm, the right hand back past the hip and through it from underneath."),
+    "hand_pass_left": ("Passing", "Gaelic hand-pass struck with the left hand."),
+    "punt_right": ("Kicking", "Kick from the hands on the run: dropped from the right hand on to the right instep, toe pointed, leg through."),
+    "punt_left": ("Kicking", "Kick from the hands on the run, left foot."),
+    "free_right": ("Set piece", "Free from the hands, right foot: a low run-up from the left, the arm out, a low drop, boot up across him, head down."),
+    "free_left": ("Set piece", "Free from the hands, left foot, from the right."),
+    "free_ground_right": ("Set piece", "Free off the ground, right foot: waits bent forward, a longer low run, arm thrown high, folds down over the ball."),
+    "free_ground_left": ("Set piece", "Free off the ground, left foot."),
+    "low_shot_right": ("Kicking", "Low shot for goal, right foot: bent over it, a late low drop, the boot no higher than the knee."),
+    "low_shot_left": ("Kicking", "Low shot for goal, left foot."),
+    "kickout_grass": ("Goalkeeper", "Kick-out off the grass: far arm thrown up, foot planted beside the ball, body leaning away, leg across him."),
+    "kickout_tee": ("Goalkeeper", "Kick-out off a tee: the same strike with a much higher follow-through."),
+    "keeper_set": ("Goalkeeper", "Goalkeeper set for a shot: tall, feet narrow, on his toes, hands at the waist, head forward."),
+    "save_catch": ("Goalkeeper", "Catch at head height: a step, both hands out in front of him, then into the chest."),
+    "save_high": ("Goalkeeper", "High catch: pushes off and takes it at the top, then into the chest."),
+    "save_low": ("Goalkeeper", "Low save: down behind the ball on one knee, both hands to it, and up with it."),
+    "block_kick": ("Defending", "Blocks a kick: down beside the line of it, both arms out straight and parallel, the ball met on the palms out in front of him."),
+    "dive_low_left": ("Goalkeeper", "Full-length dive along the ground to his left, both hands to the ball, and up again."),
+    "dive_low_right": ("Goalkeeper", "Full-length dive along the ground to his right."),
+    "dive_high_left": ("Goalkeeper", "Full-length dive to his left at chest height, and up again."),
+    "dive_high_right": ("Goalkeeper", "Full-length dive to his right at chest height."),
+    "palm_goal": ("Attacking", "Up at the far post on the run: one open palm over and behind a high ball from his right, and down through it at goal."),
+    "punch_goal": ("Attacking", "The same with a closed fist: cocked at the ear and driven through it, knuckles to the ball."),
+    "wrestle_under": ("Ground, kneeling", "Down on his knees curled round the ball, which is in his arms and off the grass, rocking and twisting. Goes round; plays with wrestle_over."),
+    "wrestle_over": ("Ground, kneeling", "On one knee against the side of him, an arm over his back and a hand in at the ball. Goes round; plays with wrestle_under, same clock."),
+}
+LICENCE = {
+    "spdx": "LicenseRef-Owned-Meshy", "custom_text": "", "author": "c_games, Gaelic Football 3D",
+    "source_url": "https://github.com/pronane/c_games (Gaelic_Football_3d/tools/export_moves.py)",
+    "redistribution": "yes", "attribution": "", "ml_training": "unknown",
+    "notes": "Worked out in code from the GAA skill cards and from watching coaching videos; nobody was captured. The "
+             "run-up and the stance underneath come from the owner's Meshy clips, so it carries their licence.",
+}
+
+
+def main():
+    notes = json.load(open(os.path.join(SRC, "moves.json"), encoding="utf-8"))
+    for move, (category, desc) in MOVES.items():
+        name = "gf_" + move
+        motionlib.import_file(os.path.join(SRC, move + ".bvh"), name=name, library=OWNED, licence=LICENCE,
+                              loop=move == "keeper_set" or move.startswith("wrestle"), category=category, cycle=False)
+        path = os.path.join(OWNED, name + ".json")
+        rec, note = json.load(open(path, encoding="utf-8")), notes[move]
+        rec["desc"], rec["category"] = desc, category
+        if note["contact_s"] is not None:
+            at = round(note["contact_s"] / rec["duration"], 4)
+            rec["events"] = {"throw_release" if "hand_pass" in move else "ball_contact": at}
+            rec["ball_track"] = [[round(i / note["fps"], 4)] + b for i, b in enumerate(note["ball_m"]) if b]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(rec, f, indent=1)
+            f.write("\n")
+        print(name, rec["duration"], rec.get("events"))
+
+
+if __name__ == "__main__":
+    main()

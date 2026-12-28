@@ -7,11 +7,13 @@ set -euo pipefail
 out="${1:?output dir}"; drv="${2:-opengl3}"
 mkdir -p "$out"
 failed=0
+# --fixed-fps 60: every frame counts as 1/60 s however long it took to draw. The crowd, the flags and the nets
+# move with the clock, and on a CI runner that put them somewhere else in every picture of the same code.
 : "${GODOT:?set GODOT to the Godot binary}"
 shot() {
   local name="$1"; shift
   echo "== $name"
-  timeout 1200 xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path . --rendering-driver "$drv" \
+  timeout 1200 xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path . --rendering-driver "$drv" --fixed-fps 60 \
     --audio-driver Dummy --resolution 1920x1080 -- "$@" --screenshot \
     --shot-out "$out/$name.png" --graphics-report "$out/$name.json" > "$out/$name.log" 2>&1 || true
   test -s "$out/$name.png" && test -s "$out/$name.json" || { echo "::error::shot $name failed"; tail -20 "$out/$name.log"; failed=1; }

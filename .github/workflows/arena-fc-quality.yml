@@ -210,7 +210,9 @@ jobs:
       - name: Run (base and this change alternately, on this runner)
         run: |
           out="$RUNNER_TEMP/bench"; mkdir -p "$out"
-          for i in 1 2 3; do
+          # The fastest of five processes a side: one in five runs the same code 20-25% slower
+          # for its whole life (Tools/compare_benchmarks.py says more).
+          for i in 1 2 3 4 5; do
             if [ -d base/arena-fc ]; then
               (cd base/arena-fc && dotnet Tests/Benchmarks/bin/Release/net9.0/Benchmarks.dll perf --reps 5 --out "$out/base_perf_$i.json" > /dev/null)
             fi

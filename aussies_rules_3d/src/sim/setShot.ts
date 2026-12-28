@@ -8,7 +8,7 @@ import { attackGoalX, clampInside } from '../rules/field';
 /** How far back from the mark he starts his run. */
 export const RUN_UP_METRES = 8;
 /** He starts his swing this far short of the mark. The ball leaves him about 2 m further on, clear of the man standing it. */
-const KICK_SHORT_METRES = 5.5;
+const KICK_SHORT_METRES = 5.2;
 /** Give up on the routine and kick: the umpire's eight seconds are nearly gone. */
 const HURRY_S = 5.6;
 const WALK = 0.85;

@@ -4,8 +4,8 @@
 //   dotnet run -c Release --project Tests/Benchmarks -- gameplay --out gameplay.json [--matches 64]
 //
 // perf      CPU time of the match simulation (11v11, 3 seeds x 3,600 ticks) and of motion
-//           matching (MotionDriver.UpdatePlayer for all 22 players every tick), median of
-//           --reps runs after a warm-up run.  CPU time, not wall time, so other load on the
+//           matching (MotionDriver.UpdatePlayer for all 22 players every tick), fastest of
+//           --reps runs after --warmup warm-up runs (3).  CPU time, not wall time, so other load on the
 //           machine matters less; CI still runs base and head alternately on one runner.
 // gameplay  --matches full AI-vs-AI matches at FC 25's clock (#348: --time-speed, default 7.5 =
 //           6-minute halves, 12 real minutes a match; judged as per-match totals against FC 25
@@ -140,7 +140,13 @@ var argv = args;
 string mode = argv.Length > 0 ? argv[0] : "perf";
 string outPath = Arg(argv, "--out", mode + ".json");
 var proc = Process.GetCurrentProcess();
-double Cpu() { proc.Refresh(); return proc.TotalProcessorTime.TotalSeconds; }
+// CPU time of this thread, to the nanosecond where the system has it.  The process total moves in
+// steps, counts the garbage collector's and the compiler's own threads, and is slow to read.
+double Cpu()
+{
+    if (OperatingSystem.IsLinux() && Native.ClockGetTime(Native.ThreadCpu, out var ts) == 0) return ts.Seconds + ts.Nanoseconds * 1e-9;
+    proc.Refresh(); return proc.TotalProcessorTime.TotalSeconds;
+}
 var result = new Dictionary<string, object>();
 
 if (mode == "perf")
@@ -148,7 +154,8 @@ if (mode == "perf")
     int reps = int.Parse(Arg(argv, "--reps", "7"));
     var simUs = new List<double>();
     var motionUs = new List<double>();
-    for (int rep = 0; rep <= reps; rep++)
+    int warm = int.Parse(Arg(argv, "--warmup", "3"));       // the first runs are still being compiled: 520, 430, 370 us and then level
+    for (int rep = 0; rep < warm + reps; rep++)
     {
         long ticks = 0;
         double c0 = Cpu();
@@ -173,13 +180,14 @@ if (mode == "perf")
                 motionCpu += Cpu() - c1;
                 updates++;
             }
-        if (rep == 0) continue;   // warm-up (JIT, tiering)
+        if (rep < warm) continue;   // warm-up (JIT, tiering)
         simUs.Add(sim);
         if (updates > 0) motionUs.Add(motionCpu / updates * 1e6);
     }
-    result["sim_us_per_tick"] = Math.Round(Median(simUs), 3);
+    // The fastest run: the same code can only be held up, never helped, by what else the machine is doing.
+    result["sim_us_per_tick"] = Math.Round(simUs.Min(), 3);
     result["sim_us_per_tick_runs"] = simUs.Select(x => Math.Round(x, 3)).ToArray();
-    result["motion_us_per_frame_22_players"] = Math.Round(Median(motionUs), 2);
+    result["motion_us_per_frame_22_players"] = Math.Round(motionUs.DefaultIfEmpty(0).Min(), 2);
     result["motion_us_per_frame_runs"] = motionUs.Select(x => Math.Round(x, 2)).ToArray();
     result["machine"] = $"{Environment.ProcessorCount} cpus, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}";
 }
@@ -554,3 +562,11 @@ else
 File.WriteAllText(outPath, JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
 Console.WriteLine(File.ReadAllText(outPath));
 return 0;
+
+static class Native
+{
+    public const int ThreadCpu = 3;     // CLOCK_THREAD_CPUTIME_ID
+    public struct TimeSpec { public long Seconds, Nanoseconds; }
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "clock_gettime")]
+    public static extern int ClockGetTime(int clock, out TimeSpec ts);
+}

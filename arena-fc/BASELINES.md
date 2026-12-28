@@ -8,7 +8,7 @@ All of these run on every PR in `.github/workflows/arena-fc-quality.yml`. The sa
 
 | What | Command (from `arena-fc/`) | Fixed configuration |
 |---|---|---|
-| Performance | `dotnet run -c Release --project Tests/Benchmarks -- perf --out perf.json --reps 5` | 11v11, 3 seeds × 3,600 ticks; CPU time, median of runs; base and head alternate on one runner |
+| Performance | `dotnet run -c Release --project Tests/Benchmarks -- perf --out perf.json --reps 5` | 11v11, 3 seeds × 3,600 ticks; CPU time, fastest of five processes a side after warm-up; base and head alternate on one runner |
 | Gameplay | `dotnet run -c Release --project Tests/Benchmarks -- gameplay --out gameplay.json --matches 64` | 11v11, seeds 4100–4163, full matches at FC 25's clock (TimeSpeed 7.5: 6-minute halves, 12 real minutes), judged as per-match totals against FC 25 ranges (v2) |
 | Gameplay, real-football pace | `dotnet run -c Release --project Tests/Benchmarks -- gameplay --profile real --out gameplay_real.json --matches 64` | same seeds, full 90-minute matches at real time (TimeSpeed 1) with real-football movement (`PaceProfile.RealFootball`), judged against the real-football ranges (`gameplay_real`) |
 | Ball physics and dribbling | written into `gameplay.json` (`ball_physics`, `dribble`) | ramp roll from 3.43 m/s; stops from 5, 10 and 20 m/s; skid from 10 m/s; first match's carries above 5.5 m/s |

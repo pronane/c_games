@@ -282,7 +282,7 @@ static void counters_marks_and_frees(void)
 {
     int seed, t, wins = 0, arc_before_set = 0, mark = 0;
     marks_pointed = marks_near = frees_wide = frees_right_foot = 0;
-    for (seed = 0; seed < 40; seed++) {
+    for (seed = 0; seed < 150; seed++) {
         static GameState g;
         game_set_teams(&g, 0, 1, 9);
         g.rng = 1000u + (unsigned)seed;
@@ -313,7 +313,7 @@ static void nobody_teleports_at_restarts(void)
 {
     int seed, t, k, jumps = 0, taken[8] = { 0 }, close_in = 0;
     float longest = 0.0f, waited = 0.0f, total = 0.0f;
-    for (seed = 0; seed < 16; seed++) {
+    for (seed = 0; seed < 24; seed++) {
         static GameState g, was;
         game_set_teams(&g, 0, 1, 9);
         g.rng = 1000u + (unsigned)seed;
@@ -339,7 +339,7 @@ static void nobody_teleports_at_restarts(void)
             waited = 0.0f;
             for (k = 0; k < GAME_TEAM_SIZE; k++) {
                 const GamePlayer *b = &was.players[1 - was.ball_team][k];
-                if (was.restart_type != GAME_RESTART_PENALTY && !b->off &&
+                if (was.restart_type != GAME_RESTART_PENALTY && !b->off && k != game_stands_in(&was) &&     /* he is there on purpose, and pays for it: standing_in_at_a_free() */
                     hypotf(b->x - was.ball.x, b->z - was.ball.z) < GAME_KICKOUT_ARC_RADIUS - 0.5f) close_in++;
             }
         }
@@ -465,6 +465,319 @@ static void ground_balls_are_fought_for(void)
     check(down > 0 && shortest_fall > 2.0f, "a man brought down has to get up");
 }
 
+/* Owner, 25 Dec: a man who gets to the arc with grass in front of him does not stop and give it back. */
+static void grass_ahead_at_the_arc_means_on_he_goes(void)
+{
+    static const float dx[6] = { 128.0f, 124.0f, 118.0f, 118.0f, 112.0f, 112.0f }, dz[6] = { 42.5f, 52.0f, 24.0f, 61.0f, 20.0f, 65.0f };
+    GameState g;
+    float slowest = 99.0f, x;
+    int i, t, kept = 0, shot = 0;
+    open_play(&g);
+    g.tactical_ai = 1;
+    put(&g, 0, 10, 88.0f, 42.5f, 7.0f);
+    put(&g, 0, 8, 82.0f, 38.0f, 4.0f);      /* free men behind him and beside him */
+    put(&g, 0, 9, 87.0f, 53.0f, 5.0f);
+    for (i = 0; i < 6; i++) put(&g, 1, i + 1, dx[i], dz[i], -0.1f);
+    hold(&g, 0, 10);
+    x = 88.0f;
+    for (t = 0; t < 130; t++) {
+        const GamePlayer *p = &g.players[0][10];
+        game_update_two(&g, NULL, NULL, DT);
+        if (g.ball_team != 0 || g.ball_player != 10) break;
+        shot = p->action == GAME_ACT_KICK && p->ai_intent == GAME_AI_SHOOT;
+        if (shot) break;
+        if (t > 10) slowest = fminf(slowest, (p->x - x) / DT);
+        x = p->x;
+        kept++;
+    }
+    printf("grass ahead at the arc: kept it %.1f s, never under %.1f m/s, got to %.0f m from goal%s\n",
+           kept * DT, slowest, game_distance_to_goal(0, x, 42.5f), shot ? ", shot" : "");
+    check(shot || game_distance_to_goal(0, x, 42.5f) < 38.0f, "with nobody in front of him he goes through the arc or shoots");
+    check(slowest > 5.0f, "and does not slow down to look round");
+}
+
+/* Owner, 26 Dec: he seldom kicks a pass when a man is within hand-passing range, five to seven metres. */
+static void near_men_get_it_by_hand(void)
+{
+    GameState g;
+    int seed, t, i, j, kicks = 0, past = 0;
+    for (seed = 1; seed <= 30; seed++) {
+        int busy = 0;
+        game_apply_canonical_action_timing();
+        game_init(&g);
+        g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1;
+        game_start_half(&g, 1);
+        g.rng = (unsigned)seed * 2654435761u;
+        for (t = 0; t < 60 * 150; t++) {
+            const GamePlayer *p;
+            int act, free_man = 0;
+            game_update_two(&g, NULL, NULL, DT);
+            act = g.ball_team >= 0 && g.ball_player >= 0 ? g.players[g.ball_team][g.ball_player].action : 0;
+            if (act == GAME_ACT_KICK && busy != act && !g.restart_pending && g.players[g.ball_team][g.ball_player].ai_intent == GAME_AI_KICKPASS) {
+                p = &g.players[g.ball_team][g.ball_player];
+                kicks++;
+                for (i = 1; i < GAME_TEAM_SIZE; i++) {
+                    const GamePlayer *m = &g.players[g.ball_team][i];
+                    float d = hypotf(m->x - p->x, m->z - p->z), space = 99.0f;
+                    if (m->off || i == g.ball_player || d < 3.0f || d > 7.0f || m->action != GAME_ACT_NONE) continue;
+                    for (j = 0; j < GAME_TEAM_SIZE; j++) {
+                        const GamePlayer *o = &g.players[1 - g.ball_team][j];
+                        if (!o->off) space = fminf(space, hypotf(o->x - m->x, o->z - m->z));
+                    }
+                    free_man |= space > 3.0f;
+                }
+                past += free_man;
+            }
+            busy = act;
+        }
+    }
+    printf("kick-passes: %d, %d of them with a free man inside seven metres\n", kicks, past);
+    check(kicks > 40 && past * 20 < kicks * 3, "a free man inside seven metres gets it by hand");
+}
+
+/* A free from the hands curls: right to left off the right boot, left to right off the left. He starts it outside
+ * where it finishes, and allows for the wind, so a windy day does not ruin him. */
+static void frees_curl_off_the_boot(void)
+{
+    static GameState g;
+    int w, seed, side, foot;
+    for (w = 0; w < 3; w++) {
+        int taken = 0, over = 0, his_way = 0;
+        float bend = 0.0f;
+        for (seed = 1; seed <= 15; seed++) for (side = -1; side <= 1; side += 2) for (foot = 0; foot < 2; foot++) {
+            int kicker = foot ? 11 : 10, t, i, m = 0;
+            float path[240][2], most = 0.0f, ex, ez, l;
+            game_init(&g);
+            g.tactical_ai = 1;
+            g.rng = (unsigned)seed * 7919u;
+            game_start_half(&g, 1);
+            g.throw_in_active = 0;
+            for (t = 0; t < 2; t++) for (i = 0; i < GAME_TEAM_SIZE; i++) { g.players[t][i].x = 70.0f; g.players[t][i].z = 5.0f + i; }
+            g.players[0][kicker].x = g.ball.x = 108.0f;
+            g.players[0][kicker].z = g.ball.z = GAME_PITCH_WIDTH * 0.5f + side * 14.0f;
+            g.ball_team = 0; g.ball_player = kicker; g.ball.in_flight = 0;
+            if (w) game_set_wind(&g, w == 2 ? -5.0f : 0.0f, w == 2 ? 2.8f : 4.0f);
+            g.restart_pending = 1; g.restart_type = GAME_RESTART_FREE; g.restart_clear = 1; g.restart_time = 20.0f; g.set_play_taker = -1;
+            for (t = 0; t < 700; t++) {
+                game_update_two(&g, 0, 0, 1.0f / 60.0f);
+                if (g.event == GAME_EVENT_POINT || g.event == GAME_EVENT_TWO_POINT || g.event == GAME_EVENT_WIDE) break;
+                if (g.restart_pending && m) break;
+                if (g.ball.in_flight && !g.restart_pending && m < 240) { path[m][0] = g.ball.x; path[m++][1] = g.ball.z; }
+            }
+            if (m < 5) continue;
+            taken++;
+            over += g.event == GAME_EVENT_POINT || g.event == GAME_EVENT_TWO_POINT;
+            /* how far from the line he started it on does it finish? */
+            ex = path[3][0] - path[0][0]; ez = path[3][1] - path[0][1];
+            l = hypotf(ex, ez);
+            most = ((path[m - 1][0] - path[0][0]) * ez - (path[m - 1][1] - path[0][1]) * ex) / l;
+            bend += fabsf(most);
+            his_way += foot ? most < 0.0f : most > 0.0f;
+        }
+        printf("frees, %s: %d over of %d, came back %.2f m, %d the way his boot sends it\n",
+               w == 2 ? "into the wind" : w ? "wind across" : "calm", over, taken, bend / (float)(taken ? taken : 1), his_way);
+        check(taken == 60, "every free is taken");
+        check(over * 10 >= taken * 7, "and most go over, wind or no wind");
+        check(bend > 1.8f * (float)taken, "with a bend on it you can see");
+        check(his_way * 20 >= taken * 18, "off the right boot right to left, off the left boot left to right");
+    }
+}
+
+/* A man down in front of a kick can block it; one behind him, off to the side or too far away cannot. */
+static void kicks_are_blocked(void)
+{
+    static const struct { float ahead, wide; int can; } where[] = { { 1.6f, 0.1f, 1 }, { 1.2f, -0.3f, 1 }, { 3.0f, 0.0f, 0 }, { 1.5f, 1.4f, 0 }, { -1.5f, 0.0f, 0 } };
+    static GameState g;
+    int w, seed, side, total = 0, matches, ticks;
+    for (w = 0; w < 5; w++) {
+        int blocked = 0, loose = 0;
+        for (seed = 1; seed <= 40; seed++) for (side = 0; side < 2; side++) {
+            GamePlayer *k, *d;
+            float dir = side ? -1.0f : 1.0f;
+            int t, i, r;
+            game_init(&g);
+            g.tactical_ai = 1; g.human_team[0] = 0;
+            g.rng = (unsigned)seed * 7919u;
+            game_start_half(&g, 1);
+            g.throw_in_active = 0;
+            for (t = 0; t < 2; t++) for (i = 0; i < GAME_TEAM_SIZE; i++) { g.players[t][i].x = 70.0f - dir * 45.0f; g.players[t][i].z = 5.0f + 2.0f * i; }
+            k = &g.players[side][10]; d = &g.players[1 - side][5];
+            k->x = 70.0f + dir * 30.0f; k->z = GAME_PITCH_WIDTH * 0.5f;
+            d->x = k->x + dir * where[w].ahead; d->z = k->z + where[w].wide;
+            d->facing_x = -dir; d->facing_z = 0.0f;
+            g.ball_team = side; g.ball_player = 10; g.ball.in_flight = 0; g.ball.x = k->x; g.ball.z = k->z;
+            k->action = GAME_ACT_KICK; k->action_released = 0; k->action_time = game_action_contact(GAME_ACT_KICK) - 0.001f;
+            k->release_dx = dir; k->release_dz = 0.0f; k->release_speed = 24.0f + 0.13f * (float)seed; k->release_lift = 7.0f + 0.05f * (float)seed; k->release_curve = 0.0f; k->release_event = GAME_EVENT_KICKED;
+            r = game_kick_blocker(&g, side, 10);
+            check(r == (where[w].can ? 5 : -1), "the man in the way of the kick is the one who can block it");
+            r = game_kick_is_blocked(&g, side, 10, r);
+            for (t = 0; t < 3 && g.event != GAME_EVENT_KICK_BLOCKED; t++) game_update_two(&g, 0, 0, 1.0f / 60.0f);
+            check(r == (g.event == GAME_EVENT_KICK_BLOCKED), "what the drawing was told is what happens");
+            if (g.event != GAME_EVENT_KICK_BLOCKED) continue;
+            check(fabsf(g.ball.velocity_z) > 1.8f, "it goes off to a side, not back where it came from");
+            check((d->x - g.ball.x) * dir > 0.15f, "off his hands, out in front of him");
+            blocked++;
+            loose += g.ball_team < 0 && g.ball.velocity_x * dir < 0.0f && g.last_touch_team == 1 - side && g.event_team == 1 - side;
+        }
+        check(where[w].can ? blocked >= 24 && blocked <= 56 : blocked == 0, "about half of them are got, and none from where he cannot reach");
+        check(loose == blocked, "and the ball breaks back off his hands, loose");
+    }
+    for (matches = 0; matches < 30; matches++) {
+        GameEvent was = GAME_EVENT_NONE;
+        game_init(&g);
+        g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1; g.human_team[0] = 0;
+        game_start_half(&g, 1);
+        g.rng = 1000u + 7919u * (unsigned)matches;
+        for (ticks = 0; ticks < 36000; ticks++) {
+            game_update_two(&g, 0, 0, 1.0f / 60.0f);
+            total += g.event == GAME_EVENT_KICK_BLOCKED && was != GAME_EVENT_KICK_BLOCKED;
+            was = g.event;
+        }
+    }
+    printf("blocks: %d in %d ten-minute matches\n", total, matches);
+    check(total >= 3 && total <= 45, "a few a match, no more");
+}
+
+/* A man beside the kick, or a step behind it, gets across to it with his hands: stepping in if that will do, and for a shot
+ * full length if it will not. He goes when he can get there: not through the kicker, and not from behind.
+ * `wide` is metres to the side of the kicking foot. */
+static void kicks_are_stretched_for(void)
+{
+    static const struct { float ahead, wide; int can; } where[] = { { 0.6f, 1.9f, 1 }, { 1.7f, 1.6f, 1 }, { -0.6f, 1.1f, 1 }, { 0.2f, 1.2f, 1 }, { 2.2f, -1.6f, 2 }, { 0.2f, 2.4f, 2 }, { -0.7f, -1.2f, 0 }, { -1.4f, 1.4f, 0 }, { 1.0f, 3.4f, 0 } };
+    static GameState g;
+    int w, seed, side, foot, matches, ticks, dives = 0, steps = 0, got_in_play = 0, offs = 0;
+    for (w = 0; w < 9; w++) {
+        int went = 0, got = 0, clear = 0, told = 0, stepped = 0;
+        for (seed = 1; seed <= 40; seed++) for (side = 0; side < 2; side++) for (foot = 0; foot < 2; foot++) {
+            GamePlayer *k, *d;
+            float dir = side ? -1.0f : 1.0f, right = foot ? -1.0f : 1.0f;
+            int t, i, him = foot ? 11 : 10, gets = -1, dived = 0;
+            game_init(&g);
+            g.tactical_ai = 1; g.human_team[0] = 0;
+            g.rng = (unsigned)seed * 7919u;
+            game_start_half(&g, 1);
+            g.throw_in_active = 0;
+            for (t = 0; t < 2; t++) for (i = 0; i < GAME_TEAM_SIZE; i++) { g.players[t][i].x = 70.0f - dir * 45.0f; g.players[t][i].z = 5.0f + 2.0f * i; }
+            k = &g.players[side][him]; d = &g.players[1 - side][5];
+            k->x = 70.0f + dir * 30.0f; k->z = GAME_PITCH_WIDTH * 0.5f;
+            d->x = k->x + dir * where[w].ahead; d->z = k->z + dir * right * where[w].wide;
+            d->facing_x = 0.0f; d->facing_z = where[w].wide > 0.0f ? -dir * right : dir * right;
+            g.ball_team = side; g.ball_player = him; g.ball.in_flight = 0; g.ball.x = k->x; g.ball.z = k->z;
+            k->action = GAME_ACT_KICK; k->action_released = 0; k->action_time = 0.0f;
+            k->release_dx = dir; k->release_dz = 0.0f; k->release_speed = 24.0f + 0.13f * (float)seed; k->release_lift = 7.0f + 0.05f * (float)seed; k->release_curve = 0.0f; k->release_event = GAME_EVENT_KICKED;
+            for (t = 0; t < 26; t++) {
+                if (d->action != GAME_ACT_DIVE) { d->x = k->x + dir * where[w].ahead; d->z = k->z + dir * right * where[w].wide; }
+                game_update_two(&g, 0, 0, 1.0f / 60.0f);
+                if (d->action == GAME_ACT_DIVE) { if (!dived) stepped += d->dive_step; dived = 1; if (gets < 0) gets = game_stretch_gets_it(&g, side, him, 5); }
+                if (g.event == GAME_EVENT_KICK_BLOCKED) break;
+            }
+            went += dived;
+            if (dived) told += gets == (g.event == GAME_EVENT_KICK_BLOCKED);
+            if (g.event == GAME_EVENT_KICK_BLOCKED) { got++; clear += g.ball_team < 0 && g.last_touch_team == 1 - side && fabsf(g.ball.velocity_z) > 1.8f; }
+        }
+        printf("beside the kick, %.1f m ahead and %.1f m to the kicking side: went %d of 160, %d of them stepping in, got %d\n", where[w].ahead, where[w].wide, went, stepped, got);
+        check(stepped == (where[w].can == 1 ? went : 0), "a step across if it will do, full length if not");
+        check(where[w].can ? went >= 50 && went <= 135 : went == 0, "he goes for some of the ones he can reach and none of the others");
+        check(!where[w].can || (got * 10 >= went * 2 && got * 10 <= went * 7), "and gets some of those");
+        check(told == went && clear == got, "as the drawing was told, and the ball breaks loose to a side");
+    }
+    for (matches = 0; matches < 30; matches++) {
+        GameEvent was = GAME_EVENT_NONE;
+        int down[2][GAME_TEAM_SIZE] = { { 0 } }, off[2][GAME_TEAM_SIZE] = { { 0 } }, t, i;
+        game_init(&g);
+        g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1; g.human_team[0] = 0;
+        game_start_half(&g, 1);
+        g.rng = 1000u + 7919u * (unsigned)matches;
+        for (ticks = 0; ticks < 36000; ticks++) {
+            game_update_two(&g, 0, 0, 1.0f / 60.0f);
+            for (t = 0; t < 2; t++) for (i = 1; i < GAME_TEAM_SIZE; i++) {
+                int now = g.players[t][i].action == GAME_ACT_DIVE, held = g.players[t][i].action == GAME_ACT_KICK && g.players[t][i].hand_off;
+                steps += now && !down[t][i] && g.players[t][i].dive_step;
+                dives += now && !down[t][i] && !g.players[t][i].dive_step; down[t][i] = now;
+                offs += held && !off[t][i]; off[t][i] = held;
+                if (g.event == GAME_EVENT_KICK_BLOCKED && was != GAME_EVENT_KICK_BLOCKED) got_in_play += now;
+            }
+            was = g.event;
+        }
+    }
+    printf("from the side in %d ten-minute matches: stepped in %d times, full length %d, %d got between them; %d handed off\n", matches, steps, dives, got_in_play, offs);
+    check(steps >= 15 && steps <= 120 && got_in_play >= 4, "it happens in a match, and not every minute");
+    check(dives > 0 && dives * 2 < steps, "and going full length is the rare one");
+}
+
+/* A ball put across the goal for the man at the far post: he turns it in with one hand and never has it, so a goal counts. */
+static void palming_it_in(void)
+{
+    static GameState g;
+    int m, ticks, palmed = 0, goals = 0, wrong = 0, late = 0, across = 0;
+    float far = 0.0f, low = 9.0f, high = 0.0f;
+    for (m = 0; m < 60; m++) {
+        GameEvent was = GAME_EVENT_NONE;
+        int by = -1, team = 0, age = 0;
+        game_init(&g);
+        g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1; g.human_team[0] = 0;
+        game_start_half(&g, 1);
+        g.rng = 1000u + 7919u * (unsigned)m;
+        for (ticks = 0; ticks < 36000; ticks++) {
+            int put = g.ball_team >= 0 && g.players[g.ball_team][g.ball_player].pass_up, owner = g.last_release_team, had = g.ball_team;
+            game_update_two(&g, 0, 0, 1.0f / 60.0f);
+            across += put && g.ball_team < 0 && g.event == GAME_EVENT_HANDPASSED;
+            if (g.event == GAME_EVENT_PALMED && was != GAME_EVENT_PALMED) {
+                const GamePlayer *p;
+                team = g.last_release_team; by = g.last_release_player; age = 0;
+                p = &g.players[team][by];
+                palmed++;
+                wrong += by == 0 || team != owner || had >= 0 || g.ball_team >= 0 || p->jump_time <= 0.0f || p->palm_time <= 0.0f || g.release_by_hand ||
+                         (team == 0 ? g.ball.velocity_x < 2.0f : g.ball.velocity_x > -2.0f);
+                far = fmaxf(far, hypotf(g.ball.x - p->x, g.ball.z - p->z));
+                low = fminf(low, g.ball.height); high = fmaxf(high, g.ball.height);
+            } else if (by >= 0 && ++age < 60) {
+                if (g.event == GAME_EVENT_GOAL && was != GAME_EVENT_GOAL) goals++;
+                late += g.event == GAME_EVENT_HAND_GOAL && was != GAME_EVENT_HAND_GOAL;
+            }
+            was = g.event;
+        }
+    }
+    printf("palmed at goal in 60 ten-minute matches: %d, from %d put across for it; %d goals; at most %.2f m from him, %.2f to %.2f m high\n", palmed, across, goals, far, low, high);
+    check(palmed >= 6 && palmed <= 60 && across >= 4, "it happens now and then");
+    check(goals >= 3 && goals < palmed, "some go in and some do not");
+    check(wrong == 0 && late == 0, "in the air, off one of his own, turned at goal, and the goal stands");
+    check(far < 1.1f && low > 1.5f && high < 2.9f, "where his hand can get to it");
+}
+
+/* Now and again a man does not go back from a free out the field. If it hits him the free is taken 50 m further on. */
+static void standing_in_at_a_free(void)
+{
+    static GameState g;
+    int m, ticks, frees = 0, stood = 0, hit = 0, forward = 0, wrong = 0;
+    for (m = 0; m < 60; m++) {
+        int was = 0, side = -1;
+        float from = 0.0f;
+        GameEvent ev = GAME_EVENT_NONE;
+        game_init(&g);
+        g.enforce_three_v_three = g.ai_support = g.tactical_ai = g.use_role_profiles = 1; g.human_team[0] = 0;
+        game_start_half(&g, 1);
+        g.rng = 1000u + 7919u * (unsigned)m;
+        for (ticks = 0; ticks < 36000; ticks++) {
+            int now;
+            game_update_two(&g, 0, 0, 1.0f / 60.0f);
+            now = g.restart_pending && g.restart_type == GAME_RESTART_FREE;
+            frees += now && !was;
+            stood += now && !was && g.too_close;
+            was = now;
+            if (g.event == GAME_EVENT_KICK_BLOCKED && ev != GAME_EVENT_KICK_BLOCKED && g.too_close_call > 0.0f) { hit++; from = g.kick_origin_x; side = g.last_release_team; }
+            if (g.event == GAME_EVENT_TOO_CLOSE && ev != GAME_EVENT_TOO_CLOSE) {
+                forward++;
+                wrong += g.event_team != side || (g.ball.x - from) * (side ? -1.0f : 1.0f) < 20.0f || g.too_close;
+            }
+            ev = g.event;
+        }
+    }
+    printf("standing in at a free: %d of %d, hit %d, brought forward %d\n", stood, frees, hit, forward);
+    check(stood >= 5 && stood * 4 < frees, "now and again");
+    check(hit > 0 && hit <= stood && forward == hit && wrong == 0, "and it costs him fifty metres when it hits him");
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -478,6 +791,13 @@ int main(void)
     nobody_teleports_at_restarts();
     three_stay_up_and_kickouts_are_clear();
     counters_marks_and_frees();
+    grass_ahead_at_the_arc_means_on_he_goes();
+    near_men_get_it_by_hand();
+    frees_curl_off_the_boot();
+    kicks_are_blocked();
+    kicks_are_stretched_for();
+    palming_it_in();
+    standing_in_at_a_free();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }

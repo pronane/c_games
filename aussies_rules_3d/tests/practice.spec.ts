@@ -42,7 +42,9 @@ describe('practice (#504)', () => {
   it('tackle', () => {
     play('tackle', (sim, p) => {
       const b = sim.state.ball;
-      return { ...at(p.you, b), sprint: true, tackle: Math.hypot(b.x - p.you.x, b.z - p.you.z) < 2 };
+      // Within 2 m of the man, as he is told. The ball is carried in front of a man running away.
+      const him = sim.state.players.find((q) => q.id === b.holderId) ?? b;
+      return { ...at(p.you, b), sprint: true, tackle: Math.hypot(him.x - p.you.x, him.z - p.you.z) < 2 };
     });
   });
   it('ruck', () => { play('ruck', (sim) => ({ tackle: sim.state.phase === 'live' && sim.state.ball.vy < 1, moveZ: 1 })); });

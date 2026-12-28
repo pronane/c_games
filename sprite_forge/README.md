@@ -56,6 +56,52 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## New in v11.55: motion recipes, the main copy of a move that has to meet the ball
+
+`motion_recipes/gaelic_strikes.json` holds the timings and places of the Gaelic kicks: out of the hands, a free, a low
+shot, off the grass and off a tee. A clip plays the same way every time. A recipe is fitted by the game to its own ball,
+player and foot, frame by frame.
+
+* Change a kick here, run the build script named in the file, and every game that uses the recipe has the change.
+* Each track is a list of `[seconds from contact, x, y, z]` keys with a line saying what it is. `numbers` holds the
+  run-ups, distances and drop times.
+* The `gf_*` clips are the same moves already fitted to one player and one ball, for a game that only plays clips.
+  Export and import them again after changing a recipe (v11.54 below).
+* New goalkeeper clips: `gf_save_catch`, `gf_save_high`, `gf_save_low`, `gf_dive_low_left|right` and
+  `gf_dive_high_left|right`; and `gf_block_kick`, a kick blocked on the palms with both arms out straight. The full Gaelic
+  pack plays the catches, the low save, the low dives and the block first. `tools/test_gaelic_moves.py` checks that both
+  hands get to the ball in each.
+* A hand to it at the posts: `gf_palm_goal` (open palm) and `gf_punch_goal` (closed fist), up on the run with the ball
+  coming across. And two men fighting for a ball on the ground: `gf_wrestle_under` and `gf_wrestle_over`, both loops on
+  one clock. Start them together, with the second man half a metre to the side of the ball.
+* `tools/check_motion.py` knows a low save (`save_low` in the name) and a blocked kick (`block_kick`): the body comes
+  down with both hands low, together and in front. Every other save, catch and block still has to bring the hands up.
+
+## New in v11.54: kicks, hand-passes and a keeper's stance worked out in the Gaelic game (fed back from Gaelic)
+
+The Gaelic game now draws its hand-pass, kicks, frees, kick-outs and goalkeeper's set position from the GAA skill cards
+and coaching videos rather than from a captured take. The first thirteen of those moves are in `motion_library_owned/` for any sport:
+`gf_hand_pass_right|left`, `gf_punt_right|left` (on the run), `gf_free_right|left` and
+`gf_free_ground_right|left` (with the run-up), `gf_low_shot_right|left` (for goal), `gf_kickout_grass`,
+`gf_kickout_tee` and `gf_keeper_set`.
+
+* Each clip keeps where in its length the ball is struck (`events`) and where the ball is until then (`ball_track`).
+* `game_packs/gaelic_full.json` plays them first for the hand-pass, long kick, free, kick-out, place kick and keeper.
+* To refresh them after the game changes: `Gaelic_Football_3d/tools/export_moves.py` writes the BVH files into
+  `motion_library_owned/src/gaelic_game/`, then `python tools/import_gaelic_moves.py`.
+* `forge.py motion show NAME` no longer stops with an error on an imported clip.
+* `tools/test_gaelic_moves.py` checks all of it.
+
+## New in v11.53: grounds with chairs, stairs, glazed dugouts and a real tunnel (fed back from Arena FC, #1109)
+
+From a broadcast camera a row of seats is its chair backs, not its tread: `sforge.stadium` now builds them
+(`stand_seats_backs`, one quad per run of chairs; UV u counts the chairs, so a shader cuts them apart) and puts stairs
+in the aisles, still under 40k triangles a ground. Dugouts have a curved shell, clear ends, headrests and no pane
+in front of the bench; `dugout_trim_home` / `dugout_trim_away` are light grey for the game to multiply by each club's
+colour. The tunnel is a covered way standing out from the wall (it used to share the wall's plane and flicker).
+Bench positions, seat counts and the tunnel mouth in the json are unchanged, so placed people still fit.
+`tools/test_stadium.py` checks all of it.
+
 ## New in v11.52: rigged lifelike athletes from Meshy, with brand marks painted out (fed back from Hurling and Gaelic, #830)
 
 `forge.py meshy hero --sport hurling|gaelic` makes fictional, AI-generated athletes from Meshy Text to 3D, one per

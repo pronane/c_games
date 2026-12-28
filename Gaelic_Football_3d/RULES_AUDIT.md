@@ -30,6 +30,8 @@ one is broken without a whistle. `test_rules_2026` in `tests/core_tests.c` check
 | 4.15 Penalty goalkeeper | Could come 3.2 m off his line before the kick | Stays on it, moving along it if he likes |
 | 4.16 Fifteen seconds over a mark | Nothing happened | Free to the other side |
 | 4.21 Taker plays it again | Could, once 3.5 m away | Not until somebody else has touched it |
+| 1.2, 4.5 Hands on a ball on the ground (28 Dec) | Never called. Men fighting for it were drawn with their hands on it | They go in with the boot. A hand on it is a free to the other side, a penalty against a defender in his own small rectangle. Only a goalkeeper in his own small rectangle may use his hands |
+| 3.2 Goal struck in the air by hand (28 Dec) | Could not happen | Counts, with an open palm or a fist, if he never held the ball. 4.13 still stops a goal from the hand by a man who had it |
 | End of a half | On the clock, even with the ball in the air | A kick in the air counts, and a free in range, 45 or penalty already given is taken |
 
 **One rule is the owner's (24 Dec 2026).** For a kick-out everybody but the kicker is outside the 20 m line and its arc. The
@@ -39,8 +41,16 @@ guide only asks for 13 m from the ball, so this is stricter and never breaks it.
 the arc, sideline kicks from outside the line, both marks, the goalkeeper's back-pass, 50 m for dissent, the cards and the
 sin bin, extra time and penalties.
 
+**A man who goes down with it (1.2 (ii), 4.4).** He has it in his arms, off the grass, so the others may tackle him for it. The
+guide also lets him knock it away with his hand on the ground, and even score by it. He can be whistled for lying on it.
+
+**How 1.2 is held to.** `rules_probe` fails if anybody has the ball in his hands off the grass without lifting it with his boot,
+and checks each whistle for it. `test_hand_on_the_ball_on_the_ground` covers the exceptions and the penalty.
+`tests/ground_ball_hands_tests.py` checks what is drawn. The text was read from the
+[March 2026 guide](https://www.gaa.ie/api/images/image/upload/t_q-best/prd/mkzhseqbcupyo3wjub3j.pdf) on 28 Dec 2026.
+
 **Not in the game:** captain-only talk to the referee and offences by team officials (nobody speaks to him); throwing the ball,
-lying on it on purpose, wasting time and moving the ball at a free, because no player can do them; choosing to bring a
+wasting time and moving the ball at a free, because no player can do them; choosing to bring a
 50 m or 2.14 free back outside the arc for two points; Rule 2.2 (iii), a free from where the ball lands when a man is
 fouled after playing it away. Halves are 5 minutes of play by default, shown as 35.
 

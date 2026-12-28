@@ -1,5 +1,6 @@
 """Stadiums for field sports: the bowl, roof, floodlights, dugouts, tunnel, screens and seat map (v11.32;
-v11.39: dugout seats at chair height, listed in the json as `bench`).
+v11.39: dugout seats at chair height, listed in the json as `bench`; v11.53: rows of chairs with backs, stairs in the
+aisles, glazed dugouts with a curved shell and club-coloured trim, a tunnel you can look into).
 
 Fed back from Arena FC.  Its desktop ground was stacked boxes with a flat roof ring (the browser edition had
 a better curved bowl, built at run time in GDScript and nowhere else).  This builds a whole ground from a
@@ -20,7 +21,11 @@ Every mesh node has a stable name and material a game can override:
                  the ends are a grey level a game multiplies by the clubs' colours)   stand_concrete
     roof  roof_fascia (emissive)  roof_columns  floodlight_masts  floodlight_lamps (emissive)
     ad_ring (UV u runs round the ground, v up - for an LED-board shader)  screens (UV 0..1 per screen)
+    stand_seats_backs (the chair backs, one quad per run of chairs: UV u counts chairs, v 0 at the seat to 1 at the
+                 top, same vertex colours as stand_seats - a shader cuts the chairs apart with fract(u))
     dugouts  dugout_glass (transparent)  tunnel  concourse
+    dugout_trim_home  dugout_trim_away (roof edge, bench seats and, for home, the tunnel's arch: a light grey a game
+                 multiplies by the clubs' colours)
 The .json carries the lights (mast / roof-edge lamp positions and aim), the screens, dugouts, tunnel and
 seat counts; the .seats file one row per seat: x, y, z, yaw, tier, end (-1 home end, +1 away end, 0 side).
 """
@@ -200,12 +205,12 @@ def build(spec: StadiumSpec):
     """-> (meshes {name: Mesh}, info dict, seats ndarray (n,6))"""
     hl, hw = spec.half
     ring = Ring(spec)
-    M = {k: Mesh(k, k) for k in ("stand_seats", "stand_concrete", "roof", "roof_fascia", "roof_columns",
+    M = {k: Mesh(k, k) for k in ("stand_seats", "stand_seats_backs", "stand_concrete", "roof", "roof_fascia", "roof_columns",
                                   "floodlight_masts", "floodlight_lamps", "ad_ring", "screens", "dugouts",
-                                  "dugout_glass", "tunnel", "concourse")}
+                                  "dugout_trim_home", "dugout_trim_away", "dugout_glass", "tunnel", "concourse")}
     M["roof_fascia"].emissive = 1.2
     M["floodlight_lamps"].emissive = 6.0
-    M["dugout_glass"].alpha = .35
+    M["dugout_glass"].alpha = .16
     seatA, seatB = _rgb(spec.seat_colour), _rgb(spec.seat_alt)
     concrete = _rgb(spec.concrete)
 
@@ -214,6 +219,23 @@ def build(spec: StadiumSpec):
         if abs(p[0]) > hl + spec.runoff_x - 1 and abs(p[1]) < hw - 2:
             return -1 if p[0] < 0 else 1
         return 0
+
+    def aisle(i):
+        return i % 24 in (0, 1)
+
+    def chair_runs(row, tier):
+        """[(first, last + 1, colour, chairs)]: straight stretches of chairs between aisles, in one colour"""
+        runs = []
+        for i in range(ring.n):
+            if not ring.active(i) or aisle(i):
+                continue
+            col = seat_col(i, row, tier)
+            straight = ring.side[i] >= 0
+            if runs and straight and runs[-1][1] == i and runs[-1][2] == col and ring.side[i] == ring.side[runs[-1][0]]:
+                runs[-1][1] = i + 1
+            else:
+                runs.append([i, i + 1, col])
+        return runs
 
     def seat_col(i, row, tier):
         sector = i // 7
@@ -228,12 +250,14 @@ def build(spec: StadiumSpec):
             a = .25 if e < 0 else .5
         if row % 5 == 0:
             c = np.minimum(c * 1.18 + .02, 1)
-        if i % 24 in (0, 1):            # aisle stairs: a lighter concrete stripe every ~38 m
+        if aisle(i):                    # aisle stairs: a lighter concrete stripe every ~38 m
             c, a = concrete * .95, 1.0
         return (float(c[0]), float(c[1]), float(c[2]), a)
 
     # front wall
-    _strip(M["stand_concrete"], ring, 0, 0, 0, 1.1, lambda i: tuple(concrete * .7))
+    _strip(M["stand_concrete"], ring, 0, 0, 0, 1.1, lambda i: tuple(np.minimum(seatA * .55 + .02, 1)))
+    _strip(M["stand_concrete"], ring, -.10, 1.1, .05, 1.1, lambda i: tuple(concrete * 1.15), normal=(0, 1, 0))
+    _strip(M["stand_concrete"], ring, -.10, 1.0, -.10, 1.1, lambda i: tuple(concrete * 1.15))
     d, h = 0.0, 1.1
     seats, tier_d0 = [], []
     for ti, t in enumerate(spec.tiers):
@@ -244,12 +268,23 @@ def build(spec: StadiumSpec):
             h += .6
         tier_d0.append(d)
         for r in range(t.rows):
+            if r > 0:                   # stairs in the aisles: a half step in front of every riser, its face a shade warmer
+                for i in range(0, ring.n, 24):
+                    if not (ring.active(i) and ring.active(i + 1)):
+                        continue
+                    f0, f1 = ring.pt(i, d - t.depth * .42), ring.pt(i + 2, d - t.depth * .42)
+                    b0, b1 = ring.pt(i, d), ring.pt(i + 2, d)
+                    hs = h + t.rise * .5
+                    M["stand_concrete"].quad((f0[0], h, f0[1]), (f0[0], hs, f0[1]), (f1[0], hs, f1[1]), (f1[0], h, f1[1]),
+                                             col=(.52, .50, .40))
+                    M["stand_concrete"].quad((f0[0], hs, f0[1]), (b0[0], hs, b0[1]), (b1[0], hs, b1[1]), (f1[0], hs, f1[1]),
+                                             col=tuple(concrete * .9), n=(0, 1, 0))
             _strip(M["stand_concrete"], ring, d, h, d, h + t.rise, lambda i: tuple(concrete * .8))
             h += t.rise
             _strip(M["stand_seats"], ring, d, h, d + t.depth, h, lambda i, r=r, ti=ti: seat_col(i, r, ti), normal=(0, 1, 0))
             dm = d + t.depth * .55
             for i in range(ring.n):
-                if not ring.active(i) or i % 24 in (0, 1):
+                if not ring.active(i) or aisle(i):
                     continue
                 a, b = ring.pt(i, dm), ring.pt(i + 1, dm)
                 L = float(np.linalg.norm(b - a))
@@ -259,6 +294,15 @@ def build(spec: StadiumSpec):
                 for s in range(cnt):
                     p = a + (b - a) * (s + .5) / max(cnt, 1)
                     seats.append((p[0], h, p[1], yaw, ti, end_of(i)))
+            # the chairs' backs: from the pitch a row is its backs, not its tread (which is edge-on from there)
+            for i0, i1, col in chair_runs(r, ti):
+                a, b = ring.pt(i0, d + t.depth * .82), ring.pt(i1, d + t.depth * .82)
+                one = float(np.linalg.norm(ring.pt(i0 + 1, dm) - ring.pt(i0, dm)))
+                cnt = (i1 - i0) * int(one / spec.seat_pitch)
+                nx, nz = -ring.dir[i0 % ring.n]
+                M["stand_seats_backs"].quad((a[0], h + .10, a[1]), (b[0], h + .10, b[1]), (b[0], h + .80, b[1]),
+                                            (a[0], h + .80, a[1]), col=col, uv=[(0, 0), (cnt, 0), (cnt, 1), (0, 1)],
+                                            n=(nx, 0, nz))
             d += t.depth
     d_top, h_top = d, h
     _strip(M["stand_concrete"], ring, d_top, h_top, d_top, h_top + 7.0, lambda i: tuple(concrete * .75))
@@ -348,26 +392,55 @@ def build(spec: StadiumSpec):
     dug = []
     if spec.dugouts:
         zb = -(hw + min(3.2, spec.runoff_z - 1.6))
+        shell, dark, frame, steel = (.20, .21, .25), (.12, .13, .15), (.20, .21, .25), (.42, .44, .48)
+        # the shell in section, back to front: up the back wall, over the bench and out past the glass
+        prof = [(-1.45, 0.0), (-1.45, 1.55), (-1.28, 1.95), (-.88, 2.22), (-.20, 2.34), (.55, 2.30)]
         for k, xc in enumerate((-9.0, 9.0)):
-            M["dugouts"].box((xc, .02, zb - .4), (7.5, .04, 2.0), col=(.18, .19, .2))           # floor
-            M["dugouts"].box((xc, .55, zb - 1.3), (7.5, 1.1, .2), col=(.12, .13, .15))           # back wall
-            M["dugouts"].box((xc, .235, zb - 1.0), (7.5, .47, .5), col=(.12, .13, .15))          # seat block
+            trim = M["dugout_trim_home" if k == 0 else "dugout_trim_away"]
+            x0, x1 = xc - 3.85, xc + 3.85
+            M["dugouts"].box((xc, .02, zb - .4), (7.7, .04, 2.0), col=(.10, .11, .12))          # floor
+            for (za, ya), (zc, yc) in zip(prof, prof[1:]):
+                M["dugouts"].quad((x0, ya, zb + za), (x1, ya, zb + za), (x1, yc, zb + zc), (x0, yc, zb + zc), col=shell)
+            trim.box((xc, 2.30, zb + .58), (7.86, .17, .07), col=(.92, .92, .92))               # the roof's front edge
+            M["dugouts"].box((xc, 2.19, zb + .58), (7.86, .05, .05), col=steel)
+            for x in (x0, x1):
+                # the ends: glazed above a low panel, framed front and back
+                M["dugouts"].quad((x, 0, zb - 1.45), (x, 0, zb + .45), (x, .55, zb + .45), (x, .55, zb - 1.45), col=dark)
+                M["dugouts"].box((x, 1.14, zb + .45), (.07, 2.28, .07), col=frame)
+                M["dugouts"].box((x, .57, zb - .5), (.07, .05, 1.9), col=frame)
+                gl = [(-1.45, 1.55), (-1.28, 1.95), (-.88, 2.22), (-.20, 2.34), (.45, 2.31)]
+                for (za, ya), (zc, yc) in zip(gl, gl[1:]):
+                    M["dugout_glass"].quad((x, .58, zb + za), (x, .58, zb + zc), (x, yc, zb + zc), (x, ya, zb + za), col=(.8, .9, 1.0))
+            M["dugouts"].box((xc, .22, zb - 1.0), (7.3, .44, .5), col=dark)                      # seat block
             bench = []
             for s in range(10):
                 # padded seats at chair height (a seated figure's hips land on them, feet on the floor)
-                M["dugouts"].box((xc - 3.2 + s * .71, .49, zb - .95), (.55, .06, .45), col=tuple(_rgb(spec.seat_colour)))
-                M["dugouts"].box((xc - 3.2 + s * .71, .78, zb - 1.17), (.55, .6, .08), col=tuple(_rgb(spec.seat_colour)))
-                bench.append([float(xc - 3.2 + s * .71), .52, float(zb - .9)])
-            M["dugouts"].box((xc, 2.25, zb - .6), (7.7, .08, 2.2), col=(.75, .77, .8))           # roof
-            M["dugouts"].box((xc - 3.85, 1.12, zb - .6), (.06, 2.25, 2.2), col=(.75, .77, .8))
-            M["dugouts"].box((xc + 3.85, 1.12, zb - .6), (.06, 2.25, 2.2), col=(.75, .77, .8))
-            M["dugout_glass"].quad((xc - 3.85, .4, zb + .48), (xc + 3.85, .4, zb + .48), (xc + 3.85, 2.2, zb + .48),
-                                   (xc - 3.85, 2.2, zb + .48), col=(.8, .9, 1.0))
+                xs = xc - 3.2 + s * .71
+                trim.box((xs, .49, zb - .95), (.56, .06, .46), col=(.62, .62, .62))
+                trim.box((xs, .84, zb - 1.19), (.56, .66, .09), col=(.74, .74, .74))
+                M["dugouts"].box((xs, 1.27, zb - 1.19), (.34, .20, .09), col=dark)              # headrest
+                bench.append([float(xs), .52, float(zb - .9)])
             dug.append({"centre": [xc, 0.0, zb - .6], "seats": 10, "team": k, "front_z": float(zb + .48),
                         "bench": bench, "seat_top": .52})
+        # the tunnel: a covered way standing out from the stand's front wall, darker the further in you look
         zt = -(hw + spec.runoff_z)
-        M["tunnel"].box((0, 1.4, zt - .3), (4.5, 2.8, .6), col=(.03, .03, .04))
-        M["tunnel"].box((0, 2.9, zt + .8), (5.2, .15, 3.0), col=(.7, .72, .76))
+        w, top, zf = 2.1, 2.55, zt + 2.3
+        cuts = [zf, zf - .5, zf - 1.1, zf - 1.7, zt + .04]
+        for (za, zc, g) in zip(cuts, cuts[1:], (.16, .085, .04, .015)):
+            c = (g, g * 1.04, g * 1.15)
+            for x in (-w, w):
+                M["tunnel"].quad((x, 0, za), (x, 0, zc), (x, top, zc), (x, top, za), col=c)
+            M["tunnel"].quad((-w, top, za), (-w, top, zc), (w, top, zc), (w, top, za), col=c)
+            M["tunnel"].quad((-w, .03, za), (-w, .03, zc), (w, .03, zc), (w, .03, za), col=(g * .8, g * .8, g * .9), n=(0, 1, 0))
+        M["tunnel"].quad((-w, 0, cuts[-1]), (w, 0, cuts[-1]), (w, top, cuts[-1]), (-w, top, cuts[-1]), col=(.004, .004, .006))
+        zm, dl = (zt + .04 + zf) / 2, zf - zt - .04
+        for x in (-w - .16, w + .16):
+            M["tunnel"].box((x, top / 2, zm), (.26, top, dl), col=shell)                           # outer walls
+        M["tunnel"].box((0, top + .12, zm), (2 * w + .58, .2, dl), col=shell)                     # its roof
+        arch = M["dugout_trim_home"]
+        arch.box((0, top + .12, zf + .03), (2 * w + .62, .30, .08), col=(.92, .92, .92))
+        for x in (-w - .16, w + .16):
+            arch.box((x, top / 2, zf + .03), (.30, top, .08), col=(.92, .92, .92))
         tunnel = {"mouth": [0.0, 0.0, float(zt + .6)]}
     else:
         tunnel = None
@@ -375,7 +448,7 @@ def build(spec: StadiumSpec):
     R = max(hl, hw) + spec.runoff_x + d_top + 30
     M["concourse"].quad((-R, -.06, -R), (-R, -.06, R), (R, -.06, R), (R, -.06, -R), col=(.08, .09, .11), n=(0, 1, 0))
     seats = np.array(seats, np.float32)
-    info = {"version": "11.32", "spec": _spec_dict(spec), "pitch_half": [hl, hw], "lights": lights, "screens": scr,
+    info = {"version": "11.53", "spec": _spec_dict(spec), "pitch_half": [hl, hw], "lights": lights, "screens": scr,
             "dugouts": dug, "tunnel": tunnel, "seats": int(len(seats)),
             "seats_by_end": {k: int((seats[:, 5] == v).sum()) for k, v in (("home", -1), ("away", 1), ("side", 0))},
             "stand_top": [float(d_top), float(h_top)], "roof_lip": list(roof_lip) if roof_lip else None}
@@ -415,7 +488,7 @@ def write_glb(meshes, path, extras=None):
 
         gmeshes.append({"name": name, "primitives": [{"attributes": attrs, "indices": ind, "material": len(mats) - 1, "mode": 4}]})
         nodes.append({"name": name, "mesh": len(gmeshes) - 1})
-    gl = {"asset": {"version": "2.0", "generator": "Sprite Forge stadium (v11.32)"}, "scene": 0,
+    gl = {"asset": {"version": "2.0", "generator": "Sprite Forge stadium (v11.53)"}, "scene": 0,
           "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": gmeshes, "materials": mats,
           "accessors": out.acc, "bufferViews": out.views, "buffers": [{"byteLength": 0}],
           "extensionsUsed": ["KHR_materials_emissive_strength"]}

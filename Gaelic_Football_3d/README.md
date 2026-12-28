@@ -80,6 +80,51 @@ like the CPU is glued to your back. It does not change the renderer to another e
   this over ten seeded AI matches and fails if carriers go back to standing still.
 - **Kick-outs.** About a quarter go short to a free back, the rest are fought for by marked men from the half-back
   line out. The kicking side keeps about two in three.
+- **Space and near men.** A man who gets to the arc with grass in front of him goes on or shoots, and does not
+  stop to give it back. A free man inside seven metres is given it by hand; kick-passes are for further away.
+- **The hand-pass is a strike.** The ball sits on one palm while the other hand swings back past the hip and
+  comes through it from underneath with the fist (`strikeHandpass`).
+- **Kicks from the hands**, in play and from frees, follow the GAA skill card: the ball out in front in both hands,
+  across to the hand on the kicking side, dropped on to the instep and struck in front of him with the toe pointed;
+  the other arm goes out wide and a free-taker keeps his head and chest over it (`strikeFromHands`). His back stays
+  straight and his head goes down (`uprightBody`), and the knee only bends one way (`moveFoot`).
+  The kicking foot is a weight on a loose ankle: it trails the leg back, is locked for the ball, then flicks up
+  (`swingAnkle`). The standing foot lands on the heel, slaps down, rolls and comes up on the toe. Every player has his
+  own small differences in run-up, backswing, lean, arms, follow-through and looseness (`kickStyle`).
+- **Holding the ball.** Hands round the sides and back of it with the front showing, fingers their own length
+  (`palmOn`, `wrapHand`).
+- **Kick-outs, 45s and penalties** have a run-up. The far arm goes up high and sweeps out, he plants beside the ball,
+  leans away from it and brings the leg round and across. The home keeper kicks off a tee, with a much higher
+  follow-through, the away keeper off the grass (`STRIKE_*`, `GROUND_*` and `TEE_FOOT` in `src/main.c`).
+- **Blocks.** A defender within about two metres of a kick goes for the boot from beside the line of it: down on one knee,
+  both arms out straight and level, the hands a little apart, and the ball comes off his palms out in front of him or away
+  to a side (`blockGoes`, `blockKick`). He gets about half (`GAME_EVENT_KICK_BLOCKED`). Yours blocks if you press tackle
+  as the other man kicks.
+- **Stepping in.** A defender beside the kicker, or a step behind on the side he turns to, steps across and gets down with
+  both hands to the ball just off the boot (`can_step_in`, `blockGoes`): about three times in two ten-minute matches.
+  Not through the kicker's body. Yours goes if you press tackle as he kicks.
+- **Full-stretch blocks.** The last gasp: for a shot he cannot step across to, he goes full length, facing the kicker
+  (`beside_the_kick`, `stretchGoes`). Under one a match.
+- **Hand-offs.** A kicker with a man close on the side of his standing foot often holds him off with his free hand first
+  (`hand_off`, `holdOff`), which costs that man the block.
+- **Too close at a free.** Out the field, about one free in twelve has an opponent who has not gone back (`who_stands_in`).
+  If the kick comes off him the free is brought forward 50 m (`GAME_EVENT_TOO_CLOSE`).
+- **Reactions.** Arms up for a goal, one arm for a two-pointer, hands on the head for a miss or a save, an appeal against a
+  free and a hand up for the ball (`reactBody`), from the waist up so that he goes on running.
+- **Goalkeepers** set themselves when the ball is within about 55 m: tall, feet narrow, on their toes, hands at the
+  waist, head forward (`keeperSet`).
+- **Saves.** The rules settle a save as the ball reaches the goalkeeper; the drawing reads the shot about half a second
+  before (`game_shot_at_keeper`), so he is on his way. He steps across and takes it out in front with both hands, goes
+  up for a high one, gets down behind a low one, or dives full length to the side it is going (`keeperGoes`,
+  `keeperSave`), then brings it into his chest or gets up again.
+- **Frees at the posts.** He goes back to his mark, hops the ball or does not, looks up, takes a breath and shifts from
+  foot to foot (`freeRoutine`; it changes with the man and the free), then runs in low and kicks it. A right-footer
+  comes from the left of the ball and a left-footer from the right. Some men take theirs off the ground: a longer run,
+  and he folds down over the ball as he follows through. A shot along the ground is struck bent over with a low leg.
+- **Curl.** The ball comes back across off the instep, right to left off the right boot and left to right off the left,
+  or the other way off the outside of the boot. Computer players start it wide by that much and allow for four fifths
+  of the wind (`curl_aim`). Your own free at the posts curls too if you add no curl yourself; the wind is yours to
+  judge.
 - **Marks and frees.** A mark near goal is pointed. A free from the right of the posts is taken by a left-footed
   man, from the left by a right-footed one. He stands off the ball, looks at the posts, runs on to it and swings
   through with his head down.

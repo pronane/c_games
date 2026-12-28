@@ -226,6 +226,7 @@ test: core-tests sidecar-tests sim-invariance-tests fixed-step-tests difficulty-
 	python3 ../shared/arena_motion/tests/test_budget_audit.py
 	python3 ../shared/arena_motion/budget_audit.py
 	python3 ../shared/sports_core/tests/check_no_rule_leakage.py
+	python3 ../shared/sports_core/tests/check_portable_sim_math.py
 	$(CC) -std=c99 -Wall -Wextra -Werror -I../shared/sports_core ../shared/sports_core/tests/grip_contact_tests.c -lm -o grip_contact_tests && ./grip_contact_tests
 	python3 tests/settings_screen_contract_tests.py
 

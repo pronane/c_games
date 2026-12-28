@@ -38,6 +38,10 @@ static int at_goal(const GameState *g, int team, int player, int action, float *
     if (p->release_dx * dx <= 0.01f) return 0;
     z = p->z + p->release_dz / p->release_dx * dx;
     if (fabsf(z - GAME_PITCH_WIDTH * 0.5f) > 12.0f) return 0;
+    if (*dist > 22.0f) {         /* a ball played in to a man near goal is a pass: a shot carries to the line */
+        float s = *dist / fmaxf(p->release_speed, 1.0f);
+        if (1.0f + p->release_lift * s - 0.5f * GAME_BALL_GRAVITY * s * s < 0.0f) return 0;
+    }
     return action != GAME_ACT_KICK || p->release_speed >= 26.4f || *dist < 22.0f;
 }
 
@@ -55,7 +59,7 @@ static void match(unsigned seed, int seconds, Real *r)
     static GameState g, p;
     static Stats unused;
     int t, cur = -1, src = 0, len = 0, po = 0, po_team = 0, pass = -1, pass_team = 0, shot = 0, shot_kind = 0, zone = 0;
-    float px[2][GAME_TEAM_SIZE], pz[2][GAME_TEAM_SIZE];
+    float px[2][GAME_TEAM_SIZE], pz[2][GAME_TEAM_SIZE], ran[2][GAME_TEAM_SIZE] = { { 0 } };
     live = &unused;
     start(&g, seed);
     g.on_release = released;
@@ -105,7 +109,10 @@ static void match(unsigned seed, int seconds, Real *r)
             r->metres[l] += d; r->men[l]++;
             if (v >= 17 / 3.6f) r->hsr[l] += d;
             if (v >= 22 / 3.6f) r->sprint[l] += d;
-            if (v > r->peak[l]) r->peak[l] = v;
+            /* Top speed as a GPS vest has it, smoothed over a third of a second: a man set on his spot at a restart moves
+             * further than he could run in one tick, and that is not running. */
+            ran[k][i] += (v - ran[k][i]) * (TICK / 0.33f);
+            if (ran[k][i] > r->peak[l]) r->peak[l] = ran[k][i];
         }
     }
 }

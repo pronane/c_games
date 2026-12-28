@@ -281,6 +281,7 @@
    "name": "hand_pass",
    "library": "pass",
    "prefer": [
+    "gf_hand_pass_right",
     "gaa_hand_pass",
     "punch_straight",
     "mz_gaelic_hand_pass"
@@ -293,7 +294,7 @@
     "hit_start": -1,
     "hit_end": -1,
     "ball_contact": -1,
-    "throw_release": 3,
+    "throw_release": 2,
     "shoot": -1,
     "reload": -1,
     "footsteps": []
@@ -373,6 +374,7 @@
    "name": "shoot_goal",
    "library": "shoot",
    "prefer": [
+    "gf_low_shot_right",
     "soccer_kick",
     "mz_gaelic_shoot_goal"
    ],
@@ -629,6 +631,7 @@
    "name": "fist_shoot",
    "library": "punch",
    "prefer": [
+    "gf_punch_goal",
     "punch_power",
     "mz_gaelic_fist_shoot"
    ],
@@ -776,6 +779,7 @@
    },
    "desc": "",
    "prefer": [
+    "gf_save_catch",
     "keeper_catch"
    ]
   },
@@ -797,6 +801,7 @@
    },
    "desc": "",
    "prefer": [
+    "gf_dive_low_left",
     "keeper_dive_left",
     "dive_left"
    ]
@@ -819,6 +824,7 @@
    },
    "desc": "",
    "prefer": [
+    "gf_dive_low_right",
     "keeper_dive_right",
     "dive_right"
    ]
@@ -1009,6 +1015,7 @@
    },
    "desc": "run-up, drops the ball, big punt.",
    "prefer": [
+    "gf_punt_right",
     "mz_gaelic_kick_from_hand_long"
    ]
   },
@@ -1198,6 +1205,7 @@
    },
    "desc": "throws the body and the hands down in front of a kicker's boot.",
    "prefer": [
+    "gf_block_kick",
     "mz_gaelic_block_down"
    ]
   },
@@ -1345,6 +1353,7 @@
    },
    "desc": "long run-up and big kick high up the field.",
    "prefer": [
+    "gf_kickout_tee",
     "mz_gaelic_kickout_long"
    ]
   },
@@ -1387,6 +1396,7 @@
    },
    "desc": "knees bent, hands out, bouncing lightly on the toes.",
    "prefer": [
+    "gf_keeper_set",
     "mz_gaelic_gk_ready"
    ]
   },
@@ -1429,6 +1439,7 @@
    },
    "desc": "A Gaelic football player is a goalkeeper jumping to catch a high ball above the head.",
    "prefer": [
+    "gf_save_high",
     "mz_gaelic_gk_catch_high"
    ]
   },
@@ -1450,6 +1461,7 @@
    },
    "desc": "A Gaelic football player is a goalkeeper diving down to save a low shot with the feet and body.",
    "prefer": [
+    "gf_save_low",
     "mz_gaelic_gk_low_save"
    ]
   },
@@ -1484,7 +1496,7 @@
    "events": {
     "hit_start": -1,
     "hit_end": -1,
-    "ball_contact": 6,
+    "ball_contact": 8,
     "throw_release": -1,
     "shoot": -1,
     "reload": -1,
@@ -1492,6 +1504,7 @@
    },
    "desc": "stands still, steps up and drops the ball onto the foot, kicking it over the bar.",
    "prefer": [
+    "gf_free_right",
     "mz_gaelic_free_from_hand"
    ]
   },
@@ -1513,6 +1526,8 @@
    },
    "desc": "places the ball, steps back, runs up and kicks it high over the bar.",
    "prefer": [
+    "gf_free_ground_right",
+    "gf_kickout_grass",
     "mz_gaelic_free_from_ground"
    ]
   },

@@ -90,6 +90,10 @@ typedef enum GameEvent {
     GAME_EVENT_THROW_IN_FOUL,   /* early entry across 45m throw-in zone */
     GAME_EVENT_HAND_GOAL,       /* Rule 4.13: put in the net from the hand, free out */
     GAME_EVENT_MARK_EXPIRED,    /* Rule 4.16: more than 15 s over a mark, free the other way */
+    GAME_EVENT_KICK_BLOCKED,    /* a defender got his hands to the kick as it left the boot; event_team is his */
+    GAME_EVENT_TOO_CLOSE,       /* he had not gone back from the free and it hit him: brought forward 50m */
+    GAME_EVENT_PALMED,          /* up at the posts, one hand to it, open or a fist: turned at goal without being caught */
+    GAME_EVENT_GROUND_HAND,     /* Rule 4.5: a hand on the ball on the ground, free to the other side */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -210,6 +214,12 @@ typedef struct GamePlayer {
     float tackle_cooldown;
     int tackle_style;       /* GameTackleStyle of the current GAME_ACT_TACKLE */
     int tackle_due;         /* the swing has not landed: 1 fair approach, 2 going in from behind */
+    int dive_at;            /* GAME_ACT_DIVE by an outfield man: at the kick of this opponent, counted from 1 */
+    int dive_step;          /* and he steps across and gets down to it, rather than going full length */
+    int pass_to;            /* the team-mate, counted from 1, a computer player's hand-pass is for */
+    int pass_up;            /* and it is put up for him to palm in at the far post, not into his chest */
+    float palm_time;        /* s since he palmed it at goal, counted down from GAME_PALM_FOLLOWS */
+    int hand_off;           /* GAME_ACT_KICK: the opponent, counted from 1, he is holding off with his free hand */
     float held_time;        /* s a carrier is still held up by the men round him */
     float shove_x, shove_z; /* m/s a contest is still pushing him, dying away */
     /* --- v3 discipline --- */
@@ -329,9 +339,12 @@ typedef struct GameState {
     float restart_walk_facing;                      /* which way he will face, +1 or -1 along the pitch */
     float restart_wait;     /* seconds since the whistle */
     int restart_clear;      /* 1 once everyone else is far enough away */
+    int too_close;          /* the opponent who has not gone back from this free, counted from 1 */
+    float too_close_call;   /* s until the whistle, once the kick has come off him */
     int kick_clean;         /* kicked, and no team-mate has touched it since: eligible for 2 pts (Rule 3.1) */
     float kick_origin_x, kick_origin_z;
     int kick_no_two;        /* 45s are worth one point */
+    int cross_to;           /* put across for this man, counted from 1, to palm in */
     int kick_touched;       /* somebody got a hand to it on the way: no mark, though it may still be worth two */
     int release_by_hand;    /* played away with the hand and not touched since: no goal (Rule 4.13) */
     int set_play_taker;     /* he may not play it again until somebody else has (Rule 4.21); -1 nobody */
@@ -432,6 +445,8 @@ typedef struct GameState {
     int arc_side;           /* +1 / -1: the way round the arc the ball is going (towards +z / -z) */
     float scramble_time;    /* seconds left of a fight for a ball on the ground; 0 none */
     int scramble_team;      /* the side that had it, or got there first */
+    int scramble_held;      /* 1 + the man of scramble_team who went down with it and has it in his arms, off the grass; 0 it is on the ground */
+    int ground_hand_team, ground_hand_player;       /* who last put a hand on it there */
     int scramble_winner;    /* once it is over: 1 + the side that comes up with it, 0 nobody */
     float team_tackle_time[2];
     int team_tackle_plan[2];
@@ -493,6 +508,30 @@ void game_apply_match_settings(GameState *game, const GaaMatchSettings *settings
 int game_tackle_call(float cx, float cz, float fx, float fz,
                      float tx, float tz, float tfx, float tfz);
 float game_distance_to_goal(int team, float x, float z);
+/* A shot on its way at `team`'s goal, under the bar and between the posts: when it reaches the goalkeeper and where.
+ * It only looks ahead; the drawing uses it to have him move before the ball is there. */
+int game_shot_at_keeper(const GameState *game, int team, float *time, float *at_z, float *at_height);
+/* The defender in the way of this man's kick, near enough to go down and block it, or -1. */
+int game_kick_blocker(const GameState *game, int kicking_team, int kicker);
+/* Will he get it? Settled by the kick itself, so the drawing can have his hands there in time. */
+int game_kick_is_blocked(const GameState *game, int kicking_team, int kicker, int blocker);
+/* A man beside the kick who has thrown himself full length at it (-1: nobody), where his hands go, and whether he gets it. */
+int game_kick_stretcher(const GameState *game, int kicking_team, int kicker);
+void game_stretch_point(const GameState *game, int kicking_team, int kicker, float *x, float *z);
+int game_stretch_gets_it(const GameState *game, int kicking_team, int kicker, int blocker);
+/* How far in front of the kicker's boot his palms meet it: at arm's length, not off his body. */
+/* The opponent standing in too close at a free that is being kicked, or -1. */
+int game_stands_in(const GameState *game);
+/* A man in the air in front of the posts with the ball coming to him off one of his own: he palms it at goal rather than
+ * catch it. The drawing asks too, so that one hand goes up for it and not two. */
+#define GAME_PALM_FOLLOWS 0.45f
+int game_palms(const GameState *game, int team, int player);
+/* Some men turn it in with an open palm and some punch it with a closed fist: each has his own way. */
+int game_punches(int player);
+/* Rule 1.2: a ball on the ground is played with anything but the hands, except by a goalkeeper in his own small rectangle.
+ * (A man who falls with it may also knock it away with his hand: scramble_held.) */
+int game_hand_on_ground_ball_allowed(const GameState *game, int team, int player);
+float game_block_ahead(const GameState *game, int kicking_team, int kicker, int blocker);
 int game_in_small_rectangle(int defending_team, float x, float z);
 void game_set_teams(GameState *game, int home_team, int away_team, int starting_player);
 void game_select_player(GameState *game, int player_index);
