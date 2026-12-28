@@ -1359,6 +1359,88 @@ static int run_capture_harness_cli(int argc, char **argv)
     return rc;
 }
 
+/* The moves as the game draws them, from the middle of the pitch, frame by frame, so that they can go into Sprite Forge as clips (tools/export_moves.py).
+ * z is the way he faces, the man (or a ball on the grass) at the origin. Each frame has the eighteen main joints, the ball
+ * until it leaves him, and the hurley from the hand to the middle of the bas. */
+#define EXPORT_BONES 18
+static int export_moves(const char *out)
+{
+    static const struct { const char *name; int action, on_hurley, restart, player; float speed; } MOVES[] = {
+        { "strike", GAME_ACT_KICK, 0, 0, 9, 0.0f }, { "strike_run", GAME_ACT_KICK, 0, 0, 9, 6.0f },
+        { "puckout", GAME_ACT_KICKOUT, 0, GAME_RESTART_KICKOUT, 0, 0.0f }, { "free", GAME_ACT_FREE_KICK, 0, GAME_RESTART_FREE, 9, 0.0f },
+        { "ground_strike", GAME_ACT_GROUND_KICK, 0, 0, 9, 0.0f }, { "lift", GAME_ACT_PICKUP, 0, 0, 9, 3.0f },
+        { "hand_pass", GAME_ACT_HANDPASS, 0, 0, 9, 0.0f }, { "solo", GAME_ACT_SOLO, 1, 0, 9, 6.0f } };
+    const float dt = 1.0f / 60.0f;
+    FILE *f = fopen(out, "wb");
+    int m, b;
+    if (!f || MODEL_BONECOUNT(model) < EXPORT_BONES) { if (f) fclose(f); return 0; }
+    fprintf(f, "{\"fps\":60,\"moves\":[");
+    for (m = 0; m < (int)(sizeof MOVES / sizeof *MOVES); m++) {
+        int act = MOVES[m].action, idx = MOVES[m].player, i, lead = 12, n;
+        float contact = game_action_contact(act), length = game_action_duration(act);
+        GamePlayer *p;
+        AnimState *s = &as[idx];
+        game_init(&game);
+        memset(as, 0, sizeof as);
+        memset(&handOver, 0, sizeof handOver);
+        handOver.holder = -1;
+        game.tactical_ai = 1;
+        for (i = 0; i < GAME_TEAM_SIZE; i++) game.players[0][i].x = game.players[1][i].x = 5.0f;
+        p = &game.players[0][idx];
+        p->x = HL; p->z = HW; p->facing_x = 0.0f; p->facing_z = 1.0f;
+        game.ball_team = 0; game.ball_player = idx; game.ball_on_hurley = MOVES[m].on_hurley;
+        game.ball.x = p->x; game.ball.z = p->z; game.ball.height = 1.05f; game.ball.in_flight = 0;
+        game.restart_pending = MOVES[m].restart != 0; game.restart_type = MOVES[m].restart;
+        s->yawInit = 1; s->lastX = p->x; s->lastZ = p->z;
+        n = lead + (int)(length / dt);
+        fprintf(f, "%s{\"name\":\"%s\",\"lead\":%.4f,\"contact\":%.4f,\"speed\":%.1f,\"frames\":[", m ? "," : "", MOVES[m].name, lead * dt, contact, MOVES[m].speed);
+        for (i = -90; i <= n; i++) {         /* a second and a half to settle first */
+            float now = (float)(i - lead) * dt, t, px = p->x, pz = p->z, yaw;
+            int clip;
+            Vector3 ball, hand, bas;
+            p->action = now >= 0.0f ? act : GAME_ACT_NONE;
+            p->action_time = fmaxf(now, 0.0f);
+            p->vel_z = MOVES[m].speed; p->vel_x = 0.0f;
+            p->movement = Clamp(MOVES[m].speed / 7.0f, 0.0f, 1.0f);
+            p->release_dx = 0.0f; p->release_dz = 1.0f; p->release_speed = act == GAME_ACT_HANDPASS ? 12.0f : 24.0f; p->release_lift = 6.0f;
+            p->action_released = contact > 0.01f && now >= contact;
+            if (act == GAME_ACT_PICKUP) { game.ball_team = now >= 0.0f ? 0 : -1; game.ball_player = now >= 0.0f ? idx : -1;
+                if (now < 0.0f) { ballDrawPos = handOver.was = (Vector3){ 0.0f, BALL_R, 0.66f }; game.ball.x = p->x; game.ball.z = p->z + 0.66f; game.ball.height = BALL_R; } }
+            if (p->action_released) { game.restart_pending = 0; game.ball_team = game.ball_player = -1; }
+            s->speed = MOVES[m].speed;
+            worldDrawSerial++;
+            headlessClock += dt;
+            noteHandOver(dt);
+            standToBall(0, idx, s, dt, &px, &pz);
+            turnBody(s, p, 0, idx, p->x, p->z, 0.0f, MOVES[m].speed * dt, dt);
+            advanceGait(s, 0.0f, MOVES[m].speed, dt);
+            desiredClip(0, idx, p, s, dt, &clip, &t);
+            poseCharacter(s, clip, t, dt);
+            yaw = poseYaw(s, p);
+            if (i < 0 || i % 2) continue;       /* thirty a second */
+            fprintf(f, "%s{\"pose\":[", i ? "," : "");
+            for (b = 0; b < EXPORT_BONES; b++) {
+                Vector3 at = boneWorld(s, b, px, pz, yaw);
+                Quaternion q = QuaternionNormalize(QuaternionMultiply(QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, yaw), poseBoneRotation(s->pose, b)));
+                fprintf(f, "%s[%.5f,%.5f,%.5f,%.6f,%.6f,%.6f,%.6f]", b ? "," : "", at.x, at.y, at.z, q.x, q.y, q.z, q.w);
+            }
+            hand = boneWorld(s, boneHurley, px, pz, yaw);
+            bas = hurleyBasWorld(s, p, yaw);
+            fprintf(f, "],\"hurley\":[%.4f,%.4f,%.4f,%.4f,%.4f,%.4f],\"ball\":", hand.x, hand.y, hand.z, bas.x + px - p->x, bas.y, bas.z + pz - p->z);
+            if (p->action_released) fputs("null}", f);
+            else if (act == GAME_ACT_PICKUP && now < 0.0f) fprintf(f, "[0,%.4f,0.66]}", BALL_R);       /* on the grass in front of him */
+            else {
+                ball = heldBall(0, idx);
+                ballDrawPos = ball;
+                fprintf(f, "[%.4f,%.4f,%.4f]}", ball.x + (act == GAME_ACT_FREE_KICK || act == GAME_ACT_GROUND_KICK ? 0.0f : px - p->x), ball.y, ball.z + (act == GAME_ACT_FREE_KICK || act == GAME_ACT_GROUND_KICK ? 0.0f : pz - p->z));
+            }
+        }
+        fputs("]}", f);
+    }
+    fputs("]}\n", f);
+    return fclose(f) == 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *asset;
@@ -1370,6 +1452,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Failed to load hurler model: %s\n", asset);
         return 1;
     }
+    if (argc >= 4 && !strcmp(argv[2], "--export-moves")) return export_moves(argv[3]) ? 0 : 1;
     if (argc >= 3 && !strcmp(argv[2], "--gait-ab")) {      /* before and after, nothing enforced */
         gaitLegs = 0; validate_run_gait(1.0f / 60.0f, 0);
         gaitLegs = 1; validate_run_gait(1.0f / 60.0f, 0);
