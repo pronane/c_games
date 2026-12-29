@@ -384,7 +384,7 @@ typedef struct {
     float plantWeight[2];
     int sideOn;                     /* a dead ball he takes from standing: a sideline kick, or a short free */
     float watchOn, watchRound, watchUp, watchT;     /* his eyes: how much, which way as he is standing, and his own clock */
-    float houndOn, houndCrouch; int houndHand;       /* closing on the man with the ball: how much, how low, and which hand is the near one (1 left, 2 right) */
+    float houndOn, houndCrouch, houndT; int houndHand;       /* closing on the man with the ball: how much, how low, and which hand is the near one (1 left, 2 right) */
     float lineOn, lineHold, lineT;         /* arms up in the line of a free, 0..1; and how long he keeps them there once it is gone */
     float freeX, freeZ;            /* where he is drawn from the ball while he takes a free: back, then on to it */
     int freeOn, groundOn;           /* any dead-ball kick drawn by strikeFromHands; and one off the grass or a tee */
@@ -5083,6 +5083,7 @@ static void nearHand(AnimState *s, float dt)
     s->houndOn += Clamp(want - s->houndOn, -4.0f * dt, 6.0f * dt);
     if (p->action != GAME_ACT_NONE && !going) s->houndOn = fmaxf(0.0f, s->houndOn - 8.0f * dt);
     w = am_smoothstep(s->houndOn);
+    s->houndT += dt;
     if (w <= 0.001f) { s->houndHand = 0; s->houndCrouch = 0.0f; return; }
     ball = Vector3Subtract(ballDrawPos, W(s->lastX, 0, s->lastZ));
     ball = Vector3Scale(Vector3RotateByAxisAngle(ball, (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / bodySize(s));
@@ -5107,7 +5108,8 @@ static void nearHand(AnimState *s, float dt)
         Vector3 S = s->pose[upper].translation, to = Vector3Add(hips, (Vector3){ sx * 0.44f, 0.13f, 0.16f }), way, fingers = { sx * 0.35f, -0.25f, 0.90f }, back = { sx * 0.55f, 0.80f, 0.10f };
         float arm = Vector3Distance(S, s->pose[lower].translation) + Vector3Distance(s->pose[lower].translation, s->pose[hand].translation), len;
         if (side == s->houndHand - 1) {
-            Vector3 half = Vector3Add(hips, (Vector3){ sx * 0.27f + 0.10f * Clamp(ball.x, -1.0f, 1.0f), 0.20f, 0.42f }), in = ball;
+            float feel = sinf(s->houndT * 5.2f + (float)idx) + 0.6f * sinf(s->houndT * 8.3f + 2.0f * (float)idx);       /* never still: feeling for it */
+            Vector3 half = Vector3Add(hips, (Vector3){ sx * (0.27f + 0.02f * feel) + 0.10f * Clamp(ball.x, -1.0f, 1.0f), 0.20f + 0.03f * feel, 0.42f + 0.05f * feel }), in = ball;
             in.y = Clamp(in.y, 0.70f, 1.35f);
             way = Vector3Subtract(in, S);
             len = fmaxf(Vector3Length(way), 0.01f);

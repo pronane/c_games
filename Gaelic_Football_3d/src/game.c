@@ -5869,7 +5869,7 @@ static float kick_missed_by(const GameState *game, int team, float x1, float z1,
 #define WAIT_ROOM 5.0f              /* unless he has this much room, */
 #define WAIT_IN 24.0f               /* or is this near */
 #define GOAL_NEAR 18.0f            /* metres out, */
-#define GOAL_ROOM 4.2f             /* and with this much round him, he goes for goal */
+#define GOAL_ROOM 3.7f             /* and with this much round him, he goes for goal */
 #define KICK_WORTH 3.0f            /* with time on the ball he only kicks it for something this good */
 #define KICK_WAIT 0.8f              /* seconds past his run he will look for a hand-pass first */
 #define KICK_OVER -2.0f             /* this much better than the hand-pass that is on, and he kicks it instead */
