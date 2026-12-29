@@ -53,6 +53,20 @@ ok(all((np.abs(j[:, 0]) > 0.27)[side].any() for side in (j[:, 0] > 0, j[:, 0] < 
 ok(q["shorts"].V[:, 1].max() > j[:, 1].min() + 0.03, "the shorts carry on up under the shirt")
 ok(abs(q["boots"].V[:, 1].min()) < 0.004, "soles on the ground")
 ix = {k: i for i, k in enumerate(rig.names)}
+for part in ("body", "jersey"):          # what a raised arm takes with it
+    x = q[part]
+    arms = x.W[:, ix["upperarm_l"]] + x.W[:, ix["upperarm_r"]]
+    collars = x.W[:, ix["clavicle_l"]] + x.W[:, ix["clavicle_r"]]
+    middle = np.abs(x.V[:, 0]) < 0.05
+    ribs = (np.abs(x.V[:, 0]) < 0.16) & (x.V[:, 1] > 1.0) & (x.V[:, 1] < 1.30)
+    assert (arms + collars)[middle].max() < 0.25, part + ": the chest or neck hangs from an arm"
+    if part == "jersey":
+        assert arms[ribs].max() < 0.35 and arms[ribs].mean() < 0.02, "his side hangs from the arm"
+        cuff = np.abs(x.V[:, 0]) > 0.30
+        assert arms[cuff].min() > 0.8, "the cuff hangs from the arm"
+    top = (np.abs(np.abs(x.V[:, 0]) - 0.15) < 0.02) & (x.V[:, 1] > 1.46)
+    assert not top.any() or collars[top].mean() > 0.4, part + ": the top of the shoulder hangs from the collar bone"
+ok(True, "the chest and neck go with the spine, the shoulder with the collar bone, the sleeve with the arm")
 for s in "lr":
     tip = rig.heads[f"index_03_{s}"]
     own = q["body"].V[q["body"].W[:, ix[f"index_03_{s}"]] > 0.6]

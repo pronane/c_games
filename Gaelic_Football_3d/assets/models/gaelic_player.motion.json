@@ -7267,11 +7267,11 @@
    "stride_m": 0.429
   }
  },
- "content_sha256": "70d089140369b9944760773af7dc39a3f4409d515bef93cabd861bc4abc9f514",
+ "content_sha256": "88dc4b3725b260db61ae8f4bd2b46be83e8b5063372e103fd62fc7895931c636",
  "provenance": {
   "profile": "gaelic",
   "source_glb": "gaelic_player.glb",
-  "source_sha256": "0e8c3229b8623ae7279422d8d1db3c3ecc6c176e285df5eed0c57238690bcb38",
+  "source_sha256": "3a21e7e764d71e2eb84a1b626584a1bf401ec86de42fb8453ac76bf21e053be2",
   "tool": "sprite_forge motion-sidecar"
  },
  "rig": {

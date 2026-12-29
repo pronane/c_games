@@ -285,6 +285,80 @@ def _join(p, q):
     return p
 
 
+def _ramp(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def shoulders(V, W, F, names, rest):
+    """Which bones the top of a man hangs from, set by where each point is.  -> new weights, four to a point.
+
+    The generated rigs hang the chest and neck on the collar bones and the side of the ribs on the upper arm, so a raised
+    arm drags them along: a thin neck, a caved-in shoulder, flaps under the arms.  Here the chest and back go with the spine, the top of
+    the shoulder with the collar bone, the sleeve with the arm and the collar of the shirt with the neck.  `rest` holds each
+    joint's place in the bind pose.  Skin and shirt get the same answer in the same place, so neither comes through the
+    other.  Below the ribs, the head, the forearms and the hands keep what they had."""
+    ix = {n: i for i, n in enumerate(names)}
+    spine = [ix[k] for k in ("spine_01", "spine_02", "spine_03")]
+    own = [ix[f"{b}_{s}"] for b in ("clavicle", "upperarm") for s in "lr"] + [ix["neck_01"], *spine]
+    mass, y, nape = W[:, own].sum(1), V[:, 1], rest[ix["neck_01"]][1]
+    weld = np.unique(np.round(V, 4), axis=0, return_inverse=True)[1].ravel()
+    n, f = weld.max() + 1, weld[F]
+    flat = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    N = np.zeros((n, 3))
+    for k in range(3):
+        np.add.at(N, f[:, k], flat)
+    N = (N / (np.linalg.norm(N, axis=1, keepdims=True) + 1e-12))[weld]
+    new, left = np.zeros((len(V), len(names))), np.ones(len(V))
+    for s, side in (("l", 1), ("r", -1)):
+        S, E = rest[ix["upperarm_" + s]], rest[ix["lowerarm_" + s]]
+        d = (E - S) / np.linalg.norm(E - S)
+        r, x = V - S, V[:, 0] * side
+        t = r @ d                                                  # metres down the arm
+        off = np.linalg.norm(r - np.outer(t, d), axis=1)           # and out from the middle of it
+        inward = np.array([-side, 0, 0]) - d * (-side * d[0])
+        inward /= np.linalg.norm(inward)                           # from the arm towards his ribs
+        p = r @ inward
+        under = _ramp((p + 0.02) / 0.06)
+        arm = _ramp((t + 0.14) / 0.21) * (1 - under) + _ramp((t + 0.02) / 0.10) * under
+        # the inside of the sleeve and his side nearly touch: what faces the arm is his side
+        ribs = _ramp((p - 0.02) / 0.03) * _ramp((0.15 - N @ inward) / 0.45) * np.where(t > 0.05, _ramp((off - 0.066) / 0.02), 1)
+        arm *= (1 - np.maximum(ribs, _ramp((off - 0.095) / 0.04))) * (x > 0.05)
+        top = 1 - _ramp((y - (nape + 0.03)) / 0.05) * (1 - _ramp((x - 0.07) / 0.05))
+        collar = _ramp((x - 0.045) / 0.10) * _ramp((y - 1.31) / 0.12) * top
+        new[:, ix["upperarm_" + s]] = arm
+        new[:, ix["clavicle_" + s]] = (1 - arm) * collar
+        left -= arm + (1 - arm) * collar
+    left = np.clip(left, 0, 1)
+    neck = _ramp((y - (nape - 0.02)) / 0.07) * (1 - _ramp((np.abs(V[:, 0]) - 0.055) / 0.07))
+    new[:, ix["neck_01"]] = left * neck
+    left = left * (1 - neck)
+    was = W[:, spine]
+    total = was.sum(1, keepdims=True)
+    share = np.where(total > 0.05, was / np.maximum(total, 1e-6), [0, 0, 1.0])
+    up = _ramp((y - 1.22) / 0.14)[:, None]
+    new[:, spine] = left[:, None] * (share * (1 - up) + up * np.array([0, 0, 1.0]))
+    A = np.zeros((n, len(names)))                                  # evened out over the cloth, seams welded
+    np.add.at(A, weld, new)
+    A /= np.bincount(weld, minlength=n)[:, None]
+    e = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1), axis=0)
+    e = e[e[:, 0] != e[:, 1]]
+    links = np.bincount(e.ravel(), minlength=n)[:, None]
+    for _ in range(6):
+        Q = np.zeros_like(A)
+        np.add.at(Q, e[:, 0], A[e[:, 1]])
+        np.add.at(Q, e[:, 1], A[e[:, 0]])
+        A = np.where(links > 0, 0.5 * A + 0.5 * Q / np.maximum(links, 1), A)
+    new = A[weld]
+    new /= np.maximum(new.sum(1, keepdims=True), 1e-9)
+    keep = (_ramp((mass - 0.55) / 0.35) * _ramp((y - 1.10) / 0.08))[:, None]
+    out = W.copy()
+    out[:, own] *= 1 - keep
+    out += mass[:, None] * keep * new
+    np.put_along_axis(out, np.argsort(-out, 1)[:, 4:], 0, 1)
+    return out / out.sum(1, keepdims=True)
+
+
 def fit_player(folder, rig: Rig, fit: Fit = Fit()):
     """-> dict(parts={name: Part with UV and 52-joint weights}, shade={name: per-vertex fold shading}, skin=RGB image)"""
     h = HF.load_hero(os.path.join(folder, "rigged.glb"))
@@ -351,6 +425,9 @@ def fit_player(folder, rig: Rig, fit: Fit = Fit()):
     for q in under:
         q.UV = np.tile(bare, (len(q.V), 1))
         _join(skin, q)
+    rest = np.array([rig.heads[k] for k in rig.names])
+    for p in (skin, jersey):
+        p.W = shoulders(p.V, p.W, p.F, rig.names, rest)
     return {"parts": {PART[r]: P[r] for r in REGIONS}, "shade": {PART[r]: s for r, s in shade.items()}, "skin": tex}
 
 
