@@ -444,6 +444,53 @@ def compact(p: Part, degrees=15.) -> Part:
                 UV2=pick(getattr(p, "UV2", None)))
 
 
+def line(body: Part, shorts: Part, full: Part = None, inside=.4, short=.03):
+    """-> (body, shorts).  The skin that loose shorts hide (`full`: them at full detail) becomes their lining: the same triangles, moved by the
+    same bones, in the colour of the cloth.  Shorts that open at a seam or fold in a stride then show more shorts, not a bare thigh, and what
+    shows below the hem is as it was (arena-fc, 29 Dec 2026: the back of the thigh came through at every full stride)."""
+    full = shorts if full is None else full
+    V, gv = np.asarray(body.V, np.float64), np.asarray(full.V, np.float64)
+    ix = np.unique(body.F)
+    # lined already: the lining's edge lies on the skin's own points
+    from scipy.spatial import cKDTree
+    if (cKDTree(np.asarray(shorts.V, np.float64)).query(V[ix])[0] < 2e-5).sum() > 8:
+        return body, shorts
+    # hands hang beside the shorts: only what moves with bones that the shorts know
+    main = np.take_along_axis(body.J, np.argmax(body.W, 1)[:, None], 1)[:, 0]
+    ix = ix[((V[ix] > gv.min(0)) & (V[ix] < gv.max(0))).all(1) & np.isin(main[ix], np.unique(full.J[full.W > .05]))]
+    hid = np.zeros(len(V), bool)
+    if len(ix):
+        # and `short` m further down too, so that no lining hangs out where the hem is uneven
+        hid[ix] = np.minimum(_around(V[ix], gv, full.F), _around(V[ix] - (0, short, 0), gv, full.F)) > inside
+    under = hid[body.F].all(1)
+    if not under.any():
+        return body, shorts
+    use, F = np.unique(body.F[under], return_inverse=True)
+    F = F.reshape(-1, 3)
+    # one plain spot of the cloth: at the back of a thigh, half way up; spread a little, so that the picture's directions stay defined
+    q = gv[:, 1].min() + .5 * np.ptp(gv[:, 1])
+    spot = np.asarray(full.UV, np.float64)[np.argmin(np.abs(gv[:, 1] - q) + np.abs(np.abs(gv[:, 0]) - .1) + (gv[:, 2] - gv[:, 2].min()))]
+    UV = spot + .004 * (np.stack([V[use, 0] + V[use, 2], V[use, 1]], 1) - [0, q])
+    k = max(body.J.shape[1], shorts.J.shape[1])
+
+    def wide(A):
+        return np.pad(A, ((0, 0), (0, k - A.shape[1])))
+    dt = np.asarray(shorts.V).dtype
+    lined = Part(shorts.name, np.concatenate([shorts.V, V[use]]).astype(dt), np.concatenate([shorts.N, body.N[use]]).astype(dt),
+                 np.concatenate([shorts.UV, UV]).astype(np.asarray(shorts.UV).dtype), np.concatenate([wide(shorts.J), wide(body.J[use]).astype(shorts.J.dtype)]),
+                 np.concatenate([wide(shorts.W), wide(body.W[use])]).astype(np.asarray(shorts.W).dtype), np.concatenate([shorts.F, F + len(shorts.V)]).astype(shorts.F.dtype),
+                 material=shorts.material, image=getattr(shorts, "image", None))
+    return _only(body, ~under), lined
+
+
+def _only(p: Part, keep) -> Part:
+    """A part with only some of its triangles, and only the points those use."""
+    use, F = np.unique(p.F[keep], return_inverse=True)
+    UV2 = getattr(p, "UV2", None)
+    return Part(p.name, p.V[use], p.N[use], p.UV[use], p.J[use], p.W[use], F.reshape(-1, 3).astype(p.F.dtype), material=p.material,
+                image=getattr(p, "image", None), UV2=None if UV2 is None else UV2[use])
+
+
 def shed(inner: Part, full, near=.03, loose=.05) -> Part:
     """A far level without the faces that lie wholly under garments (`full`: at full detail, before `tuck`), more than `near` m from
     where they can be seen: past a garment's edge, or up a loose sleeve or leg (`loose` m then)."""
