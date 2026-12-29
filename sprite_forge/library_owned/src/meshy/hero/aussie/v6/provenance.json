@@ -1,0 +1,608 @@
+{
+ "role": "hero",
+ "sport": "aussie",
+ "identity": "v6",
+ "issue": "https://github.com/pronane/c_games/issues/830",
+ "generator": "meshy text-to-3d + rigging (Sprite Forge forge.py meshy hero)",
+ "ai_generated_not_scan": true,
+ "no_real_likeness": true,
+ "task_id": "01a2bc93-81f2-7640-885a-e1050d4efeb2",
+ "preview_task_id": "01a2bc90-b883-7496-9fa0-99efd54ad15a",
+ "rig_task_id": "01a2bc94-9e3b-7569-a927-afe4164fad1f",
+ "rig_status": "needs_inspection",
+ "rig_notes": "Meshy humanoid auto-rig. Inspect weights and the hurley grip before game use.",
+ "prompt": "One full-body, original fictional adult Australian rules footballer, age 21-33, with a distinctive invented face that does not resemble any real person. Big strong key forward, thick chest and arms, short blond hair. Neutral A-pose: upright, facing forward, arms slightly away from the torso, hands open with separated fingers, legs shoulder-width apart, feet flat and visible. Close-fitting blank sleeveless guernsey with a round neck, shoulders and arms completely bare, short blank shorts well above the knee, plain socks, plain boots. No ball; no text, numbers, jewelry, tattoos, tape or props. A single complete human with coherent anatomy, no extra or fused limbs or fingers. Game-ready mesh, deformation-friendly loops at shoulders, elbows, hips and knees. Full figure in frame.",
+ "texture_prompt": "Realistic athlete, natural skin detail with pores and subtle variation, realistic short sandy-blond hair and a moustache, lightly tanned skin, blue eyes. Completely blank kit: solid plain white sleeveless guernsey, solid plain white shorts, solid plain white socks, plain matte black boots. No trim, stripes or collars in any colour. Nothing is printed, stitched or embroidered anywhere. Bare arms and shoulders in one even skin tone, no sleeves, armbands or wristbands. Separate clean material regions for skin, hair, eyes, guernsey, shorts, socks and boots. Realistic PBR base colour, normal and roughness; even neutral studio lighting, no baked shadows.",
+ "issue_prompt": null,
+ "settings": {
+  "ai_model": "latest",
+  "pose_mode": "a-pose",
+  "geometry_resolution": "4k",
+  "should_remesh": true,
+  "topology": "quad",
+  "target_polycount": 60000,
+  "enable_pbr": true,
+  "texture_resolution": "4k",
+  "target_formats": [
+   "glb",
+   "fbx"
+  ],
+  "moderation": true,
+  "rig": {
+   "height_meters": 1.82,
+   "skeleton_template": "mixamo",
+   "include_fingers": false,
+   "notes": "Meshy refuses finger bones on a quad-topology model; the game skeletons have no finger bones."
+  },
+  "kit_clean": {
+   "jersey_white": {
+    "hex": "#eeeeec",
+    "inpaint": false
+   }
+  }
+ },
+ "consumed_credits": 40,
+ "credits_estimate": 35,
+ "finished_at": 1798460178950,
+ "files": {
+  "base_color.png": "63db4e7963740252b9bd8f5ce9a6176200da364efa2880ccf0f197f7a6bc6d3f",
+  "metallic.png": "d9c73a362c5e62ee82fd7a55ceefbad712776141d96c1ad3e01274d3b004c10b",
+  "model.glb": "1f54f10d47f44942fecc4702a6b4c47a96fe73675e7117319584c629dcee3136",
+  "normal.png": "b441121b3363d9384786f3f5f9722598d12663ade8b259d9a001751c2cba3fd8",
+  "rigged.glb": "f7a0eb9cf80f22504b9c010cf84e107650ce7154db2f8a7add238995bc8f5ccd",
+  "roughness.png": "df0c86acd659eb4d44d13789f2355312620ca5d9759b9dd37311bbc1df3892db",
+  "review_sheet.png": "7f468db497dd1c66b2fb4ac259173fb327787da9ef30db9ebb54c0ccfab69576"
+ },
+ "licence": {
+  "spdx": "LicenseRef-Owned-Meshy",
+  "author": "Sprite Forge project owner (generated with Meshy AI, paid plan)",
+  "source_url": "https://www.meshy.ai (Text to 3D, Rigging)",
+  "redistribution": "yes",
+  "ml_training": "unknown",
+  "notes": "Generated with Meshy Text to 3D and auto-rigging on the owner's paid plan plan; the owner holds the rights and allows it in this project's repo and builds. AI-generated fictional athlete: not a scan, not photogrammetry, no real person's likeness.",
+  "meshy_plan": "paid plan"
+ },
+ "kit_clean": {
+  "tool": "sforge/kit_clean.py",
+  "colours": {
+   "jersey_white": {
+    "hex": "#eeeeec",
+    "inpaint": false
+   },
+   "boots_black": {
+    "hex": "#0c0c0e",
+    "inpaint": false
+   }
+  },
+  "approved": [],
+  "reviewer_boxes": [
+   [
+    "boots_black",
+    2655,
+    2695,
+    38,
+    60
+   ],
+   [
+    "boots_black",
+    3008,
+    3114,
+    72,
+    75
+   ]
+  ],
+  "marks": [
+   {
+    "colour": "jersey_white",
+    "box": [
+     3861,
+     2371,
+     84,
+     117
+    ],
+    "area": 5298,
+    "contrast": 119.7,
+    "inpaint": false
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     829,
+     2799,
+     36,
+     34
+    ],
+    "area": 854,
+    "contrast": 61.5,
+    "inpaint": false
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     3958,
+     2954,
+     94,
+     63
+    ],
+    "area": 2021,
+    "contrast": 66.7,
+    "inpaint": false
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     3630,
+     3191,
+     325,
+     147
+    ],
+    "area": 21996,
+    "contrast": 104.3,
+    "inpaint": false
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     3562,
+     3548,
+     318,
+     371
+    ],
+    "area": 28854,
+    "contrast": 122.9,
+    "inpaint": false
+   },
+   {
+    "colour": "boots_black",
+    "box": [
+     3790,
+     1699,
+     146,
+     241
+    ],
+    "area": 949,
+    "contrast": 60.1,
+    "inpaint": false
+   },
+   {
+    "colour": "boots_black",
+    "box": [
+     3009,
+     3117,
+     70,
+     58
+    ],
+    "area": 2261,
+    "contrast": 101.4,
+    "inpaint": false
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     3272,
+     331,
+     12,
+     38
+    ],
+    "area": 80,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     3266,
+     333,
+     21,
+     56
+    ],
+    "area": 299,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     3126,
+     643,
+     30,
+     3
+    ],
+    "area": 88,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     3126,
+     655,
+     34,
+     3
+    ],
+    "area": 100,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     3126,
+     661,
+     37,
+     9
+    ],
+    "area": 224,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     1923,
+     710,
+     14,
+     68
+    ],
+    "area": 552,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     1873,
+     745,
+     9,
+     38
+    ],
+    "area": 222,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     4028,
+     2547,
+     68,
+     3
+    ],
+    "area": 204,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   },
+   {
+    "colour": "jersey_white",
+    "box": [
+     168,
+     4072,
+     54,
+     24
+    ],
+    "area": 960,
+    "contrast": null,
+    "inpaint": false,
+    "kind": "dark_mark"
+   },
+   {
+    "colour": "boots_black",
+    "box": [
+     2655,
+     2695,
+     38,
+     60
+    ],
+    "area": 982,
+    "contrast": null,
+    "inpaint": true,
+    "kind": "reviewer_box",
+    "approved_by_reviewer": true
+   },
+   {
+    "colour": "boots_black",
+    "box": [
+     3008,
+     3114,
+     72,
+     75
+    ],
+    "area": 2433,
+    "contrast": null,
+    "inpaint": true,
+    "kind": "reviewer_box",
+    "approved_by_reviewer": true
+   }
+  ],
+  "review": "human review of kit_clean_qa.png and the model is still required; marks with inpaint false are only flagged (that colour also covers eyes, teeth and trim)",
+  "inpainted": 2,
+  "before_sha256": {
+   "base_color.png": "67e3c431c6f247007bf515ef8e6d780b6515158f47a9b1a8252d7f3de154d33e",
+   "normal.png": "eb8715bba79736dd765003042da12a5b2dbb133fe2389f7a04a58d8bda2ebc34",
+   "roughness.png": "8e5bfa3422f46e24612c1a96c5fd01c612a237280b1d022949abf76645d795d6",
+   "metallic.png": "d9c73a362c5e62ee82fd7a55ceefbad712776141d96c1ad3e01274d3b004c10b",
+   "anim_running.glb": "5779b29a4155899159e8c8ba6cf4be30dd4fc83e2d11c273adb4d6c22f63f427",
+   "anim_running_armature.glb": "366c0a419a50d5a214e7f0e9ea8d9c79921c9917faa29c3adaee07d8c2c40c42",
+   "anim_walking.glb": "78317683756e71b58f6928f7821525c233f9cd739c3c25b79693a3a12429d8bd",
+   "anim_walking_armature.glb": "0fa0ed33d6bc672dadddb46321908aa081c1488be3d51c4e8a596e73f51eb4fe",
+   "model.glb": "1a42051f4b677efdaafdbb2b6e4717b896e70d4fab27feeb958a84daf0cffa24",
+   "rigged.glb": "ef57c5e2ee8e1a8140c904499d5e0165bff427f82609b5bb02376d76803720d8"
+  },
+  "after_sha256": {
+   "base_color.png": "63db4e7963740252b9bd8f5ce9a6176200da364efa2880ccf0f197f7a6bc6d3f",
+   "normal.png": "b441121b3363d9384786f3f5f9722598d12663ade8b259d9a001751c2cba3fd8",
+   "roughness.png": "df0c86acd659eb4d44d13789f2355312620ca5d9759b9dd37311bbc1df3892db",
+   "metallic.png": "d9c73a362c5e62ee82fd7a55ceefbad712776141d96c1ad3e01274d3b004c10b",
+   "anim_running.glb": "31e9885132f00b6f61f5f8dec84c6558b1cec31698d61cbd7f3fdef68eadabf5",
+   "anim_running_armature.glb": "366c0a419a50d5a214e7f0e9ea8d9c79921c9917faa29c3adaee07d8c2c40c42",
+   "anim_walking.glb": "ff2e18f61a44d43157232f9653966314f5849b12ae213e90489dbd64ec3c870b",
+   "anim_walking_armature.glb": "0fa0ed33d6bc672dadddb46321908aa081c1488be3d51c4e8a596e73f51eb4fe",
+   "model.glb": "1f54f10d47f44942fecc4702a6b4c47a96fe73675e7117319584c629dcee3136",
+   "rigged.glb": "f7a0eb9cf80f22504b9c010cf84e107650ce7154db2f8a7add238995bc8f5ccd"
+  },
+  "glb_images_cleaned": {
+   "anim_running.glb": 3,
+   "anim_running_armature.glb": 0,
+   "anim_walking.glb": 3,
+   "anim_walking_armature.glb": 0,
+   "model.glb": 3,
+   "rigged.glb": 3
+  },
+  "fbx_removed": {}
+ },
+ "kit_clean_earlier": [
+  {
+   "tool": "sforge/kit_clean.py",
+   "colours": {
+    "jersey_white": {
+     "hex": "#eeeeec",
+     "inpaint": false
+    }
+   },
+   "approved": [],
+   "reviewer_boxes": [],
+   "marks": [
+    {
+     "colour": "jersey_white",
+     "box": [
+      3861,
+      2371,
+      84,
+      117
+     ],
+     "area": 5298,
+     "contrast": 119.7,
+     "inpaint": false
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      829,
+      2799,
+      36,
+      34
+     ],
+     "area": 854,
+     "contrast": 61.5,
+     "inpaint": false
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      3958,
+      2954,
+      94,
+      63
+     ],
+     "area": 2021,
+     "contrast": 66.7,
+     "inpaint": false
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      3630,
+      3191,
+      325,
+      147
+     ],
+     "area": 21996,
+     "contrast": 104.3,
+     "inpaint": false
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      3562,
+      3548,
+      318,
+      371
+     ],
+     "area": 28854,
+     "contrast": 122.9,
+     "inpaint": false
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      3272,
+      331,
+      12,
+      38
+     ],
+     "area": 80,
+     "contrast": null,
+     "inpaint": false,
+     "kind": "dark_mark"
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      3266,
+      333,
+      21,
+      56
+     ],
+     "area": 299,
+     "contrast": null,
+     "inpaint": false,
+     "kind": "dark_mark"
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      3126,
+      643,
+      30,
+      3
+     ],
+     "area": 88,
+     "contrast": null,
+     "inpaint": false,
+     "kind": "dark_mark"
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      3126,
+      655,
+      34,
+      3
+     ],
+     "area": 100,
+     "contrast": null,
+     "inpaint": false,
+     "kind": "dark_mark"
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      3126,
+      661,
+      37,
+      9
+     ],
+     "area": 224,
+     "contrast": null,
+     "inpaint": false,
+     "kind": "dark_mark"
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      1923,
+      710,
+      14,
+      68
+     ],
+     "area": 552,
+     "contrast": null,
+     "inpaint": false,
+     "kind": "dark_mark"
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      1873,
+      745,
+      9,
+      38
+     ],
+     "area": 222,
+     "contrast": null,
+     "inpaint": false,
+     "kind": "dark_mark"
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      4028,
+      2547,
+      68,
+      3
+     ],
+     "area": 204,
+     "contrast": null,
+     "inpaint": false,
+     "kind": "dark_mark"
+    },
+    {
+     "colour": "jersey_white",
+     "box": [
+      168,
+      4072,
+      54,
+      24
+     ],
+     "area": 960,
+     "contrast": null,
+     "inpaint": false,
+     "kind": "dark_mark"
+    }
+   ],
+   "review": "human review of kit_clean_qa.png and the model is still required; marks with inpaint false are only flagged (that colour also covers eyes, teeth and trim)",
+   "inpainted": 0,
+   "before_sha256": {
+    "base_color.png": "76b16b84bf8cb4b1a884dd3ff41795631b276ee0e642c14b2eaac1ebb108f209",
+    "normal.png": "6d5c8374d5d986d58530eacf93bfc1e0550b9b031597dc45e7649accc1d7fad6",
+    "roughness.png": "0af804880fb65924dbaa93d75aa671d28cef0ebc01cd0f9c6a9932bcf8ac4d44",
+    "metallic.png": "fd00c286fd7168b6af22192864301cae455e1db61bfe9b5736b59ab05b79cae0",
+    "anim_running.glb": "c0886e6064e61a97f302125415e47293cb1f3fa1f48cec42abd3c8b2ef227b01",
+    "anim_running_armature.glb": "366c0a419a50d5a214e7f0e9ea8d9c79921c9917faa29c3adaee07d8c2c40c42",
+    "anim_walking.glb": "cb2e9c2db739b199a9a55d4f963570a1fa0ca8152a05098d89815aaf15c37023",
+    "anim_walking_armature.glb": "0fa0ed33d6bc672dadddb46321908aa081c1488be3d51c4e8a596e73f51eb4fe",
+    "model.glb": "c942c3f6cfe8c5dcb9c85a2c0ff220da0d04a070e5beb2f94f54b126beac2363",
+    "rigged.glb": "5a6e1157b33d9fb437c01fc05691988875a2069d6da611b343f2c884623fdd03"
+   },
+   "after_sha256": {
+    "base_color.png": "67e3c431c6f247007bf515ef8e6d780b6515158f47a9b1a8252d7f3de154d33e",
+    "normal.png": "eb8715bba79736dd765003042da12a5b2dbb133fe2389f7a04a58d8bda2ebc34",
+    "roughness.png": "8e5bfa3422f46e24612c1a96c5fd01c612a237280b1d022949abf76645d795d6",
+    "metallic.png": "d9c73a362c5e62ee82fd7a55ceefbad712776141d96c1ad3e01274d3b004c10b",
+    "anim_running.glb": "5779b29a4155899159e8c8ba6cf4be30dd4fc83e2d11c273adb4d6c22f63f427",
+    "anim_running_armature.glb": "366c0a419a50d5a214e7f0e9ea8d9c79921c9917faa29c3adaee07d8c2c40c42",
+    "anim_walking.glb": "78317683756e71b58f6928f7821525c233f9cd739c3c25b79693a3a12429d8bd",
+    "anim_walking_armature.glb": "0fa0ed33d6bc672dadddb46321908aa081c1488be3d51c4e8a596e73f51eb4fe",
+    "model.glb": "1a42051f4b677efdaafdbb2b6e4717b896e70d4fab27feeb958a84daf0cffa24",
+    "rigged.glb": "ef57c5e2ee8e1a8140c904499d5e0165bff427f82609b5bb02376d76803720d8"
+   },
+   "glb_images_cleaned": {
+    "anim_running.glb": 3,
+    "anim_running_armature.glb": 0,
+    "anim_walking.glb": 3,
+    "anim_walking_armature.glb": 0,
+    "model.glb": 3,
+    "rigged.glb": 3
+   },
+   "preview_removed": "0bb7ce32904da76ff1db3b9ec146eca1b7a1f7887007acbb74d078ca256b7f96",
+   "fbx_removed": {
+    "anim_running.fbx": "5a4e4ceda16004bb579844c2c0b53eb2893d0c84a0fb80052460b167be1bb616",
+    "anim_walking.fbx": "d9aa61be153922a28ac2070787c4153efeed71314729daafa80572e3ba505fa1",
+    "model.fbx": "53b4ac89fe8a8699be3c519036c5abe16d28c7299178a4396bffbd996a7a6e18",
+    "rigged.fbx": "d905fef1fdea7e4036f1232fc1c53d5f3d49a42ec2b3eace35fdb7a42524ebc3"
+   }
+  }
+ ],
+ "source_files_not_shipped": {
+  "anim_running.glb": "31e9885132f00b6f61f5f8dec84c6558b1cec31698d61cbd7f3fdef68eadabf5",
+  "anim_running_armature.glb": "366c0a419a50d5a214e7f0e9ea8d9c79921c9917faa29c3adaee07d8c2c40c42",
+  "anim_walking.glb": "ff2e18f61a44d43157232f9653966314f5849b12ae213e90489dbd64ec3c870b",
+  "anim_walking_armature.glb": "0fa0ed33d6bc672dadddb46321908aa081c1488be3d51c4e8a596e73f51eb4fe"
+ },
+ "source_files_artifact": "GitHub Actions run 52292001938, artifact meshy-hurling-all (90 days); Meshy task 01a2bc93-81f2-7640-885a-e1050d4efeb2",
+ "review": {
+  "status": "pending owner review",
+  "agent_notes": "V-neck; label on both boot tongues painted out by reviewer box",
+  "use": "Aussie Rules 3D player look v6, through aussies_rules_3d/tools/build_sforge_players.py",
+  "rig": "Mixamo-named skeleton, no finger bones; refitted to the game's 52 joints by the build",
+  "sheet": "review_sheet.png"
+ }
+}
