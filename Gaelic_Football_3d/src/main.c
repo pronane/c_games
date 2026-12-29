@@ -377,6 +377,7 @@ typedef struct {
     float runPhase;
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     ArenaFootGrip grip[2];          /* the boot that is down while he runs */
+    ArenaSmallSteps steps;          /* and both of them while he stands */
     float plantX[2], plantZ[2];
     int plantOn[2];
     float plantWeight[2];
@@ -3082,40 +3083,72 @@ static int kickStandingSide(int clip)
  * going straight at a steady speed; this is for the rest of the time. */
 static ArenaGaitParams gaitFor(const AnimState *s, float leg);
 #define GRIP_MOST 0.20f             /* metres */
+static void shiftBoot(AnimState *s, int side, float dx, float dz, float up, float round, float w)
+{
+    const int thigh = side ? boneThighR : boneThighL, calf = side ? boneCalfR : boneCalfL, foot = side ? boneFootR : boneFootL, toe = side ? boneToeR : boneToeL;
+    Vector3 old = s->pose[foot].translation, hip = s->pose[thigh].translation, by, to;
+    float reach, drop, flat, d;
+    Quaternion turn;
+    if (fabsf(dx) + fabsf(dz) + fabsf(up) + fabsf(round) < 1e-4f) return;
+    by = Vector3RotateByAxisAngle((Vector3){ dx, 0, dz }, (Vector3){ 0, 1, 0 }, -s->bodyYaw);
+    by.y = up;
+    to = Vector3Add(old, Vector3Scale(by, w / bodySize(s)));
+    reach = (Vector3Distance(hip, s->pose[calf].translation) + Vector3Distance(s->pose[calf].translation, old)) * GA_LEG_MAX_REACH;
+    drop = hip.y - to.y; flat = sqrtf(fmaxf(reach * reach - drop * drop, 0.0f));
+    dx = to.x - hip.x; dz = to.z - hip.z; d = sqrtf(dx * dx + dz * dz);
+    if (d > flat && d > 1e-4f) { to.x = hip.x + dx / d * flat; to.z = hip.z + dz / d * flat; }      /* along the grass, not up off it */
+    solveArm(s->pose, thigh, calf, foot, -1, to, legPole(hip, s->pose[calf].translation, to), to);
+    turn = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, round * w);
+    s->pose[foot].rotation = QuaternionNormalize(QuaternionMultiply(turn, s->pose[foot].rotation));
+    if (toe >= 0) {
+        s->pose[toe].translation = Vector3Add(s->pose[foot].translation, Vector3RotateByQuaternion(Vector3Subtract(s->pose[toe].translation, old), turn));
+        s->pose[toe].rotation = QuaternionNormalize(QuaternionMultiply(turn, s->pose[toe].rotation));
+    }
+}
+static Vector3 bootAt(const AnimState *s, int foot)
+{
+    Vector3 at = Vector3RotateByAxisAngle(Vector3Scale(s->pose[foot].translation, bodySize(s)), (Vector3){ 0, 1, 0 }, s->bodyYaw);
+    return (Vector3){ s->lastX + at.x, at.y, s->lastZ + at.z };
+}
 static void gripTheGrass(AnimState *s, float dt)
 {
     int idx = (int)(s - as), side;
-    const int thigh[2] = { boneThighL, boneThighR }, calf[2] = { boneCalfL, boneCalfR }, foot[2] = { boneFootL, boneFootR }, toe[2] = { boneToeL, boneToeR };
-    float size = bodySize(s), w = am_smoothstep((s->gaitWeight - 0.45f) / 0.40f);
+    const int foot[2] = { boneFootL, boneFootR };
+    float w = am_smoothstep((s->gaitWeight - 0.45f) / 0.40f);
     ArenaGaitParams g;
-    for (side = 0; side < 2; side++) if (thigh[side] < 0 || calf[side] < 0 || foot[side] < 0) return;
+    if (boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 || foot[0] < 0 || foot[1] < 0) return;
     if (w <= 0.0f || s->leapOn || (idx < 2 * GAME_TEAM_SIZE && game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].action == GAME_ACT_KICK)) {
         memset(s->grip, 0, sizeof s->grip);
         return;
     }
     g = gaitFor(s, 0.863f);
     for (side = 0; side < 2; side++) {
-        Vector3 old = s->pose[foot[side]].translation, at = Vector3RotateByAxisAngle(Vector3Scale(old, size), (Vector3){ 0, 1, 0 }, s->bodyYaw), by, to, hip;
+        Vector3 at = bootAt(s, foot[side]);
         int down = arena_gait_foot(&g, s->gait + (side ? 0.5f : 0.0f)).down && s->soloFoot != foot[side] + 1;
-        float reach, drop, flat, dx, dz, d;
-        Quaternion turn;
-        arena_foot_grip(&s->grip[side], down, s->lastX + at.x, s->lastZ + at.z, s->bodyYaw, GRIP_MOST, dt);
-        by = Vector3RotateByAxisAngle((Vector3){ s->grip[side].dx, 0, s->grip[side].dz }, (Vector3){ 0, 1, 0 }, -s->bodyYaw);
-        if (fabsf(by.x) + fabsf(by.z) + fabsf(s->grip[side].turn) < 1e-4f) continue;
-        to = Vector3Add(old, Vector3Scale(by, w / size));
-        hip = s->pose[thigh[side]].translation;
-        reach = (Vector3Distance(hip, s->pose[calf[side]].translation) + Vector3Distance(s->pose[calf[side]].translation, old)) * GA_LEG_MAX_REACH;
-        drop = hip.y - to.y; flat = sqrtf(fmaxf(reach * reach - drop * drop, 0.0f));
-        dx = to.x - hip.x; dz = to.z - hip.z; d = sqrtf(dx * dx + dz * dz);
-        if (d > flat && d > 1e-4f) { to.x = hip.x + dx / d * flat; to.z = hip.z + dz / d * flat; }      /* along the grass, not up off it */
-        solveArm(s->pose, thigh[side], calf[side], foot[side], -1, to, legPole(hip, s->pose[calf[side]].translation, to), to);
-        turn = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, s->grip[side].turn * w);
-        s->pose[foot[side]].rotation = QuaternionNormalize(QuaternionMultiply(turn, s->pose[foot[side]].rotation));
-        if (toe[side] >= 0) {
-            s->pose[toe[side]].translation = Vector3Add(s->pose[foot[side]].translation, Vector3RotateByQuaternion(Vector3Subtract(s->pose[toe[side]].translation, old), turn));
-            s->pose[toe[side]].rotation = QuaternionNormalize(QuaternionMultiply(turn, s->pose[toe[side]].rotation));
-        }
+        arena_foot_grip(&s->grip[side], down, at.x, at.z, s->bodyYaw, GRIP_MOST, dt);
+        shiftBoot(s, side, s->grip[side].dx, s->grip[side].dz, 0.0f, s->grip[side].turn, w);
     }
+}
+/* Standing: he turns and shuffles by picking his feet up, not by spinning on the grass. */
+static void smallSteps(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), side, off[2], own = idx < 2 * GAME_TEAM_SIZE;
+    const GamePlayer *p = own ? &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE] : NULL;
+    const int foot[2] = { boneFootL, boneFootR };
+    float w = 1.0f - am_smoothstep((s->gaitWeight - 0.10f) / 0.45f), x[2], z[2];
+    int busy = s->leapOn || s->liftKind != LIFT_NONE || legBusy(s) || s->clip == C_STUMBLE || (p && (p->jump_time > 0.0f || p->stumble_time > 0.0f));
+    if (busy) plantFeet(s, dt);         /* the move has his legs: hold only what it puts down */
+    else s->plantOn[0] = s->plantOn[1] = 0, s->plantWeight[0] = s->plantWeight[1] = 0.0f;
+    if (boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 || foot[0] < 0 || foot[1] < 0) return;
+    if (w <= 0.0f) { memset(&s->steps, 0, sizeof s->steps); return; }
+    for (side = 0; side < 2; side++) {
+        Vector3 at = bootAt(s, foot[side]);
+        x[side] = at.x; z[side] = at.z;
+        off[side] = busy || at.y > 0.14f;
+    }
+    arena_small_steps(&s->steps, x, z, off, s->bodyYaw, s->localVx * cosf(s->bodyYaw) + s->localVz * sinf(s->bodyYaw),
+                      s->localVz * cosf(s->bodyYaw) - s->localVx * sinf(s->bodyYaw), dt);
+    for (side = 0; side < 2; side++) shiftBoot(s, side, s->steps.foot[side].dx, s->steps.foot[side].dz, s->steps.foot[side].up, s->steps.foot[side].turn, w);
 }
 static void plantKickingBase(AnimState *s, int clip)
 {
@@ -3559,6 +3592,7 @@ static ArenaGaitParams gaitFor(const AnimState *s, float leg)
     return g;
 }
 
+#define TURN_REST 4.5f              /* rad/s on top of his ordinary turn when he has been left well behind */
 /* Which way to draw him. At speed he faces where he runs; slower, and off the ball, he squares up to it
  * and side-steps or backpedals. Drawing only: the simulation's facing is untouched. */
 static float watchfulFace(AnimState *s, const GamePlayer *p, int team, int i, float px, float pz, float face, float dt)
@@ -4332,7 +4366,7 @@ static void keeperSet(AnimState *s, float dt)
     hips = s->pose[bonePelvis].translation;
     for (side = 0; side < 2; side++) {
         float sx = side ? -1.0f : 1.0f;
-        moveFoot(s, side == 0, (Vector3){ sx * 0.14f, 0.125f, -0.02f }, 0.40f, sx * 0.20f, sx * 0.06f, 0.0f, NULL, w);
+        moveFoot(s, side == 0, (Vector3){ sx * 0.14f, 0.107f, -0.02f }, 0.19f, sx * 0.20f, sx * 0.06f, 0.0f, NULL, w);
     }
     uprightBody(s, 0.22f, 0.0f, 0.0f, 0.04f, w);
     for (side = 0; side < 2; side++) {
@@ -5101,8 +5135,8 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     if (s->saveOn) keeperSave(s);
     else {
         lengthenStride(s);
-        plantFeet(s, dt);
         gripTheGrass(s, dt);
+        smallSteps(s, dt);
         plantKickingBase(s, clip);
         strikeBall(s, clip);
         coordinateTurn(s);
@@ -8284,6 +8318,8 @@ static void drawWorld(float dt)
             err = wrapAngle(face - s->bodyYaw);
             if (i && p->action == GAME_ACT_DIVE) s->bodyYaw += Clamp(err, -6.0f * dt, 6.0f * dt);       /* round to face it as he goes */
             else if (s->leapOn || p->action == GAME_ACT_CATCH) s->bodyYaw += Clamp(err, -4.0f * dt, 4.0f * dt);  /* a man in the air cannot spin round */
+            else if (fabsf(err) > 0.45f && (p->action == GAME_ACT_NONE || p->action == GAME_ACT_TACKLE))
+                s->bodyYaw += (err > 0.0f ? 1.0f : -1.0f) * fminf(fabsf(err) - 0.45f, TURN_REST * dt);    /* he comes round; he does not flick round */
             else if (err > 0.45f) s->bodyYaw = face - 0.45f;
             else if (err < -0.45f) s->bodyYaw = face + 0.45f;
             float yaw = s->bodyYaw;
