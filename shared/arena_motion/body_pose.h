@@ -198,10 +198,12 @@ static inline void arena_solve_limb(ArenaBone *pose, int root, int mid, int end,
  * up, by weight `w`, as far as an arm pointing along `arm` wants it, and no further than it wants if the pose had it up
  * already. All that hangs from it goes too. `chest` is the bone the collar hangs from. Returns the angle added. */
 #define ARENA_COLLAR_MOST 0.60f
+#define ARENA_COLLAR_LIFT 0.050f    /* metres the joint comes up with the arm level; less again as it goes on up over his head */
 static inline float arena_raise_collar(const ArenaRig *r, ArenaBone *pose, int chest, int collar, int upper, ArenaVec3 arm, float w)
 {
     ArenaVec3 up, out, rest;
-    float raised, u, has, add;
+    float raised, u, has, add, lift;
+    int b;
     if (chest < 0 || collar < 0 || upper < 0 || w <= 0.0f || arena_v3_length(arm) < 1e-4f) return 0.0f;
     up = arena_quat_turn(arena_v3(0, 1, 0), arena_quat_mul(pose[chest].rotation, arena_quat_inverse(r->tall[chest].rotation)));
     out = arena_v3_unit(arena_v3_sub(pose[upper].translation, pose[collar].translation));
@@ -213,6 +215,11 @@ static inline float arena_raise_collar(const ArenaRig *r, ArenaBone *pose, int c
     out = arena_v3_cross(out, up);
     if (add <= 0.0f || arena_v3_length(out) < 1e-3f) return 0.0f;
     arena_turn_from(r, pose, collar, arena_quat_about(arena_v3_unit(out), add));
+    /* and the joint itself comes up and the muscle bunches over it, so there is no dip between his neck and his sleeve */
+    lift = fmaxf(0.0f, fminf(1.0f, (raised - 0.60f) / 0.70f)) * fmaxf(0.0f, fminf(1.0f, (2.10f - raised) / 0.80f)) * fminf(1.0f, add / 0.20f);
+    lift = ARENA_COLLAR_LIFT * w * lift * lift * (3.0f - 2.0f * lift);
+    for (b = 0; b < r->count; b++)
+        if (b == upper || arena_bone_under(r, b, upper)) pose[b].translation = arena_v3_add(pose[b].translation, arena_v3_scale(up, lift));
     return add;
 }
 
@@ -221,11 +228,17 @@ static inline void arena_shoulder_follows(const ArenaRig *r, ArenaBone *pose, in
 {
     ArenaBone was[ARENA_BODY_BONES];
     ArenaVec3 elbow, at, line, pole;
+    float over;
     int b;
     if (lower < 0 || hand < 0) return;
     memcpy(was, pose, sizeof(ArenaBone) * (size_t)r->count);
     if (arena_raise_collar(r, pose, chest, collar, upper, arena_v3_sub(was[lower].translation, was[upper].translation), 1.0f) <= 0.0f) return;
     at = was[hand].translation;
+    line = arena_v3_sub(at, pose[upper].translation);       /* a straight arm has no more to give: the joint comes to it */
+    over = arena_v3_length(line) - arena_v3_distance(was[upper].translation, was[lower].translation) - arena_v3_distance(was[lower].translation, at) + 0.010f;
+    if (over > 0.0f)
+        for (b = 0; b < r->count; b++)
+            if (b == upper || arena_bone_under(r, b, upper)) pose[b].translation = arena_v3_add(pose[b].translation, arena_v3_scale(arena_v3_unit(line), over));
     elbow = arena_v3_sub(was[lower].translation, was[upper].translation);
     line = arena_v3_unit(arena_v3_sub(at, was[upper].translation));
     pole = arena_v3_sub(elbow, arena_v3_scale(line, arena_v3_dot(elbow, line)));
