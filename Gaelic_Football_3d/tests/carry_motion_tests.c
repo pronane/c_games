@@ -887,6 +887,48 @@ static void bodies_and_markers(void)
     check(goal_side * 100 > marked * 60, "a marker is goal side of his man");
 }
 
+/* Off the ball: forwards lose their men with a run, a couple at a time, and not two to the same place. */
+static void runs_off_the_ball(void)
+{
+    int m, t, k, i, j, runs = 0, most = 0, same = 0, three_kept = 1;
+    float from = 0.0f, to = 0.0f;
+    for (m = 0; m < 12; m++) {
+        GameState g;
+        float was[2][GAME_TEAM_SIZE] = { { 0.0f } };
+        game_init(&g);
+        g.rng = 1777u + (unsigned)m * 7919u;
+        g.human_team[0] = g.human_team[1] = 0;
+        g.tactical_ai = g.ai_support = g.enforce_three_v_three = g.use_role_profiles = g.keeper_sweeper = 1;
+        for (t = 0; t < 3 * 3600; t++) {
+            game_update_two(&g, NULL, NULL, DT);
+            for (k = 0; k < 2; k++) {
+                int on = 0;
+                for (i = 1; i < GAME_TEAM_SIZE; i++) {
+                    const GamePlayer *p = &g.players[k][i];
+                    if (p->dart_time > 0.0f) {
+                        on++;
+                        for (j = 1; j < i; j++) same += g.players[k][j].dart_time > 0.0f && hypotf(g.players[k][j].dart_x - p->dart_x, g.players[k][j].dart_z - p->dart_z) < 11.9f;
+                        if (i >= 12 && (k ? 140.0f - p->dart_x : p->dart_x) < 73.9f) three_kept = 0;
+                    }
+                    if ((p->dart_time > 0.0f) != (was[k][i] > 0.0f)) {
+                        float near = 99.0f;
+                        for (j = 1; j < GAME_TEAM_SIZE; j++) if (!g.players[1 - k][j].off) near = fminf(near, hypotf(p->x - g.players[1 - k][j].x, p->z - g.players[1 - k][j].z));
+                        if (p->dart_time > 0.0f) { runs++; from += near; } else to += near;
+                    }
+                    was[k][i] = p->dart_time;
+                }
+                if (on > most) most = on;
+            }
+        }
+    }
+    printf("runs off the ball: %d in %d minutes, at most %d at once; nearest man %.1f m as they start, %.1f as they end\n", runs, 12 * 3, most, from / runs, to / runs);
+    check(runs > 72, "men without the ball make runs");
+    check(most <= 3, "they do not all go at once");
+    check(!same, "no two run to the same place");
+    check(three_kept, "the forwards stay in their half");
+    check(to > from * 1.15f, "a run gets a man clear of his marker");
+}
+
 int main(void)
 {
     game_apply_canonical_action_timing();
@@ -910,6 +952,7 @@ int main(void)
     standing_in_at_a_free();
     a_man_in_the_line_of_a_free();
     bodies_and_markers();
+    runs_off_the_ball();
     high_balls_are_met_in_the_air();
     ground_balls_are_fought_for();
     if (fails) { printf("carry_motion_tests: %d failures\n", fails); return 1; }
