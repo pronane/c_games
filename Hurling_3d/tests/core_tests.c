@@ -2771,6 +2771,51 @@ static void test_shooting_is_as_hard_as_a_real_match(void)
     assert(scores * 100 > (scores + wides) * 57);
 }
 
+/* The owner asked on 28 Dec 2026 for a player's own shots to be as hard as the computer's: further out, or with a man on
+ * him, they can drift wide.  The shoot button aims at the middle of the goal, so that is what is struck here. */
+static int own_shots_over(float metres, int marked, int is_free, int real_match)
+{
+    int over = 0;
+    for (int shot = 0; shot < 400; shot++) {
+        static GameState g;
+        GameInput in = { 0 };
+        GamePlayer *p;
+        game_init(&g);
+        g.rng = 1000u + (unsigned)shot * 7919u;
+        g.tactical_ai = real_match;
+        g.ball_team = 0; g.ball_player = g.selected_player = 9; g.has_ball = 1; g.ball_on_hurley = 1;
+        p = &g.players[0][9];
+        for (int i = 0; i < GAME_TEAM_SIZE; i++) { g.players[1][i].x = 20.0f; g.players[1][i].z = 80.0f; g.players[0][i].x = 20.0f; g.players[0][i].z = 5.0f; }
+        p->x = GAME_PITCH_LENGTH - metres; p->z = GAME_PITCH_WIDTH * 0.5f;
+        p->last_x = p->x; p->last_z = p->z;
+        if (marked) { g.players[1][5].x = p->x - 2.0f; g.players[1][5].z = p->z; }
+        if (is_free) { g.restart_pending = 1; g.restart_type = GAME_RESTART_FREE; g.restart_time = 0.0f; }
+        g.ball.x = p->x; g.ball.z = p->z;
+        p->facing_x = 1.0f; p->facing_z = 0.0f;
+        in.kick = 1; in.power = fminf(fmaxf(metres / 46.0f, 0.45f), 1.0f); in.move_x = 0.02f;
+        for (int t = 0; t < 200 && g.last_release_team < 0; t++) { game_update(&g, in, 1.0f / 60.0f); in.kick = 0; }
+        {   /* where its line crosses the end line */
+            float dx = GAME_PITCH_LENGTH - g.ball.x, z = g.ball.z + g.ball.velocity_z / fmaxf(g.ball.velocity_x, 0.01f) * dx;
+            over += fabsf(z - GAME_PITCH_WIDTH * 0.5f) < GAME_GOAL_WIDTH * 0.5f;
+        }
+    }
+    return over / 4;
+}
+
+static void test_own_shots_can_drift_wide(void)
+{
+    int near = own_shots_over(20.0f, 0, 0, 1), mid = own_shots_over(35.0f, 0, 0, 1), far = own_shots_over(55.0f, 0, 0, 1);
+    int marked = own_shots_over(35.0f, 1, 0, 1), freed = own_shots_over(55.0f, 0, 1, 1), plain = own_shots_over(55.0f, 0, 0, 0);
+    printf("own shots between the posts: 20 m %d%%, 35 m %d%%, 55 m %d%%, 35 m marked %d%%, 55 m free %d%%, exact aim %d%%\n",
+           near, mid, far, marked, freed, plain);
+    assert(plain == 100);               /* before: every one, from anywhere */
+    assert(near > 84);
+    assert(mid > 50 && mid < 70);
+    assert(far > 30 && far < 50);
+    assert(marked < mid - 4);
+    assert(freed > 58 && freed < 80);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -2853,6 +2898,7 @@ int main(void)
     test_hurling_seeded_ai_match_pacing();
     test_the_side_without_the_ball_gets_behind_it();
     test_shooting_is_as_hard_as_a_real_match();
+    test_own_shots_can_drift_wide();
     test_hurling_legal_hook_and_block_down();
     test_contests_settle_when_the_hurley_arrives();
     test_a_lift_can_be_contested();
