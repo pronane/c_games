@@ -61,15 +61,18 @@ SportsBallParams sports_ball_params_gaelic(void)
      * Cd 0.20 rather than 0.25 because a size-5 ball's drag coefficient falls
      * from about 0.25 below 12 m/s towards 0.15 at 25 m/s, so 0.20 is the middle
      * of the range a kicked ball actually sees. The bounce values are the ones
-     * S2 calibrated: e 0.5 on grass (a quarter of the drop height back), 0.65 on
-     * hard ground, friction 0.7, 0.7 of the spin kept through contact, and
+     * S2 calibrated, bar the grass ones, set again on 2026-12-29 from FIFA's rating
+     * of natural pitches: a ball dropped from 2 m should come back 0.60 to 1.00 m
+     * (0.5 gave 0.50, 0.62 gives 0.77), and one let go down the test ramp should
+     * roll 4 to 10 m (1.8 gave under 2, 0.8 gives 4). 0.65 on hard ground, friction 0.7, 0.7 of the spin kept through contact, and
      * min_bounce_speed 0.6 so a rolling ball never starts hopping. bounce_variation
      * stays 0: variation draws from the game RNG, and bounces stay deterministic
      * until that is a decision of its own. */
     SportsBallParams p = sports_ball_params_legacy(9.8f, 0.11f);
 
     p.drag_quadratic = 0.0105832f;
-    p.restitution[SPORTS_BALL_SURFACE_GRASS] = 0.5f;
+    p.roll_drag = 0.8f;
+    p.restitution[SPORTS_BALL_SURFACE_GRASS] = 0.62f;
     p.restitution[SPORTS_BALL_SURFACE_HARD] = 0.65f;
     p.friction[SPORTS_BALL_SURFACE_GRASS] = 0.7f;
     p.friction[SPORTS_BALL_SURFACE_HARD] = 0.86f;

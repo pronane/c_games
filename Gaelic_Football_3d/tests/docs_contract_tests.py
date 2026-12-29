@@ -341,9 +341,9 @@ class BallPhysicsDocs(unittest.TestCase):
         doc = " ".join(self.DOC.read_text(encoding="utf-8").split())
         # S2 is decided, so the shipped row is a dragged, bouncing ball and the
         # table has two distances per row: first contact (air) and rest (ground).
-        for row in ("shipped 42.11 2.65 8.76 57.00",
-                    "Cd 0.25 39.44 2.60 8.42 52.38",
-                    "Cd 0.25 spin 30 39.39 2.60 8.42 52.28 4.85 2.90",
+        for row in ("shipped 42.11 2.65 8.76 61.69",
+                    "Cd 0.25 39.44 2.60 8.42 56.78",
+                    "Cd 0.25 spin 30 39.39 2.60 8.42 56.65 6.00 3.36",
                     "vacuum (pre-S2) 60.07 2.93 10.69 60.07"):
             self.assertIn(row, doc, "the calibration table in the doc is stale")
         # ... and the doc has to say how to read it, not just quote it.

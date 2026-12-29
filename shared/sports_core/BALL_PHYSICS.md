@@ -14,7 +14,7 @@ decide how the ball behaves.
 
 | game | before | now |
 |---|---|---|
-| Gaelic | `sports_sim_step_ball_flight` (gravity, curve-as-lateral-accel, land and roll) plus a byte-for-byte inline copy in `game.c` behind `use_shared_contracts` | `sports_ball_step` with the shipped parameters: Cd 0.20 drag and a 0.5/0.65 bounce (S2, decided 2026-11-29) |
+| Gaelic | `sports_sim_step_ball_flight` (gravity, curve-as-lateral-accel, land and roll) plus a byte-for-byte inline copy in `game.c` behind `use_shared_contracts` | `sports_ball_step` with the shipped parameters: Cd 0.20 drag and a 0.62/0.65 bounce (S2, decided 2026-11-29; grass set again 2026-12-29) |
 | Hurling | the same function, called directly | the same function, still called directly — it forwards to the shared step |
 | Aussie | its own TS model in `src/sim/ball.ts` (linear drag, restitution bounce, spin) | the same core as a TS port, checked frame for frame against the same vectors; shipped since 2026-11-29 (S3), with `setBallModel('legacy')` as the way back |
 
@@ -81,19 +81,19 @@ gets credited to the bounce.
 
 ```
 model               touch_m  touch_s   apex_m   rest_m   rest_s  drift_m
-shipped               42.11     2.65     8.76    57.00     5.00     0.00
-Cd 0.25               39.44     2.60     8.42    52.38     4.85     0.00
-Cd 0.25 spin 30       39.39     2.60     8.42    52.28     4.85     2.90
-Cd 0.25 spin -30      39.39     2.60     8.42    52.28     4.85    -2.90
+shipped               42.11     2.65     8.76    61.69     6.00     0.00
+Cd 0.25               39.44     2.60     8.42    56.78     6.00     0.00
+Cd 0.25 spin 30       39.39     2.60     8.42    56.65     6.00     3.36
+Cd 0.25 spin -30      39.39     2.60     8.42    56.65     6.00    -3.36
 vacuum (pre-S2)       60.07     2.93    10.69    60.07     2.93     0.00
 ```
 
 Read it as a knob, not a verdict. A 25 m/s kick with no air is first touched at
 60 m and stops there; the shipped ball is first touched at 42 m (−30 %) and runs
-on another 15 m because it bounces. Cd 0.25 takes 3 m more off the flight than
+on another 20 m because it bounces and rolls (the run stops at 6 s, when it is all but still). Cd 0.25 takes 3 m more off the flight than
 the shipped Cd 0.20, which is the whole reason the decision was Cd 0.20: at 0.25
 the ball lands a third shorter than it used to, at 0.20 a little over a quarter.
-The spin rows say 30 rad/s of side spin moves the ball 2.9 m off the straight
+The spin rows say 30 rad/s of side spin moves the ball 3.4 m off the straight
 line over the full run — the same order as a real curling free kick. The game
 does not feed rad/s yet (see "what spin is"), so those rows are the physical
 scale, not the shipped curve.
@@ -168,7 +168,8 @@ same numbers, and `ball_physics_tests --params` fails if they drift apart.
 | knob | shipped | why that value |
 |---|---|---|
 | `drag_quadratic` | `0.0105832` (Cd 0.20) | Cd for a size-5 ball is ~0.25 below 12 m/s and falls towards ~0.15 at 25 m/s; 0.20 is the middle of what a kicked ball sees |
-| `restitution_grass` | `0.5` | a ball dropped on grass comes back to a quarter of its height |
+| `restitution_grass` | `0.62` (was `0.5` until 2026-12-29) | from 2 m it comes back 0.77 m; FIFA rates natural pitches that give 0.60 to 1.00 m best |
+| `roll_drag` | `0.8` (was `1.8` until 2026-12-29) | let go at about 3.2 m/s it rolls 4 m; FIFA rates 4 to 10 m best and under 3 m unacceptable |
 | `restitution_hard` | `0.65` | boards, posts and the hard standing still give the ball back |
 | `friction_grass` / `_hard` | `0.7` / `0.86` | tangential loss on each surface |
 | `spin_bounce` | `0.7` | most of the spin survives contact, so a spinning ball keeps curving after it lands |
@@ -176,7 +177,7 @@ same numbers, and `ball_physics_tests --params` fails if they drift apart.
 | `bounce_variation` | `0` | variation draws from the game RNG; bounces stay deterministic until that is a decision of its own |
 
 What it costs, on the 25 m/s kick: first touch moves from 60.1 m to 42.1 m, and
-the ball then runs on to 57.0 m across five bounces. A point attempt from 35 m
+the ball then runs on to 62.2 m, bouncing and then rolling. A point attempt from 35 m
 takes 1.72 s to reach the goal line instead of 1.60 s.
 
 **The AI had to be told.** The rules engine aimed with the closed form

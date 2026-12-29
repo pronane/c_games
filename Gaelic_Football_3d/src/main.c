@@ -22,6 +22,7 @@
 #include "action_motion.h"
 #include "ai_adapter.h"
 #include "../../shared/arena_motion/run_gait.h"
+#include "../../shared/arena_motion/ball_spin.h"
 #include "../../shared/arena_motion/jump_arc.h"
 #include "../../shared/arena_motion/strike_moves.h"   /* and body_pose.h */
 
@@ -5477,6 +5478,27 @@ static void drawCharacter(AnimState *s, float x, float z, float yaw, int kit, fl
 static Vector3 ballDrawPos, lastCarriedBall;
 static Matrix ballSpinRot = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
 static int lastCarriedTeam = -1, lastCarriedPlayer = -1, kickReleaseAssist = 1;
+static ArenaBallSpin ballSpin;
+/* Struck, bounced or rolling: read off how its velocity has changed since the last frame. */
+static void turnBall(float dt)
+{
+    static float was[3];
+    static int loose;
+    float v[3] = { game.ball.velocity_x, game.ball.velocity_y, game.ball.velocity_z }, rate;
+    int now = game.ball_team < 0, bounced = 0;
+    if (dt <= 0.0f) return;
+    if (now) {
+        float dx = v[0] - was[0], dz = v[2] - was[2], change = sqrtf(dx * dx + dz * dz), flat = sqrtf(was[0] * was[0] + was[2] * was[2]);
+        float share = flat > 0.5f ? (v[0] * was[0] + v[2] * was[2]) / (flat * flat) : 1.0f;
+        bounced = loose && was[1] < -0.3f && v[1] > was[1] + 0.5f && share > 0.4f && share < 1.05f && game.ball.height < 0.8f;
+        if (!loose || (!bounced && change + fabsf(v[1] - was[1]) > 3.0f + 20.0f * dt)) arena_ball_struck(&ballSpin, v[0], v[1], v[2], game.ball.curve, game.release_by_hand);
+        arena_ball_spin_step(&ballSpin, v[0], v[2], BALL_R, bounced, game.ball.in_flight, dt);
+        rate = sqrtf(ballSpin.x * ballSpin.x + ballSpin.y * ballSpin.y + ballSpin.z * ballSpin.z);
+        if (rate > 0.05f) ballSpinRot = MatrixMultiply(ballSpinRot, MatrixRotate((Vector3){ ballSpin.x / rate, ballSpin.y / rate, ballSpin.z / rate }, rate * dt));
+    }
+    loose = now;
+    memcpy(was, v, sizeof was);
+}
 static double lastCarriedTime;
 static GAReleaseVisual releaseVisual;
 /* Active only in the explicitly requested real-input carry review fixture. */
@@ -8451,19 +8473,7 @@ static void drawWorld(float dt)
         am_sync_trace_add_sample(&captureTrace, carryReviewFrame, (double)carryReviewFrame / 30.0,
                                  drawn, s->poseClip, s->t, ap, pp, jbuf);
     }
-    if (game.ball_team < 0 && dt > 0.0f) {
-        float vx = game.ball.velocity_x, vz = game.ball.velocity_z;
-        float hspd = hypotf(vx, vz);
-        if (hspd > 0.08f) {
-            Vector3 axis = Vector3Normalize((Vector3){ vz, 0.0f, -vx });
-            float ang = (hspd / BALL_R) * (game.ball.in_flight ? 0.55f : 1.0f) * dt;
-            if (fabsf(game.ball.curve) > 0.05f && game.ball.in_flight) {
-                Matrix sideSpin = MatrixRotateY(game.ball.curve * 11.0f * dt);
-                ballSpinRot = MatrixMultiply(ballSpinRot, sideSpin);
-            }
-            ballSpinRot = MatrixMultiply(ballSpinRot, MatrixRotate(axis, ang));
-        }
-    }
+    turnBall(dt);
     {
         float dist = Vector3Distance(cam.position, ballDrawPos);
         GaelicBallPresentation pres = gaelic_ball_presentation(dist, cam.fovy, (float)GetScreenHeight());

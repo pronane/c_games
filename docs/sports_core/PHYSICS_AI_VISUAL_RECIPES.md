@@ -28,7 +28,7 @@ npm --prefix aussies_rules_3d exec -- vitest run tests/sharedBallVectors.spec.ts
 
 | variant | flight (first touch) | rest (with bounce) | visual |
 |---|---|---|---|
-| shipped `ball_gaelic.txt` Cd0.20 | 42.1 m | 57.0 m, 5 bounces | baseline |
+| shipped `ball_gaelic.txt` Cd0.20 | 42.1 m | 62.2 m, 7 bounces | baseline |
 | vacuum `ball_gaelic_vacuum.txt` | 60.1 m | 60.1 m, 0 | before S2 — ball never bounces |
 | drag Cd0.25 | 39.4 m (−6%) | 52.4 m | more air, same bounce |
 | bounce only | 60.1 m | 92.5 m | bounce without air — runs forever |
@@ -50,7 +50,7 @@ python3 tests/test_ball_ab_visual.py --write   # regenerate after intentional mo
 jq .cases.gaelic_kick_vacuum.summary shared/sports_core/tests/data/ball_ab_visual_fixture.json
 # { touch_m 60.07, rest_m 60.07, bounces 0, landed 1 }
 jq .cases.gaelic_kick_shipped.summary shared/sports_core/tests/data/ball_ab_visual_fixture.json
-# { touch_m 42.11, rest_m 57.00, bounces 5, landed 1 } — 18 m shorter, 5 bounces
+# { touch_m 42.11, rest_m 62.17, bounces 7, landed 1 } — 18 m shorter, 7 bounces
 jq .cases.aussie_round_drop_punt.frames[1] shared/sports_core/tests/data/ball_ab_visual_fixture.json
 # round: tumble 0.000 — never tumbles
 jq .cases.aussie_oval_drop_punt.frames[1] shared/sports_core/tests/data/ball_ab_visual_fixture.json

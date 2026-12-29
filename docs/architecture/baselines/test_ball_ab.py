@@ -198,7 +198,8 @@ class BallABTests(unittest.TestCase):
         # numbers in ball_physics_tests --params).
         params, _ticks = self.traces["shipped"]
         self.assertAlmostEqual(float.fromhex(params["drag_quadratic"]), 0.0105832, places=7)
-        self.assertAlmostEqual(float.fromhex(params["restitution_grass"]), 0.5, places=7)
+        # Grass set again on 2026-12-29, from FIFA's rating of natural pitches.
+        self.assertAlmostEqual(float.fromhex(params["restitution_grass"]), 0.62, places=6)
         self.assertAlmostEqual(float.fromhex(params["min_bounce_speed"]), 0.6, places=7)
         # The air half of the shipped ball is the Cd 0.20 column and nothing else.
         self.assertAlmostEqual(first_touch(self.traces["shipped"][1]),
