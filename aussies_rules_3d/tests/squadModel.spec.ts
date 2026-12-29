@@ -14,8 +14,8 @@ const triangles = (match: RegExp): number => json.nodes
     .reduce((s: number, p: { indices: number }) => s + json.accessors[p.indices].count / 3, 0), 0);
 
 describe('shipped squad model (tools/build_sforge_players.py)', () => {
-  it('has every part at every level of detail for five players', () => {
-    for (let v = 0; v < 5; v++) {
+  it('has every part at every level of detail for ten players', () => {
+    for (let v = 0; v < 10; v++) {
       for (const part of ['body', 'jersey', 'shorts', 'socks', 'boots']) {
         for (const lod of ['', '_lod1', '_lod2']) expect(names).toContain(`v${v}_${part}${lod}`);
       }
@@ -29,12 +29,13 @@ describe('shipped squad model (tools/build_sforge_players.py)', () => {
   });
 
   it('stays within its triangle and download budget', () => {
-    for (let v = 0; v < 5; v++) {
+    for (let v = 0; v < 10; v++) {
       expect(triangles(new RegExp(`^v${v}_[a-z]+$`))).toBeLessThan(30_000);
       expect(triangles(new RegExp(`^v${v}_[a-z]+_lod1$`))).toBeLessThan(14_000);
       expect(triangles(new RegExp(`^v${v}_[a-z]+_lod2$`))).toBeLessThan(9_000);
     }
-    expect(glb.length).toBeLessThan(16_000_000);
+    // Ten players. The owner raised it from 16 MB on 28 December 2026.
+    expect(glb.length).toBeLessThan(20_000_000);
   });
 });
 
@@ -52,7 +53,7 @@ describe('squad variety', () => {
   it('gives every appearance in the shipped file a body, so nobody is invisible', async () => {
     const { scene } = await loadStadiumGeometry('public/assets/afl_player.glb');
     const prefixes = variantPrefixes(scene);
-    expect(prefixes).toEqual(['v0_', 'v1_', 'v2_', 'v3_', 'v4_']);
+    expect(prefixes).toEqual(['v0_', 'v1_', 'v2_', 'v3_', 'v4_', 'v5_', 'v6_', 'v7_', 'v8_', 'v9_']);
     for (const prefix of prefixes) {
       const meshes: string[] = [];
       scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.name.startsWith(prefix)) meshes.push(o.name); });
