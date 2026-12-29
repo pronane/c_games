@@ -384,6 +384,7 @@ typedef struct {
     float plantWeight[2];
     int sideOn;                     /* a dead ball he takes from standing: a sideline kick, or a short free */
     float watchOn, watchRound, watchUp, watchT;     /* his eyes: how much, which way as he is standing, and his own clock */
+    float houndOn, houndCrouch; int houndHand;       /* closing on the man with the ball: how much, how low, and which hand is the near one (1 left, 2 right) */
     float lineOn, lineHold, lineT;         /* arms up in the line of a free, 0..1; and how long he keeps them there once it is gone */
     float freeX, freeZ;            /* where he is drawn from the ball while he takes a free: back, then on to it */
     int freeOn, groundOn;           /* any dead-ball kick drawn by strikeFromHands; and one off the grass or a tee */
@@ -5058,6 +5059,66 @@ static int liftedBall(const AnimState *s, Vector3 *at)
     else *at = Vector3Add(W(s->lastX, 0, s->lastZ), Vector3RotateByAxisAngle(s->liftBall, (Vector3){ 0, 1, 0 }, s->bodyYaw));
     return 1;
 }
+/* Closing on the man with the ball: low, on bent knees, his near hand half out and in at the ball when he goes for it, with the
+ * elbow never locked, and the other out for balance. The clip held a stiff arm out in front of him for a second. */
+#define HOUND_FROM 2.4f             /* metres */
+#define HOUND_ARM 0.88f             /* of his arm's length: as far as he puts it out */
+static void nearHand(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), team, side, going;
+    const GamePlayer *p, *c;
+    Vector3 ball, hips;
+    float want = 0.0f, w, low, jab = 0.0f, gap = 99.0f, at = game_action_contact(GAME_ACT_TACKLE);
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || !useMeshy || idx % GAME_TEAM_SIZE == 0 || boneSpine1 < 0 || boneHead < 0 || bonePelvis < 0 || clipIdx[C_IDLE] < 0) return;
+    if (boneArmUL < 0 || boneArmUR < 0 || boneArmLL < 0 || boneArmLR < 0 || boneHandL < 0 || boneHandR < 0 || boneFootL < 0 || boneFootR < 0) return;
+    team = idx / GAME_TEAM_SIZE;
+    p = &game.players[team][idx % GAME_TEAM_SIZE];
+    going = p->action == GAME_ACT_TACKLE && p->tackle_style != GAME_TACKLE_CHARGE;
+    if (game.ball_team == 1 - team && !game.restart_pending) {
+        c = &game.players[1 - team][game.ball_player];
+        gap = hypotf(c->x - p->x, c->z - p->z);
+    }
+    if ((going || p->action == GAME_ACT_NONE) && p->jump_time <= 0.0f && p->stumble_time <= 0.0f && !s->leapOn && !p->off && s->liftKind == LIFT_NONE)
+        want = going ? 1.0f : 0.85f * (1.0f - am_smoothstep((gap - 1.5f) / (HOUND_FROM - 1.5f)));
+    s->houndOn += Clamp(want - s->houndOn, -4.0f * dt, 6.0f * dt);
+    if (p->action != GAME_ACT_NONE && !going) s->houndOn = fmaxf(0.0f, s->houndOn - 8.0f * dt);
+    w = am_smoothstep(s->houndOn);
+    if (w <= 0.001f) { s->houndHand = 0; s->houndCrouch = 0.0f; return; }
+    ball = Vector3Subtract(ballDrawPos, W(s->lastX, 0, s->lastZ));
+    ball = Vector3Scale(Vector3RotateByAxisAngle(ball, (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / bodySize(s));
+    if (!s->houndHand || (!going && fabsf(ball.x) > 0.25f)) s->houndHand = ball.x >= 0.0f ? 1 : 2;
+    if (going) jab = am_smoothstep((p->action_time - at + 0.17f) / 0.15f) * (1.0f - am_smoothstep((p->action_time - at - 0.05f) / 0.20f)) +
+                     0.7f * am_smoothstep((p->action_time - at - 0.30f) / 0.13f) * (1.0f - am_smoothstep((p->action_time - at - 0.46f) / 0.18f));
+    low = 1.0f - am_smoothstep((s->speed - 0.9f) / 1.3f);
+    s->houndCrouch += Clamp(low - s->houndCrouch, -4.0f * dt, 3.0f * dt);
+    low = w * am_smoothstep(s->houndCrouch);
+    if (low > 0.001f) {
+        squareUp(s, 0.87f - 0.03f * jab, low);
+        for (side = 0; side < 2; side++) {
+            float sx = side ? -1.0f : 1.0f, front = side == s->houndHand - 1 ? 0.13f : -0.15f;
+            moveFoot(s, side == 0, (Vector3){ sx * 0.21f, 0.095f, front }, front > 0.0f ? 0.0f : 0.12f, sx * 0.22f, sx * 0.10f, 0.0f, NULL, low);
+        }
+    }
+    uprightBody(s, 0.30f + 0.12f * jab, 0.0f, (s->houndHand == 1 ? -1.0f : 1.0f) * (0.10f + 0.22f * jab), 0.10f, 0.75f * w);
+    hips = s->pose[bonePelvis].translation;
+    for (side = 0; side < 2; side++) {
+        float sx = side ? -1.0f : 1.0f;
+        const int upper = side ? boneArmUR : boneArmUL, lower = side ? boneArmLR : boneArmLL, hand = side ? boneHandR : boneHandL;
+        Vector3 S = s->pose[upper].translation, to = Vector3Add(hips, (Vector3){ sx * 0.44f, 0.13f, 0.16f }), way, fingers = { sx * 0.35f, -0.25f, 0.90f }, back = { sx * 0.55f, 0.80f, 0.10f };
+        float arm = Vector3Distance(S, s->pose[lower].translation) + Vector3Distance(s->pose[lower].translation, s->pose[hand].translation), len;
+        if (side == s->houndHand - 1) {
+            Vector3 half = Vector3Add(hips, (Vector3){ sx * 0.27f + 0.10f * Clamp(ball.x, -1.0f, 1.0f), 0.20f, 0.42f }), in = ball;
+            in.y = Clamp(in.y, 0.70f, 1.35f);
+            way = Vector3Subtract(in, S);
+            len = fmaxf(Vector3Length(way), 0.01f);
+            in = Vector3Add(S, Vector3Scale(way, fminf(len - 0.13f, arm * HOUND_ARM) / len));       /* his palm to the side of it */
+            to = Vector3Lerp(half, in, jab);
+            fingers = Vector3Lerp((Vector3){ sx * 0.10f, 0.05f, 1.0f }, Vector3Scale(way, 1.0f / len), jab);
+            back = (Vector3){ sx * 0.75f, 0.60f, -0.10f };
+        }
+        putHand(s, side, to, fingers, back, (Vector3){ sx * 0.70f, -0.55f, -0.35f }, w);
+    }
+}
 static void poseCharacter(AnimState *s, int clip, float t, float dt)
 {
 #if RAYLIB_VERSION_MAJOR >= 6
@@ -5132,6 +5193,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     strikeFromHands(s, clip, dt);
     keeperSet(s, dt);
     armsUp(s, dt);
+    nearHand(s, dt);
     reactBody(s, dt);
     if (s->saveOn) keeperSave(s);
     else {
