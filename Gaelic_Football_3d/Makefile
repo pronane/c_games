@@ -212,6 +212,7 @@ full-match-probe: $(SIM_LIB)
 # #1045: planted feet do not slide, strides stay human, at every running speed.
 run-gait-tests:
 	mkdir -p build && $(CC) -std=c99 -O2 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/run_gait_tests.c -lm -o build/run_gait_tests && ./build/run_gait_tests
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -I../shared/arena_motion ../shared/arena_motion/tests/ball_spin_tests.c -lm -o build/ball_spin_tests && ./build/ball_spin_tests
 
 # A leap leaves the ground, follows gravity, peaks when the hands need it and lands on planted feet.
 jump-arc-tests:
