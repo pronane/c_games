@@ -376,6 +376,7 @@ typedef struct {
     float fendSide;                /* +1 left arm fends, -1 right arm fends */
     float runPhase;
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
+    ArenaFootGrip grip[2];          /* the boot that is down while he runs */
     float plantX[2], plantZ[2];
     int plantOn[2];
     float plantWeight[2];
@@ -3077,6 +3078,45 @@ static int kickStandingSide(int clip)
 #define KICK_PLANT_HALF 0.10f   /* s held each side of contact */
 #define KICK_PLANT_EASE 0.05f
 #define KICK_PLANT_DIP 0.092f
+/* Running: the boot that is down does not move or turn on the grass until it leaves it. runGait() has it right for a man
+ * going straight at a steady speed; this is for the rest of the time. */
+static ArenaGaitParams gaitFor(const AnimState *s, float leg);
+#define GRIP_MOST 0.20f             /* metres */
+static void gripTheGrass(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), side;
+    const int thigh[2] = { boneThighL, boneThighR }, calf[2] = { boneCalfL, boneCalfR }, foot[2] = { boneFootL, boneFootR }, toe[2] = { boneToeL, boneToeR };
+    float size = bodySize(s), w = am_smoothstep((s->gaitWeight - 0.45f) / 0.40f);
+    ArenaGaitParams g;
+    for (side = 0; side < 2; side++) if (thigh[side] < 0 || calf[side] < 0 || foot[side] < 0) return;
+    if (w <= 0.0f || s->leapOn || (idx < 2 * GAME_TEAM_SIZE && game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].action == GAME_ACT_KICK)) {
+        memset(s->grip, 0, sizeof s->grip);
+        return;
+    }
+    g = gaitFor(s, 0.863f);
+    for (side = 0; side < 2; side++) {
+        Vector3 old = s->pose[foot[side]].translation, at = Vector3RotateByAxisAngle(Vector3Scale(old, size), (Vector3){ 0, 1, 0 }, s->bodyYaw), by, to, hip;
+        int down = arena_gait_foot(&g, s->gait + (side ? 0.5f : 0.0f)).down && s->soloFoot != foot[side] + 1;
+        float reach, drop, flat, dx, dz, d;
+        Quaternion turn;
+        arena_foot_grip(&s->grip[side], down, s->lastX + at.x, s->lastZ + at.z, s->bodyYaw, GRIP_MOST, dt);
+        by = Vector3RotateByAxisAngle((Vector3){ s->grip[side].dx, 0, s->grip[side].dz }, (Vector3){ 0, 1, 0 }, -s->bodyYaw);
+        if (fabsf(by.x) + fabsf(by.z) + fabsf(s->grip[side].turn) < 1e-4f) continue;
+        to = Vector3Add(old, Vector3Scale(by, w / size));
+        hip = s->pose[thigh[side]].translation;
+        reach = (Vector3Distance(hip, s->pose[calf[side]].translation) + Vector3Distance(s->pose[calf[side]].translation, old)) * GA_LEG_MAX_REACH;
+        drop = hip.y - to.y; flat = sqrtf(fmaxf(reach * reach - drop * drop, 0.0f));
+        dx = to.x - hip.x; dz = to.z - hip.z; d = sqrtf(dx * dx + dz * dz);
+        if (d > flat && d > 1e-4f) { to.x = hip.x + dx / d * flat; to.z = hip.z + dz / d * flat; }      /* along the grass, not up off it */
+        solveArm(s->pose, thigh[side], calf[side], foot[side], -1, to, legPole(hip, s->pose[calf[side]].translation, to), to);
+        turn = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, s->grip[side].turn * w);
+        s->pose[foot[side]].rotation = QuaternionNormalize(QuaternionMultiply(turn, s->pose[foot[side]].rotation));
+        if (toe[side] >= 0) {
+            s->pose[toe[side]].translation = Vector3Add(s->pose[foot[side]].translation, Vector3RotateByQuaternion(Vector3Subtract(s->pose[toe[side]].translation, old), turn));
+            s->pose[toe[side]].rotation = QuaternionNormalize(QuaternionMultiply(turn, s->pose[toe[side]].rotation));
+        }
+    }
+}
 static void plantKickingBase(AnimState *s, int clip)
 {
     int idx = (int)(s - as), side, thigh, calf, foot, toe, b;
@@ -3477,7 +3517,7 @@ static float gaitShare(const AnimState *s, int clip)
 {
     int idx = (int)(s - as);
     const GamePlayer *p;
-    float w = am_smoothstep((s->speed - 0.8f) / 0.9f);
+    float w = am_smoothstep((s->speed - 0.35f) / 0.60f);
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return motionLocomotion(clip) ? w : 0.0f;    /* officials */
     p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
     if (s->saveOn) return 0.0f;     /* keeperSave() has his legs */
@@ -5062,6 +5102,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     else {
         lengthenStride(s);
         plantFeet(s, dt);
+        gripTheGrass(s, dt);
         plantKickingBase(s, clip);
         strikeBall(s, clip);
         coordinateTurn(s);
