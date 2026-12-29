@@ -150,7 +150,7 @@ def hair_parts(glb, prefixes, images=None, log=print):
         new, style, colour = H.identity_hair(parts, images, heads, seed=11 + i)
         new["hair"].material = "hair_cards_" + pre.rstrip("_")
         mats[new["hair"].material] = H.card_material(new["hair"].material, colour)
-        lods = SL.lod_parts(new)
+        lods = SL.worn_levels(new)
         add = dict(new)
         for name in ("hair", "hairinner"):
             for k in (1, 2):

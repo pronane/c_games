@@ -9,7 +9,8 @@ On a tailored identity of the Gaelic squad GLB:
   3 openings and UV seams do not move: every hem and seam vertex of the original is still there
   4 no triangle turns over: each LOD face faces the way the original surface did around it
   5 hidden faces are cut (the shins inside the socks) and tiny parts drop out of the far level
-  6 the LOD parts go into a GLB next to the originals (same material, same skin) and read back"""
+  6 the LOD parts go into a GLB next to the originals (same material, same skin) and read back
+  7 with `worn_levels` no skin or shirt tail comes through the coarse kit"""
 from __future__ import annotations
 
 import os
@@ -20,6 +21,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "tools"))
 from sforge import skinlod as SL  # noqa: E402
 from sforge import tailor as T  # noqa: E402
 from sforge.glbpack import read_glb  # noqa: E402
@@ -113,6 +115,31 @@ def main():
         rec("LOD parts written next to the originals and read back",
             "v0_body_lod1" in names and "v0_body" in names and len(back["body_lod2"].F) == len(lods["body"][1].F)
             and parts["body"].material in mat and all(nd.get("skin") == 0 for nd in j["nodes"] if nd.get("name", "").endswith("_lod1")))
+    # 7 nothing comes through the kit (arena-fc, 29 Dec 2026: calves through the socks, the shirt's tail through the shorts)
+    from kit_holes import holes
+    worn = SL.worn_levels(parts)
+    P = lambda lv: {**parts, **{"%s_lod%d" % (n, k + 1): q for n, v in lv.items() for k, q in enumerate(v) if q is not None}}  # noqa: E731
+    a, b = [[holes(P(x), "_lod%d" % k) for k in (1, 2)] for x in (lods, worn)]
+    rec("far levels still wear their kit", max(b) < .5, "wrong kit pixels %.2f / %.2f %%, untucked %.2f / %.2f %%" % (*b, *a))
+    # a round calf in a six-sided sock: under it all round, and the bare knee above stays where it was
+    def tube(r, n, y0, y1, rows, name):
+        t, y = np.meshgrid(np.arange(n) * 2 * np.pi / n, np.linspace(y0, y1, rows))
+        V = np.c_[(r * np.sin(t)).ravel(), y.ravel(), (r * np.cos(t)).ravel()]
+        i = (np.arange(rows - 1)[:, None] * n + np.arange(n)).ravel(); j = (np.arange(rows - 1)[:, None] * n + (np.arange(n) + 1) % n).ravel()
+        N = V * (1, 0, 1); N /= np.linalg.norm(N, axis=1, keepdims=True)
+        return T.Part(name, V, N, V[:, :2] * 0, np.zeros((len(V), 4), np.uint16), np.tile((1., 0, 0, 0), (len(V), 1)), np.r_[np.c_[i, j, i + n], np.c_[j, j + n, i + n]])
+    leg, sock, flat = tube(.055, 40, 0, .5, 26, "body"), tube(.058, 40, .02, .4, 20, "socks"), tube(.058, 6, .02, .4, 4, "socks")
+    got = SL.tuck(leg, [sock], [flat])
+    r = lambda V: np.linalg.norm(V[:, [0, 2]], axis=1)  # noqa: E731
+    ap = .058 * np.cos(np.pi / 6); lows, bare = (leg.V[:, 1] > .03) & (leg.V[:, 1] < .39), leg.V[:, 1] > .405
+    side = np.cos((np.arctan2(got.V[:, 0], got.V[:, 2]) % (np.pi / 3)) - np.pi / 6)
+    rec("a round calf stays inside a six-sided sock; the knee does not move", (r(got.V) * side)[lows].max() < ap - .003 and (r(leg.V) * side)[lows].max() > ap and np.array_equal(got.V[bare], leg.V[bare]),
+        "%.1f mm inside, was %.1f mm outside" % (1000 * (ap - (r(got.V) * side)[lows].max()), 1000 * ((r(leg.V) * side)[lows].max() - ap)))
+    arm = tube(.03, 12, .1, .3, 9, "body"); arm.V[:, 0] += .058 + .034                  # an arm hanging 4 mm beside it is not under it
+    rec("what is beside a garment is left alone", np.array_equal(SL.tuck(arm, [sock], [flat]).V, arm.V) and len(SL.shed(arm, [sock]).F) == len(arm.F) and len(SL.shed(leg, [sock]).F) < len(leg.F))
+    b = parts["boots"] if "boots" in parts else parts["body"]
+    c = SL.compact(b); turn = (c.N[c.F] * b.N[b.F]).sum(-1) / np.maximum(np.linalg.norm(c.N[c.F], axis=-1) * np.linalg.norm(b.N[b.F], axis=-1), 1e-9)
+    rec("a compacted part draws the same", np.abs(c.V[c.F] - b.V[b.F]).max() < 2e-6 and np.abs(c.UV[c.F] - b.UV[b.F]).max() < 2e-6 and turn.min() > .96 and len(c.V) <= len(np.unique(b.F)), "%d -> %d vertices" % (len(b.V), len(c.V)))
     fails = [x for x in R if not x[1]]
     print("\n%d checks, %d failed" % (len(R), len(fails)))
     return 1 if fails else 0
