@@ -379,6 +379,7 @@ typedef struct {
     float strideScale;             /* >1 lengthens the clip's short stride up to a human maximum */
     ArenaFootGrip grip[2];          /* the boot that is down while he runs */
     ArenaSmallSteps steps;          /* and both of them while he stands */
+    float leapHas; int leapDown[2];     /* how much of his legs is the leap, and which boots it has on the grass */
     float plantX[2], plantZ[2];
     int plantOn[2];
     float plantWeight[2];
@@ -3084,6 +3085,7 @@ static int kickStandingSide(int clip)
 /* Running: the boot that is down does not move or turn on the grass until it leaves it. runGait() has it right for a man
  * going straight at a steady speed; this is for the rest of the time. */
 static ArenaGaitParams gaitFor(const AnimState *s, float leg);
+#define GRIP_SLOW 0.12f             /* and this much more at a walk: his legs are not at full stretch */
 #define GRIP_MOST 0.20f             /* metres */
 static void shiftBoot(AnimState *s, int side, float dx, float dz, float up, float round, float w)
 {
@@ -3119,15 +3121,17 @@ static void gripTheGrass(AnimState *s, float dt)
     float w = am_smoothstep((s->gaitWeight - 0.45f) / 0.40f);
     ArenaGaitParams g;
     if (boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 || foot[0] < 0 || foot[1] < 0) return;
-    if (w <= 0.0f || s->leapOn || (idx < 2 * GAME_TEAM_SIZE && game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].action == GAME_ACT_KICK)) {
+    if (s->leapOn) w = 1.0f;        /* up and coming down: he lands on boots that stay where they land */
+    if (w <= 0.0f || (idx < 2 * GAME_TEAM_SIZE && game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].action == GAME_ACT_KICK)) {
         memset(s->grip, 0, sizeof s->grip);
         return;
     }
     g = gaitFor(s, 0.863f);
     for (side = 0; side < 2; side++) {
         Vector3 at = bootAt(s, foot[side]);
-        int down = arena_gait_foot(&g, s->gait + (side ? 0.5f : 0.0f)).down && s->soloFoot != foot[side] + 1;
-        arena_foot_grip(&s->grip[side], down, at.x, at.z, s->bodyYaw, GRIP_MOST, dt);
+        int down = s->leapOn && s->leapHas > 0.5f ? s->leapDown[side] :
+                   arena_gait_foot(&g, s->gait + (side ? 0.5f : 0.0f)).down && s->soloFoot != foot[side] + 1;
+        arena_foot_grip(&s->grip[side], down, at.x, at.z, s->bodyYaw, GRIP_MOST + GRIP_SLOW * (1.0f - am_smoothstep((s->speed - 1.6f) / 1.8f)), dt);
         shiftBoot(s, side, s->grip[side].dx, s->grip[side].dz, 0.0f, s->grip[side].turn, w);
     }
 }
@@ -3922,7 +3926,8 @@ static void leapBody(AnimState *s)
     leg = Vector3Distance(flat[boneThighL].translation, flat[boneCalfL].translation) +
           Vector3Distance(flat[boneCalfL].translation, flat[boneFootL].translation);
     l = arena_leap_pose(&s->leap, s->leapT, s->speed / bodySize(s), s->leapFoot, leg);
-    w = l.weight;
+    w = s->leapHas = l.weight;
+    s->leapDown[0] = l.foot[0].down; s->leapDown[1] = l.foot[1].down;
     if (w <= 0.001f) return;
     fwd = am_smoothstep((s->speed - 0.8f) / 0.8f);
     dx = s->gaitDirX * fwd;
