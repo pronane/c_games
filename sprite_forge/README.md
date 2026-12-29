@@ -94,6 +94,8 @@ player and foot, frame by frame.
   Put the second man 0.62 m behind the first and 0.18 m to one side. The full Gaelic pack's ground pick-up plays the toe-lift first.
 * `gf_sideline_left` and `gf_sideline_right`: a kick taken from standing, with a step or two (a sideline ball, or a short free). `gf_arms_up`: a man in the
   line of a free with his arms up, on a loop.
+* `sforge/squadfit.py` `shoulders()` decides what a raised arm takes with it on a fitted player: the chest and neck stay with the spine, the top of
+  the shoulder goes with the collar bone and the sleeve with the arm. `tools/fit_squad52.py` uses it for every player it fits.
 * Importing a clip slides the man back over the middle; the ball's track now goes with him. In the dives it ends on his
   palms, in the frees from the hands it stays in his hands, and in kick-outs and ground frees it lies where his boot meets it.
 * The free from the hands bends its run: `free_comes_in` and `free_bend` in the recipe say how far round he starts.
