@@ -2859,6 +2859,7 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             cradleBall(s, clip); strikeHandpass(s); clearHandpassFingers(s); strikeFromHands(s, clip, dt); keeperSet(s, dt); armsUp(s, dt);
             if (s->saveOn) keeperSave(s);
             else { plantKickingBase(s, clip); strikeBall(s, clip); blockKick(s); if (down) fightBody(s); if (over || gathers || chips) liftBody(s); }
+            shouldersFollow(s);
             s->poseValid = 1; s->poseClip = clip;
             if (now < -keep || (i & 1)) continue;       /* thirty a second */
             toward = yawOf(dir, 0.0f);
