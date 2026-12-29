@@ -135,6 +135,8 @@ def main():
     side = np.cos((np.arctan2(got.V[:, 0], got.V[:, 2]) % (np.pi / 3)) - np.pi / 6)
     rec("a round calf stays inside a six-sided sock; the knee does not move", (r(got.V) * side)[lows].max() < ap - .003 and (r(leg.V) * side)[lows].max() > ap and np.array_equal(got.V[bare], leg.V[bare]),
         "%.1f mm inside, was %.1f mm outside" % (1000 * (ap - (r(got.V) * side)[lows].max()), 1000 * ((r(leg.V) * side)[lows].max() - ap)))
+    arm = tube(.03, 12, .1, .3, 9, "body"); arm.V[:, 0] += .058 + .034                  # an arm hanging 4 mm beside it is not under it
+    rec("what is beside a garment is left alone", np.array_equal(SL.tuck(arm, [sock], [flat]).V, arm.V) and len(SL.shed(arm, [sock]).F) == len(arm.F) and len(SL.shed(leg, [sock]).F) < len(leg.F))
     fails = [x for x in R if not x[1]]
     print("\n%d checks, %d failed" % (len(R), len(fails)))
     return 1 if fails else 0

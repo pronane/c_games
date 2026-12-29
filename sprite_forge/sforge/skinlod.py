@@ -371,6 +371,20 @@ def _face_normals(V, F):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
 
 
+def _around(P, V, F):
+    """How far a mesh closes round each point: 1 well inside, 0 outside, about a half in the plane of an opening (the solid angle it
+    fills).  An elbow beside the shirt is not in the shirt, however near its cloth is."""
+    T3 = V[F]
+    w = np.zeros(len(P))
+    for s in range(0, len(P), 256):
+        a, b, c = (T3[None, :, i] - P[s:s + 256, None] for i in range(3))
+        la, lb, lc = (np.linalg.norm(x, axis=-1) for x in (a, b, c))
+        num = (a * np.cross(b, c)).sum(-1)
+        den = la * lb * lc + (a * b).sum(-1) * lc + (b * c).sum(-1) * la + (c * a).sum(-1) * lb
+        w[s:s + 256] = (2 * np.arctan2(num, den)).sum(1) / (4 * np.pi)
+    return np.abs(w)
+
+
 def tuck(inner: Part, full, coarse, margin=.004, reach=.05, passes=3) -> Part:
     """Whatever of `inner` lay under a garment at full detail (`full`) goes back under the coarse one (`coarse`, the same garments at
     this level), `margin` m behind its flat faces.  A calf is round and a far level's sock has flat sides: without this the skin came
@@ -389,7 +403,8 @@ def tuck(inner: Part, full, coarse, margin=.004, reach=.05, passes=3) -> Part:
         fv, cv = np.asarray(f.V, np.float64), np.asarray(c.V, np.float64)
         q, t, brim = _closest(np.asarray(inner.V, np.float64)[ix], fv, f.F)
         d = np.asarray(inner.V, np.float64)[ix] - q
-        ix = ix[(~brim) & ((d * _face_normals(fv, f.F)[t]).sum(1) < 0) & ((d ** 2).sum(1) < reach ** 2)]     # under it, not beyond its edge
+        ix = ix[~brim & ((d ** 2).sum(1) < reach ** 2)]                    # near it, not beyond its edge
+        ix = ix[_around(np.asarray(inner.V, np.float64)[ix], fv, f.F) > .45] if len(ix) else ix
         if not len(ix):
             continue
         cn = _face_normals(cv, c.F)
@@ -418,7 +433,7 @@ def shed(inner: Part, full, near=.03, loose=.05) -> Part:
         gv = np.asarray(g.V, np.float64)
         q, t, brim = _closest(P[ix], gv, g.F)
         d = P[ix] - q
-        under = ~brim & ((d * _face_normals(gv, g.F)[t]).sum(1) < 0) & ((d ** 2).sum(1) < .06 ** 2)
+        under = ~brim & ((d ** 2).sum(1) < .06 ** 2) & (_around(P[ix], gv, g.F) > .45)
         rim = gv[_boundary(gv, g.F)]
         if len(rim):
             from scipy.spatial import cKDTree
@@ -448,7 +463,7 @@ def tuck_levels(parts, levels, plan=None):
         for k, p in enumerate(levels[name]):
             if p is not None:
                 if name == "body":
-                    p = shed(p, [parts[o] for o in outs], *((.03, .05), (.022, .04))[min(k, 1)])
+                    p = shed(p, [parts[o] for o in outs], *((.03, .09), (.022, .07))[min(k, 1)])
                 levels[name][k] = tuck(p, [parts[o] for o in outs], [levels[o][k] for o in outs])
     return levels
 

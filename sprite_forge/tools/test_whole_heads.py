@@ -67,10 +67,11 @@ if glb and os.path.exists(glb) and os.path.getsize(glb) > 10_000_000:
         m = mats["skin_" + v]; own = [j["images"][img[t["index"]]]["name"] for t in (m["pbrMetallicRoughness"]["baseColorTexture"], m["normalTexture"], m["pbrMetallicRoughness"]["metallicRoughnessTexture"])]
         rec("%s: wears its own skin, normal and ORM maps (two slots borrowed another man's: blotches)" % v, own == ["skin_" + v, "skin_" + v + "_normal", "skin_" + v + "_orm"], own)
         rec("%s: far levels are there and lighter" % v, len(p["body_lod2"].F) < len(p["body_lod1"].F) < .6 * len(b.F), [len(p[k].F) for k in ("body", "body_lod1", "body_lod2")])
-    from kit_holes import holes
+    from kit_holes import holes, stride
+    run = stride(glb)
     for v in everyone:
-        h = [holes(T.read_parts(glb, v + "_"), lv, (0, 180)) for lv in ("_lod1", "_lod2")]
-        rec("%s: far levels still wear their kit (skin came through the socks, the shirt tail through the shorts)" % v, max(h) < .6, np.round(h, 2))
+        h = [holes(T.read_parts(glb, v + "_"), lv, (0, 180), M) for lv in ("_lod1", "_lod2") for M in (None, run)]
+        rec("%s: far levels still wear their kit, standing and running (skin came through the socks, the shirt tail through the shorts)" % v, max(h) < .6, np.round(h, 2))
         s = T.read_parts(glb, v + "_")["jersey"]; b = T.read_parts(glb, v + "_")["body"]
         o = open_edges(s); high = o[(s.V[o][..., 1] > 1.45).all(1) & (np.abs(s.V[o][..., 0]) < .12).all(1)]
         th = np.sort(np.arctan2(s.V[high[:, 0], 0], s.V[high[:, 0], 2])); gap = np.diff(np.r_[th, th[0] + 2 * math.pi]).max() if len(th) else 9

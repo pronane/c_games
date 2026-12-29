@@ -1,5 +1,5 @@
 """Mends the far levels of a squad that is already built: skin and shirt tails that come through the coarse socks and shorts go back under
-them (sforge/skinlod.tuck).  Full-detail meshes, textures, clips and triangle counts are not touched.
+them (sforge/skinlod.tuck).  Full-detail meshes, textures and clips are not touched.
 
     python3 tools/tuck_levels.py soccer_player.glb out.glb [--tuck-only]
 """
