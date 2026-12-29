@@ -233,6 +233,8 @@ typedef struct GamePlayer {
     float stumble_time;     /* recovery window after a heavy legal shoulder contact */
     int shielding;          /* 1 while shielding possession with body */
     float give_and_go_time; /* >0 while bursting into space on a 1-2 overlap run */
+    float dart_x, dart_z;   /* where his run off the ball is going */
+    float dart_time;        /* >0 seconds left of it; <0 until he is ready for another */
     /* #1050: how fast the player really moved last tick (m/s), so that a catch, pickup, kick
      * or hand-pass carries on from it instead of stopping him dead. */
     float last_x, last_z;

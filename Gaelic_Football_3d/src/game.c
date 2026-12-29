@@ -267,6 +267,7 @@ static void reset_positions(GameState *game)
             member->stumble_time = 0.0f;
             member->shielding = 0;
             member->give_and_go_time = 0.0f;
+            member->dart_x = member->dart_z = member->dart_time = 0.0f;
             tactical_observation_reset(&member->tactical_observation, game->tactical_tick,
                                        member->x, member->z);
             tactical_observation_set_enabled(&member->tactical_observation,
@@ -1385,6 +1386,7 @@ static float kick_pass_speed(float d);
 #define PALM_WIDE 6.0f              /* and either side of the middle of it */
 #define PALM_SPEED 13.5f
 #define PALM_REACH 0.80f            /* no further than this */
+#define PALM_OFF 1.0f               /* once it has moved on for the tick; further off he uses both hands */
 #define PALM_NEAR 0.25f             /* metres from him, along the ground, that he meets it if it is coming that near */
 #define CROSS_FROM 24.0f            /* metres out: near enough to put it across */
 #define CROSS_WIDE 3.0f             /* and off to the side */
@@ -4133,6 +4135,70 @@ static void mark_up(GameState *game, int team, int markers, float from_goal, con
     }
 }
 
+/* Runs off the ball. Forwards and midfielders who are not already supporting the man in possession lose their markers:
+ * a step the wrong way, then a hard run - out in front to show for it, away to the wing, or in behind - into the best
+ * space there is, a couple of them at a time and never two to the same place. The man he drags with him leaves a gap. */
+#define DARTS_MOST 2
+#define DART_LASTS 2.7f             /* seconds, the step the wrong way and all */
+#define DART_FEINT 0.35f
+#define DART_REST 2.4f
+#define DART_PACE 7.4f
+#define DART_NEAR 11.0f             /* metres from the man on the ball it has to end */
+#define DART_FAR 40.0f
+#define DART_WORTH 6.5f
+#define DART_UP 0.08f               /* what a metre nearer goal is worth */
+#define DART_SPOTS 7
+static void make_runs(GameState *game, int att, const GamePlayer *c, const int *chasers, float delta_time)
+{
+    static const float up[DART_SPOTS] = { -11.0f, -9.0f, -9.0f, 3.0f, 3.0f, 13.0f, 13.0f };
+    static const float over[DART_SPOTS] = { 0.0f, 9.0f, -9.0f, 13.0f, -13.0f, 6.0f, -6.0f };
+    float dir = att == 0 ? 1.0f : -1.0f, best = DART_WORTH, bx = 0.0f, bz = 0.0f;
+    int player, k, i, on = 0, who = -1;
+    for (player = 7; player < GAME_TEAM_SIZE; player++) {
+        GamePlayer *m = &game->players[att][player];
+        if (m->dart_time > 0.0f && !ai_free(game, att, player, chasers)) m->dart_time = -DART_REST;      /* he has something else to do now */
+        on += m->dart_time > 0.0f;
+    }
+    if (on < DARTS_MOST && game->tactical_tick % 6u == 0u)
+        for (player = 7; player < GAME_TEAM_SIZE; player++) {
+            const GamePlayer *m = &game->players[att][player];
+            if (m->dart_time != 0.0f || !ai_free(game, att, player, chasers) || (m->x - c->x) * dir < 6.0f) continue;
+            for (k = 0; k < DART_SPOTS; k++) {
+                float x = m->x + up[k] * dir, z = m->z + over[k], d, room, score;
+                if (z < 4.0f || z > GAME_PITCH_WIDTH - 4.0f || fabsf(goal_x_of(att) - x) < 12.0f) continue;
+                if (player >= 12 && (x - (att == 0 ? 74.0f : 66.0f)) * dir < 0.0f) continue;
+                if (player == 13 && (x - (att == 0 ? FULL_FORWARD_UP : GAME_PITCH_LENGTH - FULL_FORWARD_UP)) * dir < 0.0f) continue;
+                if (!half_can_spare(game, att, player, x)) continue;
+                d = sqrtf(distance_squared(x, z, c->x, c->z));
+                if (d < DART_NEAR || d > DART_FAR || (x - c->x) * dir < 3.0f) continue;
+                for (i = 1; i < GAME_TEAM_SIZE; i++) {      /* somebody is there, or on his way */
+                    const GamePlayer *o = &game->players[att][i];
+                    if (o == m || o->off) continue;
+                    if (distance_squared(x, z, o->x, o->z) < 9.0f * 9.0f || (o->dart_time > 0.0f && distance_squared(x, z, o->dart_x, o->dart_z) < 12.0f * 12.0f)) break;
+                }
+                if (i < GAME_TEAM_SIZE) continue;
+                room = nearest_defender_distance(game, att, x, z);
+                score = fminf(room, 9.0f) + 0.5f * fminf(pass_lane(game, att, c->x, c->z, x, z), 4.0f) - fabsf(d - 24.0f) * 0.10f + up[k] * DART_UP;
+                if (score > best) { best = score; who = player; bx = x; bz = z; }
+            }
+        }
+    if (who >= 0) {
+        GamePlayer *m = &game->players[att][who];
+        m->dart_x = bx; m->dart_z = bz; m->dart_time = DART_LASTS;
+    }
+    for (player = 7; player < GAME_TEAM_SIZE; player++) {
+        GamePlayer *m = &game->players[att][player];
+        int feint;
+        if (m->dart_time <= 0.0f || !ai_free(game, att, player, chasers)) continue;
+        feint = m->dart_time > DART_LASTS - DART_FEINT;
+        if (!feint && distance_squared(m->x, m->z, m->dart_x, m->dart_z) < 1.5f * 1.5f) { m->dart_time = -DART_REST; continue; }
+        ai_handled[att][player] = 1;
+        ai_run_to(game, m, att, player, feint ? 2.0f * m->x - m->dart_x : m->dart_x, feint ? 2.0f * m->z - m->dart_z : m->dart_z,
+                  feint ? 0.0f : DART_PACE * (0.6f + 0.4f * stamina_scale(m)), delta_time);
+        set_ai_intent(game, m, GAME_AI_SUPPORT_DEEP, feint ? "a step the wrong way to lose his man" : (m->dart_x - m->x) * dir < -4.0f ? "come out in front to show for it" : "run into space");
+    }
+}
+
 static void update_support_and_marking(GameState *game, float delta_time, const int *chasers)
 {
     int team, player, k;
@@ -4197,6 +4263,7 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
                           show && k == 1 ? "in at the far post" : show ? "show for the man being closed down" : k == 0 ? "loop off shoulder for handpass" : k == 1 ? "burst into arc / overlap pocket" :
                           k == 2 ? "hold the width for the switch" : "sit behind the ball to recycle");
         }
+        if (game->tactical_ai && !game->counter_on && !working_arc(game, att)) make_runs(game, att, c, chasers, delta_time);
         if (game->tactical_ai) {
             /* Behind the man who presses: one covers the line to goal, one shuts the nearest pass inside. */
             int def = 1 - att;
@@ -4297,6 +4364,10 @@ static void update_stamina(GameState *game, const GameInput *home_in,
                 if (p->stumble_time < 0.0f) p->stumble_time = 0.0f;
             }
             if (p->palm_time > 0.0f) p->palm_time = fmaxf(p->palm_time - delta_time, 0.0f);
+            if (p->dart_time > 0.0f) {
+                p->dart_time -= delta_time;
+                if (p->dart_time <= 0.0f || game->restart_pending || game->ball_team == 1 - team) p->dart_time = -DART_REST;
+            } else if (p->dart_time < 0.0f) p->dart_time = fminf(p->dart_time + delta_time, 0.0f);
             if (p->give_and_go_time > 0.0f) {
                 p->give_and_go_time -= delta_time;
                 if (p->give_and_go_time < 0.0f) p->give_and_go_time = 0.0f;
@@ -5846,6 +5917,10 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
         time = game_action_contact(GAME_ACT_KICK) + kick_flight_time(d);
         x = clampf(mate->x + mate->vel_x * time * KICK_LEAD, 4.0f, GAME_PITCH_LENGTH - 4.0f);
         z = clampf(mate->z + mate->vel_z * time * KICK_LEAD, 4.0f, GAME_PITCH_WIDTH - 4.0f);
+        if (mate->dart_time > 0.0f && distance_squared(mate->x, mate->z, x, z) > distance_squared(mate->x, mate->z, mate->dart_x, mate->dart_z)) {
+            x = mate->dart_x;       /* no further than where his run is taking him */
+            z = mate->dart_z;
+        }
         d = sqrtf(distance_squared(kx, kz, x, z));
         if (space < KICK_TIGHT && d > 1.0f) {   /* a man tight behind him: into the space in front, for him to come to */
             x -= (x - kx) / d * KICK_FRONT;
@@ -7175,7 +7250,8 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             set_event(game, GAME_EVENT_BREAKING_BALL);
             return;
         }
-        if (catcher_team >= 0 && !stride_catch && game_palms(game, catcher_team, catcher_player)) {
+        if (catcher_team >= 0 && !stride_catch && game_palms(game, catcher_team, catcher_player) &&
+            distance_squared(game->ball.x, game->ball.z, game->players[catcher_team][catcher_player].x, game->players[catcher_team][catcher_player].z) < PALM_OFF * PALM_OFF) {
             palm_it(game, catcher_team, catcher_player);
             return;
         }
