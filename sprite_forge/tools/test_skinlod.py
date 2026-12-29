@@ -137,6 +137,9 @@ def main():
         "%.1f mm inside, was %.1f mm outside" % (1000 * (ap - (r(got.V) * side)[lows].max()), 1000 * ((r(leg.V) * side)[lows].max() - ap)))
     arm = tube(.03, 12, .1, .3, 9, "body"); arm.V[:, 0] += .058 + .034                  # an arm hanging 4 mm beside it is not under it
     rec("what is beside a garment is left alone", np.array_equal(SL.tuck(arm, [sock], [flat]).V, arm.V) and len(SL.shed(arm, [sock]).F) == len(arm.F) and len(SL.shed(leg, [sock]).F) < len(leg.F))
+    b = parts["boots"] if "boots" in parts else parts["body"]
+    c = SL.compact(b); turn = (c.N[c.F] * b.N[b.F]).sum(-1) / np.maximum(np.linalg.norm(c.N[c.F], axis=-1) * np.linalg.norm(b.N[b.F], axis=-1), 1e-9)
+    rec("a compacted part draws the same", np.abs(c.V[c.F] - b.V[b.F]).max() < 2e-6 and np.abs(c.UV[c.F] - b.UV[b.F]).max() < 2e-6 and turn.min() > .96 and len(c.V) <= len(np.unique(b.F)), "%d -> %d vertices" % (len(b.V), len(c.V)))
     fails = [x for x in R if not x[1]]
     print("\n%d checks, %d failed" % (len(R), len(fails)))
     return 1 if fails else 0

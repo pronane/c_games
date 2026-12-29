@@ -419,6 +419,31 @@ def tuck(inner: Part, full, coarse, margin=.004, reach=.05, passes=3) -> Part:
                 image=getattr(inner, "image", None), UV2=getattr(inner, "UV2", None))
 
 
+def compact(p: Part, degrees=15.) -> Part:
+    """The same faces on fewer vertices: unused ones dropped, and copies in one place with one UV and the same bones merged when their
+    normals are within `degrees` of the first's (a browser file: half of an eye's vertices and a quarter of a far boot's were waste)."""
+    cols = [np.round(np.asarray(p.V, float) / 1e-6), np.round(np.asarray(p.UV, float) / 1e-6), np.asarray(p.J, float), np.round(np.asarray(p.W, float) * 255)]
+    if getattr(p, "UV2", None) is not None:
+        cols.append(np.round(np.asarray(p.UV2, float) / 1e-6))
+    N = np.asarray(p.N, float) / np.maximum(np.linalg.norm(p.N, axis=1, keepdims=True), 1e-9)
+    same, first = {}, np.arange(len(p.V))
+    keys = np.concatenate(cols, 1)
+    for i in np.unique(p.F):
+        heads = same.setdefault(keys[i].tobytes(), [])
+        hit = next((h for h in heads if N[h] @ N[i] > np.cos(np.radians(degrees))), None)
+        if hit is None:
+            heads.append(i)
+        else:
+            first[i] = hit
+    F = first[p.F]
+    use = np.unique(F)
+    remap = np.zeros(len(p.V), np.int64)
+    remap[use] = np.arange(len(use))
+    pick = lambda A: None if A is None else np.asarray(A)[use]  # noqa: E731
+    return Part(p.name, pick(p.V), pick(p.N), pick(p.UV), pick(p.J), pick(p.W), remap[F], material=p.material, image=getattr(p, "image", None),
+                UV2=pick(getattr(p, "UV2", None)))
+
+
 def shed(inner: Part, full, near=.03, loose=.05) -> Part:
     """A far level without the faces that lie wholly under garments (`full`: at full detail, before `tuck`), more than `near` m from
     where they can be seen: past a garment's edge, or up a loose sleeve or leg (`loose` m then)."""
