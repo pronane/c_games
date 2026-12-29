@@ -39,9 +39,44 @@ static void grip(void)
     CHECK(f.dx == 0.0f && f.dz == 0.0f, "a man put somewhere else drags his boot after him");
 }
 
+/* A man standing still turns half round, then shuffles sideways, then is left alone. */
+static void small_steps(void)
+{
+    ArenaSmallSteps s = { 0 };
+    const float dt = 1.0f / 60.0f;
+    float px = 0.0f, yaw = 0.0f, slip = 0.0f, bare = 0.0f, most = 0.0f, jump = 0.0f, ax[2] = { 0 }, az[2] = { 0 }, bx[2] = { 0 }, bz[2] = { 0 }, at[2] = { 0 };
+    int i, n, steps = 0, both = 0, late = 0, was[2] = { 0, 0 };
+    const int none[2] = { 0, 0 };
+    for (n = 0; n < 360; n++) {
+        float x[2], z[2], v = n >= 150 && n < 240 ? 0.6f : 0.0f;
+        if (n >= 20 && n < 80) yaw += 3.14159f / 60.0f;
+        px += v * dt;
+        for (i = 0; i < 2; i++) { float r = i ? 0.12f : -0.12f; x[i] = px + cosf(yaw) * r; z[i] = -sinf(yaw) * r; }
+        arena_small_steps(&s, x, z, none, yaw, v, 0.0f, dt);
+        both += s.foot[0].t > 0.0f && s.foot[1].t > 0.0f;
+        for (i = 0; i < 2; i++) {
+            float fx = x[i] + s.foot[i].dx, fz = z[i] + s.foot[i].dz, d = hypotf(fx - ax[i], fz - az[i]), fy = yaw + s.foot[i].turn;
+            int up = s.foot[i].t > 0.0f;
+            if (n && !up && !was[i]) { slip += d + 0.1f * fabsf(fy - at[i]); bare += hypotf(x[i] - bx[i], z[i] - bz[i]); }
+            if (n) jump = fmaxf(jump, d);
+            if (up && !was[i]) { steps++; late += n > 280; }
+            most = fmaxf(most, hypotf(s.foot[i].dx, s.foot[i].dz));
+            ax[i] = fx; az[i] = fz; bx[i] = x[i]; bz[i] = z[i]; at[i] = fy; was[i] = up;
+        }
+    }
+    printf("small steps: %d, slid %.3f m, %.2f without them; a foot at most %.2f m from the pose\n", steps, slip, bare, most);
+    CHECK(slip < 0.01f, "a standing foot slides %.3f m", slip);
+    CHECK(bare > 0.2f, "nothing to hold: %.3f m", bare);
+    CHECK(steps >= 6 && steps <= 24, "%d steps to turn round and go half a yard", steps);
+    CHECK(!both, "both feet off the grass for %d frames", both);
+    CHECK(!late, "he fidgets after he has stopped");
+    CHECK(jump < 0.06f, "a foot jumps %.3f m in a frame", jump);
+}
+
 int main(void)
 {
     grip();
+    small_steps();
     const float leg = 0.863f;
     float speed, last_cadence = 0.0f, last_lift = 0.0f;
     for (speed = 1.0f; speed <= 9.01f; speed += 0.25f) {

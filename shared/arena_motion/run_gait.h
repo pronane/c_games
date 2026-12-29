@@ -195,6 +195,77 @@ static inline void arena_foot_grip(ArenaFootGrip *f, int down, float x, float z,
     f->yaw = yaw + f->turn;
 }
 
+/* Standing, or all but: he turns and shifts his weight by picking his feet up and putting them down, one at a time, not by
+ * spinning on the grass. Give it where the pose has each ankle in the world, whether that foot is off the grass in the pose
+ * already, which way the body faces and how the body is moving; it returns how far to move each ankle (dx, dz, up) and turn
+ * the foot. Zero the struct to start. */
+#define ARENA_STEP_FAR 0.09f        /* metres the body may leave a foot behind before he moves it */
+#define ARENA_STEP_ROUND 0.35f      /* radians the same */
+#define ARENA_STEP_MOST 0.30f
+#define ARENA_STEP_HIGH 0.075f
+typedef struct ArenaSmallStep { float x, z, yaw, fromx, fromz, fromyaw, t, dx, dz, up, turn; int on; } ArenaSmallStep;
+typedef struct ArenaSmallSteps { ArenaSmallStep foot[2]; float yaw, spin; int on; } ArenaSmallSteps;
+static inline float arena_step_need(const ArenaSmallStep *f, float x, float z, float yaw)
+{
+    float d = sqrtf((f->x - x) * (f->x - x) + (f->z - z) * (f->z - z)) / ARENA_STEP_FAR, r = fabsf(arena_grip_near(f->yaw - yaw)) / ARENA_STEP_ROUND;
+    return d > r ? d : r;
+}
+static inline void arena_small_steps(ArenaSmallSteps *s, const float x[2], const float z[2], const int off[2], float yaw,
+                                     float vx, float vz, float dt)
+{
+    float need[2] = { 0.0f, 0.0f }, spin, most, d, k, u, tx, tz, tyaw;
+    int i, go = -1;
+    if (dt <= 0.0f) return;
+    spin = s->on ? arena_grip_near(yaw - s->yaw) / dt : 0.0f;
+    if (spin > 8.0f) spin = 8.0f;
+    if (spin < -8.0f) spin = -8.0f;
+    s->spin += (spin - s->spin) * (1.0f - expf(-dt / 0.05f));
+    s->yaw = yaw; s->on = 1;
+    for (i = 0; i < 2; i++) {
+        ArenaSmallStep *f = &s->foot[i];
+        if (off[i]) {                   /* the move itself has that foot in the air */
+            k = expf(-dt / 0.05f);
+            f->on = 0; f->t = 0.0f;
+            f->dx *= k; f->dz *= k; f->up *= k; f->turn *= k;
+            continue;
+        }
+        if (f->on && sqrtf((f->x - x[i]) * (f->x - x[i]) + (f->z - z[i]) * (f->z - z[i])) > 1.0f) {      /* put somewhere else */
+            f->on = 0; f->t = 0.0f; f->dx = f->dz = f->turn = f->up = 0.0f;
+        }
+        if (!f->on) { f->on = 1; f->t = 0.0f; f->x = x[i] + f->dx; f->z = z[i] + f->dz; f->yaw = yaw + f->turn; }
+        need[i] = arena_step_need(f, x[i], z[i], yaw);
+    }
+    if (s->foot[0].t <= 0.0f && s->foot[1].t <= 0.0f && !off[0] && !off[1]) {      /* the other one has to be down to stand on */
+        go = need[1] > need[0];
+        if (need[go] < 1.0f) go = -1;
+    }
+    for (i = 0; i < 2; i++) {
+        ArenaSmallStep *f = &s->foot[i];
+        if (off[i]) continue;
+        if (i == go) { f->t = 1e-4f; f->fromx = f->x; f->fromz = f->z; f->fromyaw = f->yaw; }
+        if (f->t > 0.0f) {
+            most = need[i] > need[1 - i] ? need[i] : need[1 - i];
+            f->t += dt / (0.24f / (1.0f + 0.22f * (most > 1.0f ? most - 1.0f : 0.0f)));     /* further behind, quicker feet */
+            u = f->t < 1.0f ? f->t : 1.0f;
+            k = u * u * (3.0f - 2.0f * u);
+            tx = x[i] + vx * 0.10f; tz = z[i] + vz * 0.10f;         /* down a little ahead of where the body has got to */
+            tyaw = yaw + s->spin * 0.08f;
+            f->x = f->fromx + (tx - f->fromx) * k;
+            f->z = f->fromz + (tz - f->fromz) * k;
+            f->yaw = f->fromyaw + arena_grip_near(tyaw - f->fromyaw) * k;
+            f->up = ARENA_STEP_HIGH * 4.0f * u * (1.0f - u);
+            if (f->t >= 1.0f) { f->t = 0.0f; f->up = 0.0f; }
+        } else f->up *= expf(-dt / 0.03f);
+        f->dx = f->x - x[i]; f->dz = f->z - z[i];
+        d = sqrtf(f->dx * f->dx + f->dz * f->dz);
+        if (d > ARENA_STEP_MOST) { f->dx *= ARENA_STEP_MOST / d; f->dz *= ARENA_STEP_MOST / d; f->x = x[i] + f->dx; f->z = z[i] + f->dz; }
+        f->turn = arena_grip_near(f->yaw - yaw);
+        if (f->turn > 0.9f) f->turn = 0.9f;
+        if (f->turn < -0.9f) f->turn = -0.9f;
+        f->yaw = yaw + f->turn;
+    }
+}
+
 /* Hip height above the ankles' resting height: lowest as the weight passes over each foot. */
 static inline float arena_gait_hip(const ArenaGaitParams *g, float phase)
 {
