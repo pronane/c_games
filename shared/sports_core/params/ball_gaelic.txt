@@ -3,8 +3,8 @@
 # S2 was decided on 2026-11-29: real air and a bounce. Everything below is
 # documented in BALL_PHYSICS.md - the short version is that Cd 0.20 is the
 # middle of the range a kicked size-5 ball's drag coefficient actually sees
-# (about 0.25 below 12 m/s, about 0.15 at 25 m/s), and e = 0.5 on grass means a
-# ball dropped on the turf comes back to a quarter of its height.
+# (about 0.25 below 12 m/s, about 0.15 at 25 m/s), and e = 0.58 on grass means a
+# ball dropped on the turf comes back to a third of its height.
 #
 # The ball this replaced - no drag, no bounce - is params/ball_gaelic_vacuum.txt.
 # It is kept because two different claims were being made with one file: that the
@@ -25,8 +25,8 @@ magnus = 6
 magnus_speed_gain = 0
 magnus_altitude_min = 0
 spin_decay = 0.35
-roll_drag = 1.8
-restitution_grass = 0.5
+roll_drag = 0.8
+restitution_grass = 0.58
 restitution_hard = 0.65
 friction_grass = 0.7
 friction_hard = 0.86
