@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build public/assets/afl_player.glb from the five footballers stored in Sprite Forge.
+"""Build public/assets/afl_player.glb from the ten footballers stored in Sprite Forge.
 
-The heroes (sprite_forge/library_owned/src/meshy/hero/gaelic/v0..v4: generated, fictional, sleeveless) are fitted to
+The heroes (sprite_forge/library_owned/src/meshy/hero: gaelic/v0..v4 and aussie/v5..v9, generated, fictional) are fitted to
 the 52-joint skeleton the game already uses, so every clip, contact time and motion sidecar stays valid; only what is
 drawn changes.  The generic work is in sprite_forge/sforge/herofit.py.  Skeleton and clips are copied from --base.
 
@@ -33,11 +33,12 @@ sys.path.insert(0, str(SF))
 from sforge import gamemesh as GM  # noqa: E402
 from sforge import gltfread as GR  # noqa: E402
 from sforge import herofit as HF  # noqa: E402
-from sforge.bindconform import minrot  # noqa: E402
 
-HEROES = SF / "library_owned" / "src" / "meshy" / "hero" / "gaelic"
+HEROES = SF / "library_owned" / "src" / "meshy" / "hero"
+# the first five are shared with Gaelic football; the others were made for this game, sleeveless from the start
+LOOKS = [("gaelic", v) for v in range(5)] + [("aussie", v) for v in range(5, 10)]
 OUT = GAME / "public" / "assets" / "afl_player.glb"
-N_HEROES = 5
+N_HEROES = len(LOOKS)
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 
 # level -> skin, jersey, shorts, socks, boots triangles, skin texture size
@@ -70,7 +71,8 @@ def herofit_bind(heads):
     return b
 
 
-SOCK_TOP = (0.455, 0.30, 0.44, 0.47, 0.32)               # some pull their socks up, some do not
+SOCK_TOP = (0.455, 0.30, 0.44, 0.47, 0.32, 0.46, 0.33, 0.45, 0.31, 0.44)               # some pull their socks up, some do not
+SHORTS_HEM = {5: 0.825, 7: 0.79}                         # these two wear white tights under their shorts: bare legs instead
 
 
 def cut_guernsey(h, v):
@@ -83,12 +85,18 @@ def cut_guernsey(h, v):
     arm = HF._smooth(h.F, n, sum(w[k] for k in w if any(t in k for t in ("Arm", "Hand"))), 12)
     turn = np.arctan2(x - neck[0], z - neck[2])               # 0 at the front, +-pi at the back
     rim = neck[1] + 0.052 - 0.066 * np.clip(np.cos(turn), 0, 1) ** 1.5
-    top = np.minimum((0.40 - arm) * 0.35, HF._smooth(h.F, n, rim - y, 4))
+    if LOOKS[v][0] == "aussie":                               # their collars stand higher at the back
+        rim = rim + 0.034 * np.clip(-np.cos(turn), 0, 1) ** 0.5
+    # the shoulders are nearly level next to the neck, so height alone gives a ragged edge there: count distance out too
+    out = np.hypot(x - neck[0], (z - neck[2]) * 0.9)
+    line = 0.75 * (rim - y) + 0.5 * (out - 0.10)
+    top = np.minimum((0.40 - HF._smooth(h.F, n, arm, 12)) * 0.35, HF._smooth(h.F, n, line, 6))
     # the shorts end where their cloth does: the lowest point of the wide part of the thigh
     r, g, b = h.RGB.T
     cloth = ((np.abs(g - b) < 0.06) & (np.abs(r - g) < 0.10) & (h.RGB.max(1) > 0.5)) | ((r > 0.55) & (np.abs(g - b) < 0.08) & (r - g > 0.12))
     leg = (y > 0.62) & (y < 0.82) & (arm < 0.2)
     hem = np.percentile(y[leg & cloth], 0.5) if (leg & cloth).sum() > 50 else 0.725
+    hem = max(hem, SHORTS_HEM.get(v, 0))
     kit = np.minimum(top, y - hem)
     st = {"V": h.V, "N": h.N, "RGB": h.RGB, "W": h.W, "F": h.F, "TUV": h.tri_uv, "L": np.zeros(len(h.F), int),
           "waist": y - (hip[1] - 0.035), "sock": SOCK_TOP[v] - y, "boot": 0.118 - y, "fields": ("waist", "sock", "boot")}
@@ -107,11 +115,12 @@ def cut_guernsey(h, v):
     return st
 
 
-def paint_skin(h, st):
+def paint_skin(h, st, white_kit=False, back=0.0):
     """Armbands, wristbands, knee bands and sleeves left on what is now bare skin take the player's own skin colour."""
     size = h.image.shape[0]
     c = st["V"][st["F"]].mean(1)
-    body = (st["L"] == HF.SKIN) & (c[:, 1] < h.heads["Neck"][1] + 0.075)
+    body = (st["L"] == HF.SKIN) & ((c[:, 1] < h.heads["Neck"][1] + 0.075) | (
+        (c[:, 1] < h.heads["Neck"][1] + back) & (c[:, 2] < h.heads["Neck"][2] + 0.04)))
     nape = np.zeros((size, size), np.uint8)                   # above that only red collar, never hair
     for t in np.round((st["TUV"][(st["L"] == HF.SKIN) & (c[:, 1] < h.heads["Neck"][1] + 0.14)] % 1.0) * size * 16).astype(np.int32):
         cv2.fillConvexPoly(nape, t, 255, shift=4)
@@ -132,6 +141,8 @@ def paint_skin(h, st):
     level = lum / float(ref @ [0.3, 0.59, 0.11])
     bad = mask & ((off > 0.17) | (level > 1.55) | (level < 0.35))
     red = (nape > 0) & (img[..., 0] - img[..., 1] > 0.35) & (np.abs(img[..., 1] - img[..., 2]) < 0.10)
+    if white_kit:                                             # the last of a white collar on the neck
+        red |= (nape > 0) & (img.min(2) > 0.62) & (np.ptp(img, axis=2) < 0.14)
     bad, mask = bad | red, mask | (cv2.dilate(red.astype(np.uint8), np.ones((31, 31), np.uint8)) > 0)
     bad = cv2.morphologyEx(bad.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
     a = cv2.GaussianBlur(cv2.dilate(bad, np.ones((13, 13), np.uint8)).astype(np.float32), (0, 0), 5)[..., None] * mask[..., None]
@@ -212,40 +223,6 @@ def shave_sleeves(h):
     h.N = GM.vertex_normals(h.V, h.F)
 
 
-def fit_fingers(P, N, lab, J, heads, s):
-    """Carry each finger, segment by segment, onto the game's finger joints.  -> (V, N, finger weights by joint)"""
-    V, M, W = P.copy(), N.copy(), {}
-    ramp = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))  # noqa: E731
-    for d, f in enumerate(FINGERS):
-        m = np.nonzero(lab == d)[0]
-        if not len(m):
-            continue
-        T = [heads[f"{f}_0{k}_{s}"] for k in (1, 2, 3)]
-        T.append(T[2] + (T[2] - T[1]) * 0.9)
-        S = J[d]
-        axis = (S[3] - S[0]) / np.linalg.norm(S[3] - S[0])
-        t = (P[m] - S[0]) @ axis
-        cuts = [(S[k] - S[0]) @ axis for k in range(3)]
-        on = [np.ones(len(m))] + [ramp((t - c + 0.006) / 0.012) for c in cuts[1:]] + [np.zeros(len(m))]
-        base = ramp((t + 0.012) / 0.024)                      # the knuckle blends into the palm
-        X, Y = np.zeros((len(m), 3)), np.zeros((len(m), 3))
-        for k in range(3):
-            w = (on[k] - on[k + 1])[:, None]
-            a, b = S[k + 1] - S[k], T[k + 1] - T[k]
-            u = a / np.linalg.norm(a)
-            R = minrot(a, b)
-            A = R @ (np.eye(3) + (np.linalg.norm(b) / np.linalg.norm(a) - 1) * np.outer(u, u))
-            X += w * ((P[m] - S[k]) @ A.T + T[k])
-            Y += w * (N[m] @ R.T)
-            full = np.zeros(len(P))
-            full[m] = w[:, 0] * base
-            W[f"{f}_0{k + 1}_{s}"] = full
-        V[m] = P[m] * (1 - base[:, None]) + X * base[:, None]
-        M[m] = N[m] * (1 - base[:, None]) + Y * base[:, None]
-    M /= np.maximum(np.linalg.norm(M, axis=1, keepdims=True), 1e-9)
-    return V, M, W
-
-
 def jersey_uv(V, F, top, hem):
     """Guernsey atlas layout (src/render/guernsey.ts): front panel u 0-.5, back panel u .5-1, both v 0-.5 from the
     shoulder down.  Vertices on the side seams are doubled so each panel keeps its own edge."""
@@ -277,13 +254,15 @@ def _centre_line(V):
 
 
 def build_hero(v, names, heads):
-    h = HF.load_hero(str(HEROES / f"v{v}" / "rigged.glb"))
-    shave_sleeves(h)
+    sport = LOOKS[v][0]
+    h = HF.load_hero(str(HEROES / sport / f"v{v}" / "rigged.glb"))
+    if sport == "gaelic":
+        shave_sleeves(h)
     st = cut_guernsey(h, v)
-    paint_skin(h, st)
+    paint_skin(h, st, sport == "aussie", 0.105 if v == 5 else 0.0)  # v5 has a dark collar
     black_boots(h, st)
     bind = herofit_bind(heads)
-    pose = HF.Conform(h, st, bind)
+    pose = HF.Conform(h, st, bind, natural_neck=True)
     hi = {b: i for i, b in enumerate(h.bones)}
     ix = {n: i for i, n in enumerate(names)}
     # tell the fingers apart once, on the full surface: the lower levels have too few hand vertices to do it
@@ -301,12 +280,9 @@ def build_hero(v, names, heads):
         d /= np.linalg.norm(d)
         normal = HF.palm_normal(fV, inh, wrist, d, np.array([x, 0, 0.2]))
         lab, J = HF.find_fingers(fV, fF, inh, wrist, d, normal, np.array([0, 0, 1.0]))
-        # turn the open hand onto the game's hand before the fingers: knuckles to knuckles
-        src = np.stack([J[k, 0] for k in range(1, 5)]) - wrist
-        dst = np.stack([heads[f"{f}_01_{s}"] for f in FINGERS[1:]]) - wrist
-        U, _, Vt = np.linalg.svd(src.T @ dst)
-        R = (U @ np.diag([1, 1, np.sign(np.linalg.det(U @ Vt))]) @ Vt).T
-        hands[s] = (S, wrist, lab, (J - wrist) @ R.T + wrist, R)
+        T = np.array([[heads[f"{f}_0{k}_{s}"] for k in (1, 2, 3)] for f in FINGERS])
+        nV, _, nW = HF.natural_hand(fV, fV, lab, J, wrist, d, normal, np.array([0, 0, 1.0]), T, fF, soften=6)
+        hands[s] = (S, nV - fV, nW)
     levels = []
     for tris, res in LEVELS:
         parts = [HF.reduce_region(st, r, n, 0.55 if r == HF.SKIN else None) for r, n in zip(REGIONS, tris)]
@@ -316,12 +292,15 @@ def build_hero(v, names, heads):
             p.V, p.N = pose(p.V, p.N, p.W)
         skin = parts[0]
         fw = {}
-        for s, (S, wrist, lab, J, R) in hands.items():
+        for s, (S, move, more) in hands.items():              # worked out on the full surface, read off at every level
             w = (skin.W[:, hi[S + "Hand"]] + skin.W[:, hi[S + "HandMiddle4"]])[:, None]
-            skin.V = skin.V * (1 - w) + ((skin.V - wrist) @ R.T + wrist) * w
-            skin.N = skin.N * (1 - w) + (skin.N @ R.T) * w
-            skin.V, skin.N, more = fit_fingers(skin.V, skin.N, lab[of], J, heads, s)
-            fw.update({k: (q, "hand_" + s) for k, q in more.items()})
+            skin.V = skin.V + move[of] * w
+            fw.update({f"{FINGERS[k]}_0{i + 1}_{s}": (q[of], "hand_" + s) for (k, i), q in more.items()})
+        turned = (skin.W[:, [hi[S + b] for S in ("Left", "Right") for b in ("Hand", "HandMiddle4")]].sum(1) > 0.05)
+        # points doubled along texture seams must share one normal, or the seams show as creases
+        same = np.unique(np.round(skin.V, 5), axis=0, return_inverse=True)[1].ravel()
+        first = np.unique(same, return_index=True)[1]
+        skin.N[turned] = GM.vertex_normals(skin.V[first], same[skin.F])[same][turned]
         for p in parts:
             G = np.zeros((len(p.V), len(names)))
             for b, i in hi.items():
@@ -348,6 +327,18 @@ def pack_weights(W):
     return top.astype(np.uint8), q.astype(np.uint8)
 
 
+def small_normals(N):
+    """KHR_mesh_quantization: a normal in four bytes, not twelve.  Under half a degree out."""
+    return np.c_[(N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9) * 127).round(), np.zeros(len(N))].astype(np.int8)
+
+
+def small_uv(UV):
+    """Texture coordinates in four bytes, a sixteenth of a pixel out at most, where they stay inside the picture."""
+    if UV.min() < 0 or UV.max() > 1:
+        return UV.astype(np.float32), "VEC2", 34962
+    return (UV * 65535).round().astype(np.uint16), "VEC2", 34962, True
+
+
 class Glb:
     def __init__(self):
         self.bin, self.views, self.acc = bytearray(), [], []
@@ -362,8 +353,10 @@ class Glb:
         return len(self.views) - 1
 
     def add(self, a, kind, target=None, norm=False, bounds=False):
-        ct = {"float32": 5126, "uint8": 5121, "uint16": 5123}[a.dtype.name]
+        ct = {"float32": 5126, "uint8": 5121, "uint16": 5123, "int8": 5120}[a.dtype.name]
         o = {"bufferView": self.view(a.tobytes(), target), "componentType": ct, "count": len(a), "type": kind}
+        if kind == "VEC3" and a.dtype == np.int8:             # vertices start on four bytes: the fourth is padding
+            self.views[o["bufferView"]]["byteStride"] = 4
         if norm:
             o["normalized"] = True
         if bounds:
@@ -374,8 +367,8 @@ class Glb:
     def prim(self, V, N, UV, W, F, mat, C=None):
         assert len(V) < 65536
         J, Q = pack_weights(W)
-        at = {"POSITION": self.add(V.astype(np.float32), "VEC3", 34962, bounds=True), "NORMAL": self.add(N.astype(np.float32), "VEC3", 34962),
-              "TEXCOORD_0": self.add(UV.astype(np.float32), "VEC2", 34962), "JOINTS_0": self.add(J, "VEC4", 34962),
+        at = {"POSITION": self.add(V.astype(np.float32), "VEC3", 34962, bounds=True), "NORMAL": self.add(small_normals(N), "VEC3", 34962, norm=True),
+              "TEXCOORD_0": self.add(*small_uv(UV)), "JOINTS_0": self.add(J, "VEC4", 34962),
               "WEIGHTS_0": self.add(Q, "VEC4", 34962, norm=True)}
         if C is not None:                                     # fold shading, read by three as a linear multiplier
             rgba = np.c_[np.repeat(np.clip(C, 0, 1)[:, None], 3, 1), np.ones(len(C))]
@@ -429,7 +422,7 @@ def main():
             textures.append({"source": len(images) - 1})
             skin_mat = len(materials)
             t = {"baseColorTexture": {"index": len(textures) - 1}}
-            materials += [{"name": f"skin_v{v}{tag}", "extras": {"source": f"meshy/hero/gaelic/v{v}"}, "pbrMetallicRoughness": dict(pbr(0.62), **t)},
+            materials += [{"name": f"skin_v{v}{tag}", "extras": {"source": f"meshy/hero/{LOOKS[v][0]}/v{v}"}, "pbrMetallicRoughness": dict(pbr(0.62), **t)},
                           {"name": f"boots_v{v}{tag}", "pbrMetallicRoughness": dict(pbr(0.5), **t)}]
             tri = 0
             for p in parts:
@@ -454,11 +447,12 @@ def main():
     anims = [{"name": an["name"], "samplers": [dict(s, input=copy(s["input"]), output=copy(s["output"])) for s in an["samplers"]],
               "channels": [dict(c, target=dict(c["target"], node=ren[c["target"]["node"]])) for c in an["channels"]]} for an in old["animations"]]
     doc = {"asset": {"version": "2.0", "generator": "aussies_rules_3d/tools/build_sforge_players.py",
-                     "extras": {"licence": "LicenseRef-Owned-Meshy", "heroes": [f"gaelic/v{v}" for v in range(a.heroes)],
+                     "extras": {"licence": "LicenseRef-Owned-Meshy", "heroes": ["%s/v%d" % LOOKS[v] for v in range(a.heroes)],
                                 "ai_generated_not_scan": True, "no_real_likeness": True}},
            "scene": 0, "scenes": [{"name": "Root Scene", "nodes": roots}], "nodes": nodes, "meshes": meshes, "skins": [skin],
            "materials": materials, "images": images, "textures": textures, "accessors": g.acc, "bufferViews": g.views, "animations": anims}
     g.bin += b"\0" * (-len(g.bin) % 4)
+    doc["extensionsUsed"] = doc["extensionsRequired"] = ["KHR_mesh_quantization"]
     doc["buffers"] = [{"byteLength": len(g.bin)}]
     js = json.dumps(doc, separators=(",", ":")).encode()
     js += b" " * (-len(js) % 4)
