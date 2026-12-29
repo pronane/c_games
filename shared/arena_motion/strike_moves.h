@@ -49,8 +49,8 @@ static const ArenaKey ARENA_KICK_HAND[] = {
 
 /* The other arm: up and out in front, wide and a little down at the strike, and up again to meet the boot. */
 static const ArenaKey ARENA_KICK_ARM[] = {
-    { -0.36f, -0.28f, 0.38f, 0.48f }, { -0.27f, -0.54f, 0.58f, 0.44f }, { -0.15f, -0.78f, 0.52f, 0.28f },
-    { -0.04f, -0.8f, 0.45f, 0.19f }, { 0.05f, -0.79f, 0.46f, 0.17f }, { 0.16f, -0.68f, 0.57f, 0.24f },
+    { -0.36f, -0.28f, 0.38f, 0.48f }, { -0.27f, -0.54f, 0.58f, 0.44f }, { -0.15f, -0.78f, 0.52f, 0.08f },
+    { -0.04f, -0.8f, 0.45f, 0.0f }, { 0.05f, -0.79f, 0.46f, 0.01f }, { 0.16f, -0.68f, 0.57f, 0.16f },
     { 0.28f, -0.5f, 0.54f, 0.28f }, { 0.52f, -0.28f, -0.06f, 0.08f },
 };
 
@@ -79,9 +79,9 @@ static const ArenaKey ARENA_FREE_HAND[] = {
 
 /* The other arm stays long: up and out in front as he lets go, wide and a little down at the strike, and up above the boot as the leg comes round. */
 static const ArenaKey ARENA_FREE_ARM[] = {
-    { -0.7f, -0.17f, 0.04f, 0.4f }, { -0.58f, -0.34f, 0.42f, 0.54f }, { -0.46f, -0.58f, 0.68f, 0.52f },
-    { -0.34f, -0.76f, 0.64f, 0.42f }, { -0.22f, -0.82f, 0.56f, 0.32f }, { -0.08f, -0.82f, 0.48f, 0.23f },
-    { 0.03f, -0.81f, 0.48f, 0.2f }, { 0.12f, -0.78f, 0.56f, 0.24f }, { 0.2f, -0.63f, 0.7f, 0.28f },
+    { -0.7f, -0.17f, 0.04f, 0.4f }, { -0.58f, -0.34f, 0.42f, 0.54f }, { -0.46f, -0.6f, 0.68f, 0.38f },
+    { -0.34f, -0.78f, 0.64f, 0.2f }, { -0.22f, -0.82f, 0.56f, 0.06f }, { -0.08f, -0.82f, 0.48f, 0.0f },
+    { 0.03f, -0.81f, 0.48f, 0.02f }, { 0.12f, -0.78f, 0.56f, 0.12f }, { 0.2f, -0.63f, 0.7f, 0.28f },
     { 0.3f, -0.56f, 0.7f, 0.28f }, { 0.42f, -0.44f, 0.32f, 0.28f }, { 0.56f, -0.28f, -0.06f, 0.08f },
 };
 
