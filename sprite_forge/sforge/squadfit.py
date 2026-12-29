@@ -277,6 +277,25 @@ def _under(over, d, depth, inset=0.006):
     return HF.Part(over.region, over.V[u] - over.N[u] * inset * k, over.N[u], f, over.W[u], over.RGB[u], d[u])
 
 
+def _keep_under(skin, shirt, nape, tuck=0.003):
+    """Round the collar his skin goes where the shirt beside it goes, and sits just inside it, so a raised shoulder does not
+    bring it through the cloth.  It is his own again a few centimetres up his neck."""
+    from scipy.spatial import cKDTree
+    d, i = cKDTree(shirt.V).query(skin.V, k=4)
+    near = 1 / (d + 1e-4) ** 2
+    near /= near.sum(1, keepdims=True)
+    y, x = skin.V[:, 1], np.abs(skin.V[:, 0])
+    g = (1 - _ramp((d[:, 0] - 0.012) / 0.040)) * _ramp((y - (nape - 0.22)) / 0.06) * (1 - _ramp((x - 0.16) / 0.05))
+    out = ((skin.V - shirt.V[i[:, 0]]) * shirt.N[i[:, 0]]).sum(1)          # + is outside the cloth
+    covered = (d[:, 0] < 0.030) & (out < 0.001)
+    g = np.maximum(g, covered * _ramp((y - (nape - 0.40)) / 0.06))           # and all that is under it, armpits too
+    skin.W = skin.W * (1 - g[:, None]) + (shirt.W[i] * near[:, :, None]).sum(1) * g[:, None]
+    np.put_along_axis(skin.W, np.argsort(-skin.W, 1)[:, 4:], 0, 1)
+    skin.W /= skin.W.sum(1, keepdims=True)
+    N = (shirt.N[i] * near[:, :, None]).sum(1)
+    skin.V = skin.V - N * (np.clip(tuck + out, 0, None) * g * covered)[:, None]
+
+
 def _join(p, q):
     for k in ("V", "N", "W", "RGB", "edge", "UV"):
         a, b = getattr(p, k), getattr(q, k)
@@ -288,6 +307,9 @@ def _join(p, q):
 def _ramp(x):
     x = np.clip(x, 0, 1)
     return x * x * (3 - 2 * x)
+
+
+SMOOTH = 30             # passes: the shirt gives a little all the way from his neck to his shoulder, not all at one line
 
 
 def shoulders(V, W, F, names, rest):
@@ -344,7 +366,7 @@ def shoulders(V, W, F, names, rest):
     e = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1), axis=0)
     e = e[e[:, 0] != e[:, 1]]
     links = np.bincount(e.ravel(), minlength=n)[:, None]
-    for _ in range(6):
+    for _ in range(SMOOTH):
         Q = np.zeros_like(A)
         np.add.at(Q, e[:, 0], A[e[:, 1]])
         np.add.at(Q, e[:, 1], A[e[:, 0]])
@@ -428,6 +450,7 @@ def fit_player(folder, rig: Rig, fit: Fit = Fit()):
     rest = np.array([rig.heads[k] for k in rig.names])
     for p in (skin, jersey):
         p.W = shoulders(p.V, p.W, p.F, rig.names, rest)
+    _keep_under(skin, jersey, rig.heads["neck_01"][1])
     return {"parts": {PART[r]: P[r] for r in REGIONS}, "shade": {PART[r]: s for r, s in shade.items()}, "skin": tex}
 
 

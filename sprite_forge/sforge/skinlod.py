@@ -8,7 +8,7 @@ Openings and UV seams are locked (a hem or a texture seam never moves), and a co
 sliver a triangle is refused.
 
     from sforge import skinlod as SL
-    lods = SL.worn_levels(parts)               # {"body": [lod1, lod2], "jersey": [...], ...}; lod_parts: without the tucking
+    lods = SL.lod_parts(parts)                 # {"body": [lod1, lod2], "jersey": [...], ...}
     SL.simplify(part, .5)                      # one part to half its triangles
 
 `LOD_PLAN` says which parts drop out at which level (eyelashes and brows vanish long before the body
@@ -30,9 +30,6 @@ LOD_PLAN = {
     # (optional layers - a keeper's base layer and gloves - never hide the skin: outfield players show it)
     "under": {"body": ("jersey", "shorts", "socks", "boots"), "jersey": ("shorts",),
               "socks": ("boots",), "sleeves": ("gloves",)},
-    # whose hidden faces are cut.  Not the shirt's tail nor the sock's foot: cutting them left holes above the waistband and a gap over
-    # the boot, for a few dozen triangles (arena-fc, 29 Dec 2026).  They are tucked under instead
-    "cut": ("body", "sleeves"),
     "drop": {2: ("lashes", "brows", "beardshell1")},
     # hair cards (#546) are thinned by whole cards, never decimated: share of cards per level.  At LOD2 a style
     # with a base shell shows the base alone; a buzz cut (no base) keeps a quarter of its flecks
@@ -40,7 +37,7 @@ LOD_PLAN = {
     "cards_no_base": (0.5, 0.25),
     "keep_full": ("eyes",),
     # the shirt is what the camera sees most: it keeps more of its shape than the ratio says
-    "min_ratio": {"jersey": (0.5, 0.35), "shorts": (0.65, 0.6), "socks": (0.8, 0.5)},
+    "min_ratio": {"jersey": (0.5, 0.35), "shorts": (0.5, 0.35)},
     # skin this close to an opening of the layer above keeps full detail (unless the opening is loose, below)
     "keep_near_opening": .05,
     "loose_legs": ("shorts",),  # garments whose leg openings hang loose: no detail band under their hems
@@ -262,14 +259,6 @@ def thin_cards(p: Part, share, seed=3):
                 image=p.image, UV2=None if p.UV2 is None else p.UV2[used])
 
 
-def _one_normal(V, N):
-    """Unit normals shared by the vertices that sit in one place."""
-    w = np.unique(np.round(np.asarray(V, np.float64) / 1e-5).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1)
-    s = np.zeros((w.max() + 1, 3))
-    np.add.at(s, w, np.asarray(N, np.float64))
-    return s[w] / np.maximum(np.linalg.norm(s[w], axis=1, keepdims=True), 1e-9)
-
-
 def lod_parts(parts, plan=None, log=lambda *a: None):
     """{name: Part} of one identity -> {name: [lod1, lod2, ...]} (a part dropped from a level has None)."""
     plan = plan or LOD_PLAN
@@ -282,8 +271,6 @@ def lod_parts(parts, plan=None, log=lambda *a: None):
             continue
         outers = [parts[o] for o in plan.get("under", {}).get(name, ()) if o in parts]
         keep = None
-        if outers and name not in plan.get("cut", (name,)):
-            outers = []
         if outers:
             n0 = len(p.F)
             p = cull_covered(p, outers)
@@ -314,188 +301,12 @@ def lod_parts(parts, plan=None, log=lambda *a: None):
                 q = simplify(p, r, keep=keep)
                 off = plan.get("inflate", {}).get(name)
                 if off:
-                    n = _one_normal(q.V, q.N)                         # (or it opens along its texture seams)
+                    n = q.N / np.maximum(np.linalg.norm(q.N, axis=1, keepdims=True), 1e-9)
                     q = Part(q.name, q.V + n * off[k - 1], q.N, q.UV, q.J, q.W, q.F, material=q.material, UV2=q.UV2)
                 levels.append(q)
         out[name] = levels
         log("  lod %-10s %6d -> %s" % (name, len(p.F), " / ".join("-" if q is None else str(len(q.F)) for q in levels)))
     return out
-
-
-def _closest(P, V, F, near=24):
-    """The nearest point of a mesh to each point: (point, face, on an open edge).  Exact among the `near` faces whose centres are
-    nearest for their size."""
-    from scipy.spatial import cKDTree
-    A, B, C = (V[F[:, i]] for i in range(3))
-    k = min(near, len(F))
-    cen = cKDTree((A + B + C) / 3).query(P, k=k)[1].reshape(len(P), -1)
-    vert = cKDTree(V[np.unique(F)]).query(P)[1]                       # and the faces round the nearest corner
-    used = np.unique(F)
-    fan = [[] for _ in range(len(V))]
-    for i, t in enumerate(F):
-        for c in t:
-            fan[c].append(i)
-    m = max(len(x) for x in fan)
-    fans = np.array([(x + [x[0] if x else 0] * m)[:m] for x in fan])[used[vert]]
-    cand = np.concatenate([cen, fans], 1)
-    a, b, c, p = A[cand], B[cand], C[cand], P[:, None]
-    ab, ac, ap = b - a, c - a, p - a
-    dot = lambda x, y: (x * y).sum(-1)  # noqa: E731
-    d00, d01, d11, d20, d21 = dot(ab, ab), dot(ab, ac), dot(ac, ac), dot(ap, ab), dot(ap, ac)
-    den = np.maximum(d00 * d11 - d01 * d01, 1e-18)
-    v, w = (d11 * d20 - d01 * d21) / den, (d00 * d21 - d01 * d20) / den
-    best = a + ab * v[..., None] + ac * w[..., None]
-    out = (v < 0) | (w < 0) | (v + w > 1)
-    edge = np.full(v.shape, -1)
-    dist = np.where(out, np.inf, dot(best - p, best - p))
-    for i, (s, e) in enumerate(((a, b), (b, c), (c, a))):
-        se = e - s
-        t = np.clip(dot(p - s, se) / np.maximum(dot(se, se), 1e-18), 0, 1)
-        q = s + se * t[..., None]
-        dd = dot(q - p, q - p)
-        nearer = out & (dd < dist)
-        best, dist, edge = np.where(nearer[..., None], q, best), np.where(nearer, dd, dist), np.where(nearer, i, edge)
-    j = dist.argmin(1)
-    r = np.arange(len(P))
-    # is that edge an opening?  (joined by position: a texture seam is not one)
-    weld = np.unique(np.round(V / 1e-5).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1)[F]
-    E = np.sort(np.stack([weld[:, [0, 1]], weld[:, [1, 2]], weld[:, [2, 0]]], 1).reshape(-1, 2), axis=1)
-    _, inv, cnt = np.unique(E, axis=0, return_inverse=True, return_counts=True)
-    open_ = (cnt[inv.reshape(-1)] == 1).reshape(-1, 3)
-    f, e = cand[r, j], edge[r, j]
-    return best[r, j], f, (e >= 0) & open_[f, np.maximum(e, 0)]
-
-
-def _face_normals(V, F):
-    n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
-    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-
-
-def _around(P, V, F):
-    """How far a mesh closes round each point: 1 well inside, 0 outside, about a half in the plane of an opening (the solid angle it
-    fills).  An elbow beside the shirt is not in the shirt, however near its cloth is."""
-    T3 = V[F]
-    w = np.zeros(len(P))
-    for s in range(0, len(P), 256):
-        a, b, c = (T3[None, :, i] - P[s:s + 256, None] for i in range(3))
-        la, lb, lc = (np.linalg.norm(x, axis=-1) for x in (a, b, c))
-        num = (a * np.cross(b, c)).sum(-1)
-        den = la * lb * lc + (a * b).sum(-1) * lc + (b * c).sum(-1) * la + (c * a).sum(-1) * lb
-        w[s:s + 256] = (2 * np.arctan2(num, den)).sum(1) / (4 * np.pi)
-    return np.abs(w)
-
-
-def tuck(inner: Part, full, coarse, margin=.004, reach=.05, passes=3) -> Part:
-    """Whatever of `inner` lay under a garment at full detail (`full`) goes back under the coarse one (`coarse`, the same garments at
-    this level), `margin` m behind its flat faces.  A calf is round and a far level's sock has flat sides: without this the skin came
-    through them (arena-fc, 28 Dec 2026: 2 % of the sock's pixels).  What was in the open stays exactly where it was."""
-    if inner is None or not len(inner.F):
-        return inner
-    V = np.array(inner.V, np.float64)
-    used = np.unique(inner.F)
-    for f, c in zip(full, coarse):
-        if f is None or c is None:
-            continue
-        lo, hi = f.V.min(0) - reach, f.V.max(0) + reach
-        ix = used[((V[used] > lo) & (V[used] < hi)).all(1)]
-        if not len(ix):
-            continue
-        fv, cv = np.asarray(f.V, np.float64), np.asarray(c.V, np.float64)
-        q, t, brim = _closest(np.asarray(inner.V, np.float64)[ix], fv, f.F)
-        d = np.asarray(inner.V, np.float64)[ix] - q
-        ix = ix[~brim & ((d ** 2).sum(1) < reach ** 2)]                    # near it, not beyond its edge
-        ix = ix[_around(np.asarray(inner.V, np.float64)[ix], fv, f.F) > .45] if len(ix) else ix
-        if not len(ix):
-            continue
-        cn = _face_normals(cv, c.F)
-        for _ in range(passes):
-            q, t, brim = _closest(V[ix], cv, c.F)
-            s = ((V[ix] - q) * cn[t]).sum(1)
-            out = (s > -margin) & (((V[ix] - q) ** 2).sum(1) < reach ** 2)
-            if not out.any():
-                break
-            V[ix[out]] -= cn[t[out]] * (s[out] + margin)[:, None]
-    return Part(inner.name, V.astype(np.asarray(inner.V).dtype), inner.N, inner.UV, inner.J, inner.W, inner.F, material=inner.material,
-                image=getattr(inner, "image", None), UV2=getattr(inner, "UV2", None))
-
-
-def compact(p: Part, degrees=15.) -> Part:
-    """The same faces on fewer vertices: unused ones dropped, and copies in one place with one UV and the same bones merged when their
-    normals are within `degrees` of the first's (a browser file: half of an eye's vertices and a quarter of a far boot's were waste)."""
-    cols = [np.round(np.asarray(p.V, float) / 1e-6), np.round(np.asarray(p.UV, float) / 1e-6), np.asarray(p.J, float), np.round(np.asarray(p.W, float) * 255)]
-    if getattr(p, "UV2", None) is not None:
-        cols.append(np.round(np.asarray(p.UV2, float) / 1e-6))
-    N = np.asarray(p.N, float) / np.maximum(np.linalg.norm(p.N, axis=1, keepdims=True), 1e-9)
-    same, first = {}, np.arange(len(p.V))
-    keys = np.concatenate(cols, 1)
-    for i in np.unique(p.F):
-        heads = same.setdefault(keys[i].tobytes(), [])
-        hit = next((h for h in heads if N[h] @ N[i] > np.cos(np.radians(degrees))), None)
-        if hit is None:
-            heads.append(i)
-        else:
-            first[i] = hit
-    F = first[p.F]
-    use = np.unique(F)
-    remap = np.zeros(len(p.V), np.int64)
-    remap[use] = np.arange(len(use))
-    pick = lambda A: None if A is None else np.asarray(A)[use]  # noqa: E731
-    return Part(p.name, pick(p.V), pick(p.N), pick(p.UV), pick(p.J), pick(p.W), remap[F], material=p.material, image=getattr(p, "image", None),
-                UV2=pick(getattr(p, "UV2", None)))
-
-
-def shed(inner: Part, full, near=.03, loose=.05) -> Part:
-    """A far level without the faces that lie wholly under garments (`full`: at full detail, before `tuck`), more than `near` m from
-    where they can be seen: past a garment's edge, or up a loose sleeve or leg (`loose` m then)."""
-    P = np.asarray(inner.V, np.float64)
-    used = np.unique(inner.F)
-    hid = np.zeros(len(P), bool)
-    for g in full:
-        lo, hi = g.V.min(0), g.V.max(0)
-        ix = used[((P[used] > lo) & (P[used] < hi)).all(1)]
-        if not len(ix):
-            continue
-        gv = np.asarray(g.V, np.float64)
-        q, t, brim = _closest(P[ix], gv, g.F)
-        d = P[ix] - q
-        under = ~brim & ((d ** 2).sum(1) < .06 ** 2) & (_around(P[ix], gv, g.F) > .45)
-        rim = gv[_boundary(gv, g.F)]
-        if len(rim):
-            from scipy.spatial import cKDTree
-            wide = any(str(g.name).endswith(n) for n in LOD_PLAN["loose_legs"] + ("jersey",))
-            under &= cKDTree(rim).query(P[ix])[0] > (loose if wide else near)
-        hid[ix] |= under
-    F = inner.F[~hid[inner.F].all(1)]
-    use = np.unique(F)
-    remap = -np.ones(len(P), np.int64)
-    remap[use] = np.arange(len(use))
-    pick = lambda A: None if A is None else np.asarray(A)[use]  # noqa: E731
-    return Part(inner.name, pick(inner.V), pick(inner.N), pick(inner.UV), pick(inner.J), pick(inner.W), remap[F], material=inner.material,
-                image=getattr(inner, "image", None), UV2=pick(getattr(inner, "UV2", None)))
-
-
-# the outermost first: the shirt's tail goes under the shorts before the skin goes under both
-TUCK_ORDER = ("socks", "jersey", "body")
-
-
-def tuck_levels(parts, levels, plan=None):
-    """`tuck` for every level of an identity: parts {name: Part} at full detail, levels {name: [lod1, lod2, ...]}, changed in place."""
-    under = (plan or LOD_PLAN).get("under", {})
-    for name in TUCK_ORDER:
-        outs = [o for o in under.get(name, ()) if o in parts and o in levels]
-        if name not in levels or not outs:
-            continue
-        for k, p in enumerate(levels[name]):
-            if p is not None:
-                if name == "body":
-                    p = shed(p, [parts[o] for o in outs], *((.03, .09), (.022, .07))[min(k, 1)])
-                levels[name][k] = tuck(p, [parts[o] for o in outs], [levels[o][k] for o in outs])
-    return levels
-
-
-def worn_levels(parts, plan=None, log=lambda *a: None):
-    """`lod_parts` for a dressed player, with nothing coming through his kit: what a game should ship."""
-    return tuck_levels(parts, lod_parts(parts, plan, log), plan)
 
 
 def deviation(a: Part, b: Part, samples=4000, seed=1):

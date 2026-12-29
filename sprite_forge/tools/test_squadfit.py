@@ -67,6 +67,12 @@ for part in ("body", "jersey"):          # what a raised arm takes with it
     top = (np.abs(np.abs(x.V[:, 0]) - 0.15) < 0.02) & (x.V[:, 1] > 1.46)
     assert not top.any() or collars[top].mean() > 0.4, part + ": the top of the shoulder hangs from the collar bone"
 ok(True, "the chest and neck go with the spine, the shoulder with the collar bone, the sleeve with the arm")
+from scipy.spatial import cKDTree  # noqa: E402
+skin, shirt = q["body"], q["jersey"]
+d, i = cKDTree(shirt.V).query(skin.V)
+by = (d < 0.012) & (skin.V[:, 1] > rig.heads["neck_01"][1] - 0.14) & (np.abs(skin.V[:, 0]) < 0.14)
+apart = np.abs(skin.W[by] - shirt.W[i[by]]).sum(1) / 2
+ok(by.sum() > 40 and np.quantile(apart, 0.95) < 0.12, f"round the collar his skin goes with the shirt ({by.sum()} points, {np.quantile(apart, 0.95):.2f} apart)")
 for s in "lr":
     tip = rig.heads[f"index_03_{s}"]
     own = q["body"].V[q["body"].W[:, ix[f"index_03_{s}"]] > 0.6]

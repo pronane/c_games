@@ -1,6 +1,5 @@
 """One squad GLB from a plan: generated heads on a good body in different builds, and a real collar on every shirt.
 
-    python tools/tuck_levels.py OLD.glb SQUAD.glb          # once, for a squad built before 29 Dec 2026
     python tools/build_faces.py SQUAD.glb OUT.glb --plan game_packs/meshy/squad_soccer.json
 """
 import argparse
@@ -12,7 +11,6 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "tools"))
 from fit_heads import jpg  # noqa: E402
-from tuck_levels import mend  # noqa: E402
 from sforge import builds as B  # noqa: E402
 from sforge import gltfread as G  # noqa: E402
 from sforge import headfit as HF  # noqa: E402
@@ -53,9 +51,6 @@ def main():
         for i, e in enumerate(("", "_lod1", "_lod2")):
             by[pre]["jersey" + e] = NL.collar(full["jersey" + e], old["body"], at["Neck"], nk, ribs[i]); skin = NL.fill_throat(old["body" + e], old["body"], by[pre]["jersey"], at["Neck"]) if e else old["body"]
             by[pre]["body" + e] = NL.hide_skin(skin, by[pre]["jersey"], at["Neck"])
-    # the far levels once more, now that heads, builds and collars have changed what lies under what
-    for pre, ps in by.items():
-        whole = T.read_parts(a.glb, pre); whole.update({k: v for k, v in ps.items() if v is not None}); ps.update(mend(whole, kit=False))
     for pre, ps in by.items():
         for k, v in ps.items():
             if v is not None:

@@ -125,6 +125,7 @@ static void shoulder(void)
         assert(up >= last - 0.004f && up < 0.12f);
         if (a < 0.4f) assert(up < 0.002f);          /* an arm at his side leaves it alone */
         if (a > 1.35f && a < 1.8f) assert(up > 0.06f);      /* level: the joint is up with it, not hanging off his ribs */
+        if (a > 1.35f && a < 1.8f) assert(p[UPPER].translation.z - was[UPPER].translation.z < -0.03f);      /* and drawn back, not out in front of his chest */
         if (a > 2.4f) assert(up > 0.06f);
         assert(arena_v3_distance(p[HAND].translation, was[HAND].translation) < 0.02f);
         assert(close_to(apart(p, UPPER, LOWER), 0.25f, 1e-4f) && close_to(apart(p, LOWER, HAND), 0.26f, 0.02f));
