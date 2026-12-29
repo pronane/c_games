@@ -1449,6 +1449,14 @@ static void palm_it(GameState *game, int team, int player)
     set_event(game, GAME_EVENT_PALMED);
 }
 
+/* A ball led to a man on a run: not past the place he is running to. */
+static void no_further_than_his_run(const GamePlayer *m, float *x, float *z)
+{
+    if (m->dart_time <= 0.0f || distance_squared(m->x, m->z, *x, *z) <= distance_squared(m->x, m->z, m->dart_x, m->dart_z)) return;
+    *x = m->dart_x;
+    *z = m->dart_z;
+}
+
 static void aim_at_him_again(GameState *game, int team, int index)
 {
     GamePlayer *p = &game->players[team][index];
@@ -1461,6 +1469,7 @@ static void aim_at_him_again(GameState *game, int team, int index)
         d = am_hypotf(x - p->x, z - p->z);
         x = clampf(m->x + m->vel_x * kick_flight_time(d) * KICK_LEAD, 4.0f, GAME_PITCH_LENGTH - 4.0f);
         z = clampf(m->z + m->vel_z * kick_flight_time(d) * KICK_LEAD, 4.0f, GAME_PITCH_WIDTH - 4.0f);
+        no_further_than_his_run(m, &x, &z);
         d = am_hypotf(x - p->x, z - p->z);
         if (d < 10.0f || d > 46.0f) return;
         p->release_dx = (x - p->x) / d;
@@ -5797,7 +5806,9 @@ static float defender_ahead(const GameState *game, int team, const GamePlayer *c
  * not to go through at head height and bounce four metres behind him. */
 #define KICK_RACE 0.6f          /* a defender has this share of the receiver's distance to spare, and then */
 #define KICK_SPARE 2.5f         /* these metres more, or the ball is not on */
-#define KICK_LANE 2.5f          /* metres clear of a defender where the ball is low enough to cut out */
+#define KICK_FAR 26.0f          /* metres: past this it hangs longer, */
+#define KICK_FAR_CARE 0.60f     /* and each metre more wants this much more room round him */
+#define KICK_LANE 3.5f          /* metres clear of a defender where the ball is low enough to cut out */
 
 static float kick_pass_speed(float distance) { return 12.0f + distance * 0.30f; }
 
@@ -5862,6 +5873,7 @@ static float kick_missed_by(const GameState *game, int team, float x1, float z1,
 #define KICK_WORTH 3.0f            /* with time on the ball he only kicks it for something this good */
 #define KICK_WAIT 0.8f              /* seconds past his run he will look for a hand-pass first */
 #define KICK_OVER -2.0f             /* this much better than the hand-pass that is on, and he kicks it instead */
+#define KICK_RUNNER 3.0f           /* a man who has made a run for it is worth more */
 #define KICK_UP 1.0f               /* metres up the pitch it has to gain */
 #define ARC_KICK_LIKED 9.0f         /* around the arc, a kick across to the far side is worth this much more than another short one */
 #define HAND_NEAR 7.0f              /* metres: a free man this close gets it from the hand, not a kick over his head */
@@ -5917,10 +5929,7 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
         time = game_action_contact(GAME_ACT_KICK) + kick_flight_time(d);
         x = clampf(mate->x + mate->vel_x * time * KICK_LEAD, 4.0f, GAME_PITCH_LENGTH - 4.0f);
         z = clampf(mate->z + mate->vel_z * time * KICK_LEAD, 4.0f, GAME_PITCH_WIDTH - 4.0f);
-        if (mate->dart_time > 0.0f && distance_squared(mate->x, mate->z, x, z) > distance_squared(mate->x, mate->z, mate->dart_x, mate->dart_z)) {
-            x = mate->dart_x;       /* no further than where his run is taking him */
-            z = mate->dart_z;
-        }
+        no_further_than_his_run(mate, &x, &z);
         d = sqrtf(distance_squared(kx, kz, x, z));
         if (space < KICK_TIGHT && d > 1.0f) {   /* a man tight behind him: into the space in front, for him to come to */
             x -= (x - kx) / d * KICK_FRONT;
@@ -5935,8 +5944,8 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
                           sqrtf(distance_squared(mate->x, mate->z, x, z)) * KICK_RACE;
             lane = kick_lane(game, team, kx, kz, x, z, d);
             score = forward * 0.35f + fminf(fmaxf(space, 2.0f * spare), 12.0f) - d * 0.12f +
-                    (goal < 40.0f ? 3.0f : 0.0f);
-            if (spare > KICK_SPARE && lane > KICK_LANE && kick_missed_by(game, team, kx, kz, x, z, d) > KICK_SAFE && score > foot_score) {
+                    (goal < 40.0f ? 3.0f : 0.0f) + (mate->dart_time > 0.0f && mate->dart_time < DART_LASTS - 0.7f ? KICK_RUNNER : 0.0f);
+            if (spare > KICK_SPARE + KICK_FAR_CARE * fmaxf(d - KICK_FAR, 0.0f) && lane > KICK_LANE && kick_missed_by(game, team, kx, kz, x, z, d) > KICK_SAFE && score > foot_score) {
                 foot_score = score; foot = player; foot_x = x; foot_z = z; foot_d = d;
             }
         }
