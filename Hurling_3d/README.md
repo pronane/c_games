@@ -147,6 +147,10 @@ Player aids only - the CPU, the rules and the physics are unaffected.
 | **Standard** (default = today) | Assisted | on | on | off |
 | **Simulation** | Manual | off | off | off |
 
+No profile makes a shot certain. A point attempt can drift wide, by the same odds as the computer's: about nine in ten
+are between the posts from 20 m, six in ten from 35 m and four in ten from 55 m, and fewer with a man on you. Frees are
+truer. A low, driven shot at goal goes where you aim it.
+
 The auto hook/block duel (Hurling-only) auto-attempts the legal hurley duel
 when a striker winds up in range; the manual tackle button is unchanged. It is
 also available as an additive toggle on the settings screen whatever the

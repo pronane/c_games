@@ -6,8 +6,42 @@
 static int fails;
 #define CHECK(ok, ...) do { if (!(ok)) { fails++; printf("FAIL " __VA_ARGS__); printf("\n"); } } while (0)
 
+/* A man running a bend, braking hard and being knocked: the boot that is down stays put, and nothing jumps. */
+static void grip(void)
+{
+    ArenaFootGrip f = { 0 };
+    float x = 0.0f, z = 0.0f, yaw = 0.0f, phase = 0.0f, wasx = 0.0f, wasz = 0.0f, slip = 0.0f, bare = 0.0f, most = 0.0f, dt = 1.0f / 60.0f, bx = 0.0f, bz = 0.0f, offx = 0.0f, offz = 0.0f, jump = 0.0f, speed = 5.0f;
+    int i, was = 0;
+    for (i = 0; i < 1200; i++) {
+        float moved = i % 200 == 100 ? 0.06f : 0.0f, wx, wz, d;
+        ArenaGaitParams g;
+        ArenaGaitFoot s;
+        speed += fmaxf(-8.0f * dt, fminf(6.0f * dt, (i % 300 < 240 ? 5.0f : 2.0f) - speed));     /* brakes, and away again */
+        yaw += (i % 400 < 200 ? 1.8f : -1.8f) * dt;
+        x += sinf(yaw) * speed * dt + moved; z += cosf(yaw) * speed * dt;
+        g = arena_gait_params(speed, 0.863f);
+        phase = arena_gait_wrap(phase + g.cadence * dt);
+        s = arena_gait_foot(&g, phase);
+        wx = x + sinf(yaw) * s.along * 0.863f + cosf(yaw) * 0.1f; wz = z + cosf(yaw) * s.along * 0.863f - sinf(yaw) * 0.1f;
+        arena_foot_grip(&f, s.down, wx, wz, yaw, 0.20f, dt);
+        d = hypotf(wx + f.dx - wasx, wz + f.dz - wasz);
+        if (s.down && was) { slip += d; bare += hypotf(wx - bx, wz - bz); }
+        jump = fmaxf(jump, hypotf(f.dx - offx, f.dz - offz) - moved);
+        most = fmaxf(most, hypotf(f.dx, f.dz));
+        wasx = wx + f.dx; wasz = wz + f.dz; bx = wx; bz = wz; offx = f.dx; offz = f.dz; was = s.down;
+    }
+    printf("grip: slid %.2f m, %.2f without it; moved at most %.2f m\n", slip, bare, most);
+    CHECK(slip < 0.15f * bare, "a planted boot slides %.2f m of %.2f", slip, bare);
+    CHECK(most <= 0.2001f, "the boot is held %.2f m from the stride", most);
+    CHECK(jump < 0.09f, "the hold jumps %.3f m in a frame", jump);
+    arena_foot_grip(&f, 1, x, z, yaw, 0.20f, dt);
+    arena_foot_grip(&f, 1, x + 30.0f, z, yaw, 0.20f, dt);
+    CHECK(f.dx == 0.0f && f.dz == 0.0f, "a man put somewhere else drags his boot after him");
+}
+
 int main(void)
 {
+    grip();
     const float leg = 0.863f;
     float speed, last_cadence = 0.0f, last_lift = 0.0f;
     for (speed = 1.0f; speed <= 9.01f; speed += 0.25f) {

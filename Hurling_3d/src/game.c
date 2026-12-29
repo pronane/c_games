@@ -36,6 +36,9 @@
 #define MARK_LEAD 0.8f          /* s: how early a marker drops off a man running at goal */
 #define RUN_MOST (AI_SPEED * 1.1f)  /* quick counties and roles run a little over AI_SPEED */
 #define CPU_CARRY_SPEED 7.6f
+#define SHOT_WITHIN 72.0f       /* m from goal: further out than this it is a delivery */
+#define SHOT_NEAR_POSTS 12.0f   /* m from the middle of the goal, where his strike is going */
+#define LOW_SHOT_LIFT 1.5f      /* m/s: under this he is drilling it at goal, and it goes where he puts it */
 #define HANDPASS_HEIGHT 1.1f    /* m: he slaps it in front of his chest */
 #define HANDPASS_SPEED 9.0f     /* m/s off the fist, plus a little with distance */
 #define CUT_OFF_TIME 0.5f
@@ -1934,6 +1937,32 @@ static int assist_valid(const GameState *game, const GamePlayer *from, float dmi
     return d >= dmin && d <= dmax;
 }
 
+static float shot_spread(float distance, float pressure);
+
+/* Metres either side of the middle that a struck free can be pulled. */
+static float free_pull(float distance)
+{
+    return 3.1f + clampf((distance - 25.0f) / 40.0f, 0.0f, 1.0f) * 2.2f;
+}
+
+/* A player's own point attempt can drift as far as a computer player's (asked for by the owner, 28 Dec 2026): more from
+ * further out, and more with a man on him. Turns the aim, for a strike that is on its way to the posts. */
+static void drift_own_shot(GameState *game, int team, const GamePlayer *player, int action, float *aim_x, float *aim_z)
+{
+    float mid = GAME_PITCH_WIDTH * 0.5f, dx = goal_x_of(team) - player->x, dz, at, wide;
+    float d = game_distance_to_goal(team, player->x, player->z);
+    if (!game->tactical_ai || game->shootout_active || d > SHOT_WITHIN || *aim_x * dx <= 0.01f) return;
+    if (action == GAME_ACT_FREE_KICK ? game->restart_type == GAME_RESTART_PENALTY : action != GAME_ACT_KICK) return;
+    at = player->z + *aim_z / *aim_x * dx;
+    if (fabsf(at - mid) > SHOT_NEAR_POSTS) return;      /* a ball up the wing, not a shot */
+    wide = action == GAME_ACT_FREE_KICK ? (frand01(game) * 2.0f - 1.0f) * free_pull(d) :
+           (frand01(game) - 0.5f) * shot_spread(d, nearest_defender_distance(game, team, player->x, player->z));
+    dz = at + gaa_lateral_offset(team, wide) - player->z;
+    d = sqrtf(dx * dx + dz * dz);
+    *aim_x = dx / d;
+    *aim_z = dz / d;
+}
+
 /* Human strike / hand pass from (team, player_idx). */
 static void release_ball_team(GameState *game, int team, int player_idx,
                               float speed, float lift, float curve,
@@ -1943,6 +1972,7 @@ static void release_ball_team(GameState *game, int team, int player_idx,
     float aim_x = player->facing_x;
     float aim_z = player->facing_z;
     float length = sqrtf(aim_x * aim_x + aim_z * aim_z);
+    int to_a_man = 0;
     if (length < 0.001f) { aim_x = team == 0 ? 1.0f : -1.0f; aim_z = 0.0f; }
     else { aim_x /= length; aim_z /= length; }
 
@@ -2002,6 +2032,7 @@ static void release_ball_team(GameState *game, int team, int player_idx,
                is_kick_action(action) && game->restart_type != GAME_RESTART_PENALTY &&
                assist_valid(game, player, 6.0f, 70.0f)) {
         /* v3.2 kick-pass assist: aim at the receiver's run (power stays the player's) */
+        to_a_man = 1;
         GamePlayer *other = &game->players[0][game->assist_target];
         float t = 2.0f * fmaxf(lift, 1.0f) / GAME_BALL_GRAVITY;
         float lead = fminf(other->movement * PLAYER_SPEED * t * 0.5f, 5.0f);   /* into his path, capped */
@@ -2035,6 +2066,7 @@ static void release_ball_team(GameState *game, int team, int player_idx,
                 lift = fmaxf(lift, lift_for(d, speed, 1.0f, 4.0f + d * 0.05f));
         }
     }
+    if (assist && !to_a_man && lift > LOW_SHOT_LIFT) drift_own_shot(game, team, player, action, &aim_x, &aim_z);
     queue_release(game, team, player_idx, aim_x, aim_z, speed, lift,
                   curve, event, action);
 }
@@ -2273,8 +2305,7 @@ static void cpu_kick_in(GameState *game, int team)
             /* Points come from as far out as the 65. How far he pulls it grows with the distance: about nineteen in twenty
              * go over from close in and two in three from 55 m, as in real matches (REAL_MATCH_STATS.md). */
             float speed = 27.0f + 5.0f * clampf((d - 45.0f) / 20.0f, 0.0f, 1.0f);
-            float pull = 3.1f + clampf((d - 25.0f) / 40.0f, 0.0f, 1.0f) * 2.2f;
-            float z = GAME_PITCH_WIDTH * 0.5f + gaa_lateral_offset(team, (frand01(game) * 2.0f - 1.0f) * pull * cpu_tune(game, team)->error);
+            float z = GAME_PITCH_WIDTH * 0.5f + gaa_lateral_offset(team, (frand01(game) * 2.0f - 1.0f) * free_pull(d) * cpu_tune(game, team)->error);
             cpu_release_toward_team(game, team, kicker, gx, z, speed, lift_for(d, speed, 1.0f, d < 30.0f ? 6.0f : 5.2f), GAME_EVENT_KICKED);
             return;
         }

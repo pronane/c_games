@@ -160,6 +160,41 @@ static inline float arena_gait_loose_pitch(const ArenaGaitParams *g, float phase
     return want > f.pitch ? f.pitch + (want - f.pitch) * in : f.pitch;
 }
 
+/* A boot that is down stays where it came down, whatever the body over it does: turning, braking, a knock. Give it where the
+ * pose has the ankle in the world and which way the body faces, every frame; it returns how far to move the ankle (dx, dz)
+ * and turn the foot. Past `most` metres it drags rather than stretch the leg, and once it is up it eases back to the
+ * stride. Zero the struct to start. */
+#define ARENA_GRIP_TURN 0.60f
+typedef struct ArenaFootGrip { float x, z, yaw, dx, dz, turn; int on; } ArenaFootGrip;
+static inline float arena_grip_near(float a)
+{
+    while (a > 3.14159265f) a -= 6.2831853f;
+    while (a < -3.14159265f) a += 6.2831853f;
+    return a;
+}
+static inline void arena_foot_grip(ArenaFootGrip *f, int down, float x, float z, float yaw, float most, float dt)
+{
+    float d, k;
+    if (!down) {
+        k = expf(-dt / 0.05f);
+        f->on = 0;
+        f->dx *= k; f->dz *= k; f->turn *= k;
+        return;
+    }
+    if (!f->on) {                       /* where it is drawn as it lands, what is left of the last step and all */
+        f->on = 1;
+        f->x = x + f->dx; f->z = z + f->dz; f->yaw = yaw + f->turn;
+    }
+    f->dx = f->x - x; f->dz = f->z - z;
+    d = sqrtf(f->dx * f->dx + f->dz * f->dz);
+    if (d > 1.0f) { f->dx = f->dz = f->turn = 0.0f; f->x = x; f->z = z; f->yaw = yaw; return; }       /* he has been put somewhere else */
+    if (d > most) { f->dx *= most / d; f->dz *= most / d; f->x = x + f->dx; f->z = z + f->dz; }
+    f->turn = arena_grip_near(f->yaw - yaw);
+    if (f->turn > ARENA_GRIP_TURN) f->turn = ARENA_GRIP_TURN;
+    if (f->turn < -ARENA_GRIP_TURN) f->turn = -ARENA_GRIP_TURN;
+    f->yaw = yaw + f->turn;
+}
+
 /* Hip height above the ankles' resting height: lowest as the weight passes over each foot. */
 static inline float arena_gait_hip(const ArenaGaitParams *g, float phase)
 {
