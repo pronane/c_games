@@ -81,6 +81,80 @@ static int uiMeasure(const char *text, int size) { return (int)ceilf(hudWidth(te
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+
+static char gameUserDataDirectory[1024];
+static char gameUserDataPathBuffer[1200];
+
+const char *gameUserDataFile(const char *name)
+{
+#if defined(_WIN32)
+    snprintf(gameUserDataPathBuffer, sizeof gameUserDataPathBuffer,
+             "%s\\%s", gameUserDataDirectory, name);
+#else
+    snprintf(gameUserDataPathBuffer, sizeof gameUserDataPathBuffer,
+             "%s/%s", gameUserDataDirectory, name);
+#endif
+    return gameUserDataPathBuffer;
+}
+
+static int gameEnsureDirectory(const char *path)
+{
+    return DirectoryExists(path) || (MakeDirectory(path) == 0 && DirectoryExists(path));
+}
+
+static int gameInitUserDataDirectory(void)
+{
+    const char *override = getenv("GAELIC_FOOTBALL_HOME");
+    const char *base = NULL;
+    if (override && *override) {
+        snprintf(gameUserDataDirectory, sizeof gameUserDataDirectory, "%s", override);
+    } else {
+#if defined(_WIN32)
+        base = getenv("LOCALAPPDATA");
+        if (base && *base)
+            snprintf(gameUserDataDirectory, sizeof gameUserDataDirectory,
+                     "%s\\GaelicFootball3D", base);
+        else {
+            base = getenv("USERPROFILE");
+            if (!base || !*base) return 0;
+            snprintf(gameUserDataDirectory, sizeof gameUserDataDirectory,
+                     "%s\\GaelicFootball3D", base);
+        }
+#else
+        base = getenv("XDG_DATA_HOME");
+        if (base && *base) {
+            if (!gameEnsureDirectory(base)) return 0;
+            snprintf(gameUserDataDirectory, sizeof gameUserDataDirectory,
+                     "%s/gaelic-football-3d", base);
+        } else {
+            base = getenv("HOME");
+            if (!base || !*base) return 0;
+            char local[1024], share[1024];
+            snprintf(local, sizeof local, "%s/.local", base);
+            snprintf(share, sizeof share, "%s/.local/share", base);
+            if (!gameEnsureDirectory(local) || !gameEnsureDirectory(share)) return 0;
+            snprintf(gameUserDataDirectory, sizeof gameUserDataDirectory,
+                     "%s/gaelic-football-3d", share);
+        }
+#endif
+    }
+    if (!gameEnsureDirectory(gameUserDataDirectory)) return 0;
+
+    /* Preserve settings and season data written next to older portable builds. */
+    const char *legacyFiles[] = { "settings.txt", "pad_settings.txt", "gaelic_season.sav" };
+    for (int i = 0; i < (int)(sizeof legacyFiles / sizeof legacyFiles[0]); i++) {
+        const char *target = gameUserDataFile(legacyFiles[i]);
+        if (FileExists(legacyFiles[i]) && !FileExists(target)) {
+            char *text = LoadFileText(legacyFiles[i]);
+            if (text) {
+                SaveFileText(target, text);
+                UnloadFileText(text);
+            }
+        }
+    }
+    return 1;
+}
+
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -8928,12 +9002,12 @@ static void onlineBeginSession(int mode)
 
 static void seasonSaveNow(void)
 {
-    gaa_season_save_file(&seasonState, "gaelic_season.sav");
+    gaa_season_save_file(&seasonState, gameUserDataFile("gaelic_season.sav"));
 }
 
 static void seasonOpenMode(GaaSeasonMode mode)
 {
-    if (!gaa_season_load_file(&seasonState, "gaelic_season.sav") || seasonState.sport != 1) {
+    if (!gaa_season_load_file(&seasonState, gameUserDataFile("gaelic_season.sav")) || seasonState.sport != 1) {
         gaa_season_init(&seasonState, 1, homeCounty, 2026u);
     }
     seasonState.active_mode = mode;
@@ -9183,7 +9257,8 @@ static void loadSettings(void)
     tierAutoMode = 1;
     tierUserLocked = 0;
     gaa_match_settings_default(&matchSettings);     /* #825 today's defaults */
-    char *t = FileExists("settings.txt") ? LoadFileText("settings.txt") : NULL;
+    const char *settingsPath = gameUserDataFile("settings.txt");
+    char *t = FileExists(settingsPath) ? LoadFileText(settingsPath) : NULL;
     if (t) {
         const char *rt = strstr(t, "render_tier=");
         if (rt) {
@@ -9235,7 +9310,7 @@ static void loadSettings(void)
 }
 static void saveSettings(void)
 {
-    SaveFileText("settings.txt",
+    SaveFileText(gameUserDataFile("settings.txt"),
                  (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nweather=%s\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\ndiff=%d\nassists=%d\nhalflen=%d\nwind=%d\nref=%d\ncam=%d\n",
                                     gaa_render_tier_id(renderTier), tierAutoMode ? 1 : 0,
                                     gfxQuality, gaa_weather_id(weatherMode), forceCpuSkin ? "cpu" : "gpu",
@@ -10935,10 +11010,11 @@ static void advanceMatchClock(float dt)
 int main(int argc, char **argv)
 {
     { int mrecEarlyRc = recEarlyParse(argc, argv); if (mrecEarlyRc) return mrecEarlyRc; }
-    int shots = 0, skipIntro = 0, bench = 0, simHashTicks = -1, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
+    int shots = 0, skipIntro = 0, bench = 0, simHashTicks = -1, assetSmoke = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
     const char *recordPath = NULL, *recordMotion = NULL, *motionCache = NULL, *motionBake = NULL, *bindDump = NULL;
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
+        if (strcmp(argv[i], "--asset-smoke") == 0) assetSmoke = 1;
+        else if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
         else if (strcmp(argv[i], "--no-motion-match") == 0) motionMatching = 0;
         else if (strcmp(argv[i], "--no-trajectory-match") == 0) trajectoryMatch = 0;
         else if (strcmp(argv[i], "--match-mode") == 0 && i + 1 < argc) {
@@ -11015,11 +11091,51 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--gov-pin") == 0 && i + 1 < argc) govPin = atoi(argv[++i]);
         else if (strcmp(argv[i], "--bench-report") == 0) benchReport = 1;
     }
+    if (assetSmoke) {
+        static const char *requiredAssets[] = {
+            "assets/BarlowSemiCondensed-Bold.ttf",
+            "assets/OFL-Barlow.txt",
+            "assets/input/gamecontrollerdb.txt",
+            "assets/models/gaelic_ball.glb",
+            "assets/models/gaelic_player.glb",
+            "assets/models/gaelic_player.motion.json",
+            "assets/models/gaelic_player.parts",
+            "assets/models/meshy_clips.json",
+            "assets/textures/ball_normal.png",
+            "assets/textures/ball_rough_ao.png",
+            "assets/textures/kit_away.png",
+            "assets/textures/kit_gk_away.png",
+            "assets/textures/kit_gk_home.png",
+            "assets/textures/kit_home.png",
+            "assets/textures/kit_normal.png",
+            "assets/textures/kit_referee.png",
+            "assets/textures/kit_rough_ao.png",
+            "assets/textures/kit_umpire.png",
+            "assets/textures/turf_normal.png"
+        };
+        if (!ChangeDirectory(GetApplicationDirectory())) {
+            fprintf(stderr, "cannot change to executable directory for packaged asset check\n");
+            return 1;
+        }
+        for (int i = 0; i < (int)(sizeof requiredAssets / sizeof requiredAssets[0]); i++) {
+            if (!FileExists(requiredAssets[i])) {
+                fprintf(stderr, "missing packaged runtime asset: %s\n", requiredAssets[i]);
+                return 1;
+            }
+        }
+        printf("PACKAGED_ASSETS_OK count=%d directory=%s\n",
+               (int)(sizeof requiredAssets / sizeof requiredAssets[0]), GetWorkingDirectory());
+        return 0;
+    }
     if (simHashTicks >= 0) return gaa_dump_sim_hash("gaelic", simHashTicks);
     if (benchReport && !bench) bench = 600, benchMode = 1, skipIntro = 1;
     if (motionBake && !motionMatching) { fprintf(stderr, "--bake-motion cannot be used with --no-motion-match\n"); return 1; }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     if (!recordMatchPath) ChangeDirectory(GetApplicationDirectory());
+    if (!gameInitUserDataDirectory()) {
+        fprintf(stderr, "Cannot create Gaelic Football 3D user data directory. Set GAELIC_FOOTBALL_HOME to a writable folder.\n");
+        return 1;
+    }
     if (!recordMatchPath) loadSettings();
     /* #828 frame-time governor: active in interactive play by default; bench
      * and screenshot runs keep fixed quality unless --gov-on forces it (the

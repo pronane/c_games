@@ -56,27 +56,48 @@ docker run -p 8080:80 aussie-rules-3d
 
 ## 5. Desktop app (Electron)
 
-The browser build doubles as a desktop app via a minimal Electron shell
-(`electron/main.cjs`) that loads `dist/` from disk — no server involved.
+The desktop app packages the same Vite build inside the existing Electron
+shell. Its secure `app://` protocol serves packaged files directly from the
+application bundle; no Vite server, local web server, network assets, or
+absolute development path is needed at runtime.
 
 ```bash
-npm install          # postinstall fetches the Electron binary from GitHub
-npm run desktop      # builds dist/ and launches the app
-npm run desktop:start  # launches the existing build
+npm ci
+npm run desktop:build          # unpacked x64 app for this host OS
+npm run desktop:smoke          # launch it and fetch-check the packaged assets
+npm run desktop:package:win    # Windows x64 per-user NSIS installer
+npm run desktop:package:linux  # Linux x64 AppImage (build on Linux)
+npm run desktop:manifest       # SHA-256, download and unpacked byte sizes
 ```
 
-Notes:
+The Windows installer offers a normal per-user install/uninstall flow and
+Start Menu/desktop shortcuts. Linux is distributed as a portable AppImage;
+users can remove it by deleting the file (there is no system installer).
+Only Windows x64 and Linux x64 are configured. Build the AppImage on Linux;
+Linux packaging may need host tools/libraries, and a Windows build host does
+not establish Linux support.
 
-* The Electron binary (~100 MB) is downloaded on first `npm install` from
-  GitHub release assets. In sandboxed/CI environments that block those
-  hosts (e.g. `objects.githubusercontent.com`), use
-  `ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm install` and prefer the PWA path.
-* The shell is hardened: `contextIsolation` + `sandbox` on,
-  `nodeIntegration` off, menu bar hidden, external links open in the system
-  browser, and a friendly error page if `dist/` is missing.
-* Code signing / installer packaging (NSIS, dmg, AppImage) is **not**
-  configured yet; for most users the PWA ("install app" in your browser)
-  is the smoothest desktop experience and starts offline.
+The app starts windowed at 1280×720, is resizable, and toggles fullscreen with
+F11 or Alt+Enter. Keyboard, mouse and gamepad input continue to use the
+existing browser input layer. Chromium stores local settings and season data
+in the per-user Electron profile; uninstalling the Windows app does not
+intentionally erase that profile. Remove the profile separately if you want
+to delete saved data.
+
+The shell keeps `contextIsolation` and `sandbox` enabled, disables
+`nodeIntegration`, hides the menu bar, and opens external web links in the
+system browser. `npm run desktop:smoke` launches the packaged executable and
+checks the app origin, game UI and model/motion/manifest assets. The generated
+`release/manifest.json` records package hashes and byte sizes, plus unpacked
+directory sizes where available.
+
+The project is MIT licensed; the packaged runtime includes Electron and
+three.js, and electron-builder retains their runtime package contents/notices.
+The game models and motion data are shipped from `public/assets`; review their
+provenance records before redistributing a release. This packaging setup does
+not itself validate third-party asset licenses, code signing, or clean-machine
+install/update/uninstall behavior. No such validation should be inferred from
+a successful local build or smoke run.
 
 ## 6. CI verification
 

@@ -26,7 +26,8 @@ if not exist "%RAYLIB_DIR%\include\raylib.h" (
 )
 
 echo Using "%GCC%"  with raylib in "%RAYLIB_DIR%"
-set "RSP=%TEMP%\gaelic_football_sources.rsp"
+if not exist build mkdir build
+set "RSP=%~dp0build\gaelic_football_sources.rsp"
 > "%RSP%" (
 echo src/main.c
 echo src/contact_ik.c
@@ -74,6 +75,7 @@ if errorlevel 1 (
 rem MSYS2's raylib uses GLFW as a DLL, so copy the runtime DLLs next to the exe.
 for %%D in (glfw3.dll libwinpthread-1.dll libraylib.dll) do if exist "%RAYLIB_DIR%\bin\%%D" copy /y "%RAYLIB_DIR%\bin\%%D" . >nul
 if /i "%~1"=="build" goto build_only
+if /i "%~1"=="package" goto package_release
 if /i "%BUILD_ONLY%"=="1" goto build_only
 echo Build complete. Starting the game...
 gaelic_football.exe
@@ -85,3 +87,9 @@ exit /b %RC%
 echo Build complete. Build-only - not launching.
 popd
 exit /b 0
+
+:package_release
+python tools\package_desktop.py --platform windows-x64 --binary gaelic_football.exe --out dist --raylib-dir "%RAYLIB_DIR%" --smoke
+set "RC=%ERRORLEVEL%"
+popd
+exit /b %RC%
