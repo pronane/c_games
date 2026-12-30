@@ -64,6 +64,10 @@ def test_flag_off_keeps_the_pan_split(monkeypatch):
     parts = gs.split_guitar_parts(stem, sr, method='auto')
     assert [p[0] for p in parts] == ['centre']
     monkeypatch.setenv('FRETWORK_SOUND_GUITAR_SPLIT', '1')
+    # Flag on still leaves one centre guitar as one part.
+    one = _pluck(247, n, sr, 0.4)
+    solo = gs.split_guitar_parts(np.stack([one, one], axis=1).astype(np.float32), sr, method='auto')
+    assert len(solo) == 1 and solo[0][0] == 'centre'
     # Flag on still leaves a hard-panned pair to the pan split.
     left = _pluck(196, n, sr, 0.5)
     right = _pluck(659, n, sr, 0.37, bright=True)

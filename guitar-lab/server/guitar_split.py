@@ -20,7 +20,9 @@ import numpy as np
 
 from .song_analysis import mono, pan_parts, tone_estimate
 
-# Sound split is opt-in until it beats the pan split in every measured condition.
+# Off by default. Condition means beat or tied the pan split, but a single
+# guitar can still be split, so the pan split stays the default.
+# FRETWORK_SOUND_GUITAR_SPLIT=1 turns the sound split on.
 ENV_FLAG = 'FRETWORK_SOUND_GUITAR_SPLIT'
 
 
@@ -412,8 +414,9 @@ def _likely_two_guitars(times, feats, labels) -> bool:
         return False
     a, b = feats[labels == 0], feats[labels == 1]
     d_reg = abs(float(np.median(a[:, 0]) - np.median(b[:, 0])))
-    d_bri = abs(float(np.median(a[:, 1]) - np.median(b[:, 1])))
-    return d_reg >= 0.10 or d_bri >= 0.35
+    # Brightness alone splits one guitar's attacks from its ringing notes.
+    # Two guitars have to sit in different registers before the app names two parts.
+    return d_reg >= 0.10
 
 
 def sound_parts(stem, sr, force=False):
