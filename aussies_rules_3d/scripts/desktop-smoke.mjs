@@ -20,7 +20,11 @@ if (!existsSync(executable)) {
 }
 
 rmSync(reportPath, { force: true });
-const child = spawn(executable, [`--desktop-smoke-report=${reportPath}`], {
+const args = [
+  ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+  `--desktop-smoke-report=${reportPath}`,
+];
+const child = spawn(executable, args, {
   cwd: projectRoot,
   stdio: 'ignore',
   windowsHide: true,
