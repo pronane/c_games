@@ -648,6 +648,7 @@ def main(argv=None):
   gaelic-clip check a Gaelic player GLB, or merge one retargeted clip into a copy (never --install)
   gaelic-fit  fit an external T/A-pose mesh onto a sport skeleton --profile gaelic|hurling|aussie (scratch GLB, never assets/models)
   motion-sidecar  #829: rig+clips -> <model>.motion.json (stride/contact/grip data for games)
+  bake-pose   #829: bake the carry->high-catch candidate into motion_candidates/ (not for games)
 v9:
 """ + "\n".join("  %-11s %s" % kv for kv in v9_cli.HELP.items()))
     sub = p.add_subparsers(dest="cmd")
