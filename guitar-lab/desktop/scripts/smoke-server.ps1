@@ -19,6 +19,15 @@ $env:FRETWORK_PACKAGED = '1'
 $env:PYTHONPATH = $AppRoot
 $env:FRETWORK_UI_DIR = $Ui
 $env:FRETWORK_DATA_DIR = $Data
+# Embeddable Python ignores PYTHONPATH; keep the app directory on sys.path via ._pth.
+$Pth = Get-ChildItem (Split-Path -Parent $Python) -Filter 'python*._pth' | Select-Object -First 1
+if ($Pth) {
+  $pthText = @(Get-Content -LiteralPath $Pth.FullName)
+  if ($pthText -notcontains '..\app') {
+    $pthText += '..\app'
+    Set-Content -LiteralPath $Pth.FullName -Value $pthText -Encoding ascii
+  }
+}
 
 $proc = Start-Process -FilePath $Python -ArgumentList @(
   '-m', 'server.desktop', '--http', '--host', '127.0.0.1', '--ui', $Ui, '--data', $Data, '--ready-file', $Ready

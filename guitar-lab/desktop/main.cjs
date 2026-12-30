@@ -69,6 +69,19 @@ async function waitForHealth(url, timeoutMs) {
   throw last || new Error("Guitar Lab server did not become ready.");
 }
 
+function ensureEmbeddedPythonPath() {
+  // Embeddable CPython ignores PYTHONPATH when a ._pth file is present.
+  const pythonDir = path.join(resourcesRoot(), "python");
+  if (!fs.existsSync(pythonDir)) return;
+  const pthName = fs.readdirSync(pythonDir).find((name) => name.endsWith("._pth"));
+  if (!pthName) return;
+  const pthFile = path.join(pythonDir, pthName);
+  const text = fs.readFileSync(pthFile, "utf8");
+  if (!text.split(/\r?\n/).includes("..\\app") && !text.split(/\r?\n/).includes("../app")) {
+    fs.appendFileSync(pthFile, "\r\n..\\app\r\n");
+  }
+}
+
 function startServer() {
   const python = pythonExe();
   const root = appRoot();
@@ -81,6 +94,7 @@ function startServer() {
   if (!fs.existsSync(python)) {
     throw new Error("The bundled Python runtime is missing: " + python);
   }
+  ensureEmbeddedPythonPath();
   const env = {
     ...process.env,
     FRETWORK_PACKAGED: "1",

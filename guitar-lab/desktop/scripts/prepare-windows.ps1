@@ -57,6 +57,8 @@ $pthText = Get-Content -LiteralPath $Pth.FullName
 $pthText = $pthText | ForEach-Object { if ($_ -eq '#import site') { 'import site' } else { $_ } }
 if ($pthText -notcontains 'Lib\site-packages') { $pthText += 'Lib\site-packages' }
 if ($pthText -notcontains 'import site') { $pthText += 'import site' }
+# Embeddable Python ignores PYTHONPATH; the staged app lives next to this runtime.
+if ($pthText -notcontains '..\app') { $pthText += '..\app' }
 Set-Content -LiteralPath $Pth.FullName -Value $pthText -Encoding ascii
 
 $Py = Join-Path $PythonDir 'python.exe'
@@ -76,9 +78,13 @@ if ($LASTEXITCODE -ne 0) { throw 'CPU torch failed' }
 if ($LASTEXITCODE -ne 0) { throw 'demucs/cryptography failed' }
 
 Write-Host '==> Checking the staged server imports'
-$env:PYTHONPATH = $AppDir
-& $Py -c "import server.app, server.desktop; print('imports ok')"
-if ($LASTEXITCODE -ne 0) { throw 'staged server import failed' }
+Push-Location $AppDir
+try {
+  & $Py -c "import server.app, server.desktop; print('imports ok')"
+  if ($LASTEXITCODE -ne 0) { throw 'staged server import failed' }
+} finally {
+  Pop-Location
+}
 
 # Confirm no Demucs / GOAT / user weights slipped into the stage.
 $weights = Get-ChildItem -Path $Stage -Recurse -Include *.th, guitar-fl.pth, guitar-gaps.pth, *.ckpt -ErrorAction SilentlyContinue
