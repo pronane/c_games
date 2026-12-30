@@ -7,7 +7,7 @@ import type { Comparison } from "./compare";
 export type SongPart = {
   id: string;
   label: string;
-  position: "left" | "centre" | "right";
+  position: "left" | "centre" | "right" | "one" | "two";
   share: number;
   role: "lead" | "rhythm" | "lead and rhythm" | "silent";
   roles: BarRole[];

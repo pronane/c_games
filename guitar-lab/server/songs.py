@@ -201,7 +201,7 @@ def write_track(folder: Path, name: str, audio, sr):
 
 STEM_LABELS = {'guitar': 'Guitar', 'bass': 'Bass', 'drums': 'Drums', 'vocals': 'Vocals', 'piano': 'Piano / keys',
                'other': 'Other instruments'}
-POSITION_LABELS = {'left': 'left', 'centre': 'centre', 'right': 'right'}
+POSITION_LABELS = {'left': 'left', 'centre': 'centre', 'right': 'right', 'one': '1', 'two': '2'}
 
 
 def check(song):
@@ -276,7 +276,8 @@ def run_song(song: Song):
         stem = stems[stem_name]
 
         song.stage = f'Looking for more than one {profile["name"].lower()} part'
-        split = sa.pan_parts(stem, sr_s) if song.instrument != 'piano' else [('centre', stem, 1.0)]
+        from .guitar_split import assign_notes, split_guitar_parts
+        split = split_guitar_parts(stem, sr_s) if song.instrument != 'piano' else [('centre', stem, 1.0)]
         parts = []
         for pos, y, share in split:
             pid = stem_name if len(split) == 1 else f'{stem_name}_{pos}'
@@ -424,6 +425,21 @@ def run_song(song: Song):
             p['role'] = sa.summarise_roles(p['roles'])
             p['notes'] = len(song.notes[p['id']])
             del p['audio']
+        if {p['position'] for p in parts} == {'one', 'two'}:
+            pooled = []
+            for p in parts:
+                pooled.extend(song.notes[p['id']])
+            first, second = assign_notes(pooled, stem, sr_s, force=True)
+            if second:
+                by_pos = {p['position']: p for p in parts}
+                song.notes[by_pos['one']['id']] = first
+                song.notes[by_pos['two']['id']] = second
+                for p in parts:
+                    p['roles'] = sa.bar_roles(song.notes[p['id']], grid['bars'], duration)
+                    p['role'] = sa.summarise_roles(p['roles'])
+                    p['notes'] = len(song.notes[p['id']])
+                    for i, n in enumerate(song.notes[p['id']]):
+                        n['id'] = i
         # A part that is bleed everywhere stays in the mix (it is still part of the guitars'
         # sound) but is labelled 'silent' so the UI does not offer it as something to learn.
         all_notes = [n for v in song.notes.values() for n in v]
@@ -446,7 +462,7 @@ def run_song(song: Song):
                 *(['Nothing but the guitar plays, so this was treated as a solo recording and the whole take '
                    'was transcribed, including what the separator put in other stems.'] if solo else []),
                 'Every result here is an automatic estimate. Check notes and chords by ear and correct them.',
-                'Parts panned to the same place and playing at the same time cannot be separated.',
+                'Two guitars are told apart by stereo pan when that cue is present, otherwise by timbre, register and playing role. Parts that share those cues and play at the same time can still be mixed up.',
                 'Tab positions are suggestions: the same note can be played on several strings.',
             ]+([chord_note] if chord_note else [])+([tone['detail']] if tone and tone['tone'] == 'distorted' and song.tone == 'auto' else [])
              + ([f'Transcribed for a {sound} guitar sound (onset {thresholds[0]}, note {thresholds[1]}).'] if sound != 'clean' else []),
