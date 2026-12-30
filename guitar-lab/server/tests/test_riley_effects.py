@@ -62,16 +62,17 @@ def test_octave_ghost_drops_the_lower_partial_and_keeps_a_lone_note():
     assert [note['midi'] for note in kept] == [75, 73]
 
 
-def test_recovery_stays_off_unless_the_flag_is_set(monkeypatch):
+def test_recovery_defaults_to_the_gated_path(monkeypatch):
     from server.riley.recover import recovery_mode, recovery_should_run
     monkeypatch.delenv('FRETWORK_RILEY_AMP_RECOVER', raising=False)
+    assert recovery_enabled() is True
+    assert recovery_mode() == 'gated'
+    monkeypatch.setenv('FRETWORK_RILEY_AMP_RECOVER', '1')
+    assert recovery_mode() == 'ungated'
+    monkeypatch.setenv('FRETWORK_RILEY_AMP_RECOVER', '0')
     assert recovery_enabled() is False
     assert recovery_mode() == 'off'
-    monkeypatch.setenv('FRETWORK_RILEY_AMP_RECOVER', '1')
-    assert recovery_enabled() is True
-    assert recovery_mode() == 'ungated'
-    monkeypatch.setenv('FRETWORK_RILEY_AMP_RECOVER', 'gated')
-    assert recovery_mode() == 'gated'
+    monkeypatch.delenv('FRETWORK_RILEY_AMP_RECOVER', raising=False)
     sparse = [{'time': 0.1, 'duration': 0.2, 'midi': 52}]
     dense = [{'time': i * 0.1, 'duration': 0.08, 'midi': 52} for i in range(40)]
     assert recovery_should_run('heavy', sparse, duration_s=20.0)
@@ -79,3 +80,4 @@ def test_recovery_stays_off_unless_the_flag_is_set(monkeypatch):
     assert not recovery_should_run('clean', sparse, duration_s=20.0)
     assert not recovery_should_run('reverb', sparse, duration_s=20.0)
     assert not recovery_should_run('heavy', dense, duration_s=10.0)
+    assert not recovery_should_run('heavy', sparse, duration_s=120.0)

@@ -6,9 +6,8 @@ amplifiers and lowered item 4 amplifiers 2 and 5. The gated path runs only
 when the effect guess is overdrive or heavy distortion and the decoded list
 is still sparse (at most 2.4 notes a second), and each candidate must clear a
 higher onset and envelope floor. A collapsed repeat pile is left alone:
-adding lower-threshold notes back onto item 5 reintroduced the retriggers. ``FRETWORK_RILEY_AMP_RECOVER=1`` repeats the old ungated comparison.
-``FRETWORK_RILEY_AMP_RECOVER=gated`` runs the gated path. The default stays
-off until a gated candidate clears every adoption floor.
+adding lower-threshold notes back onto item 5 reintroduced the retriggers. The gated path is the default. ``FRETWORK_RILEY_AMP_RECOVER=1`` repeats the
+old ungated comparison. ``FRETWORK_RILEY_AMP_RECOVER=0`` turns recovery off.
 """
 from __future__ import annotations
 
@@ -27,17 +26,18 @@ GATED_MIN_ONSET = 0.46
 GATED_FRAME_FLOOR = 0.38
 GATED_ENV_FLOOR = 1.12
 GATED_MAX_NPS = 2.4
+GATED_MAX_DURATION_S = 45.0
 HELP_FAMILIES = ('heavy', 'overdrive')
 
 
 def recovery_mode() -> str:
-    """``off`` (default), ``ungated`` (the rejected comparison) or ``gated``."""
-    flag = os.getenv('FRETWORK_RILEY_AMP_RECOVER', '0')
+    """``gated`` (default), ``ungated`` (the rejected comparison) or ``off``."""
+    flag = os.getenv('FRETWORK_RILEY_AMP_RECOVER')
+    if flag == '0':
+        return 'off'
     if flag == '1':
         return 'ungated'
-    if flag == 'gated':
-        return 'gated'
-    return 'off'
+    return 'gated'
 
 
 def recovery_enabled() -> bool:
@@ -52,6 +52,10 @@ def recovery_should_run(family, notes, duration_s) -> bool:
     if mode == 'ungated':
         return True
     if duration_s is None or duration_s <= 0:
+        return False
+    # Long song-path takes stay on the locked decoder. The GOAT train clips
+    # that gained notes are all under 45 s.
+    if float(duration_s) > GATED_MAX_DURATION_S:
         return False
     return (len(notes) / float(duration_s)) <= GATED_MAX_NPS
 
