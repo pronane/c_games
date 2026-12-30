@@ -9,8 +9,20 @@ The **Review → Practise → Retry** workspace connects imported charts and gen
 **Evidence branch:** [what is completed, tested and outstanding](BRANCH_STATUS.md).
 The experiments are not merged or approved as validated production defaults.
 
-**On Windows:** double-click `windows\install.bat`, then use the **Guitar Lab** shortcut. See [windows/README.md](windows/README.md).
-Everything runs on your PC: the engine also serves the studio at `http://localhost:8000`.
+**On Windows:** download **GuitarLab-Setup** from the GitHub Actions artifact or a release, then double-click the installer. No separate Python, Node or server setup is required. See [Installing on Windows](#installing-on-windows). Developers can still use `windows\install.bat` ([windows/README.md](windows/README.md)).
+Everything runs on your PC.
+
+## Installing on Windows
+
+1. Download `GuitarLab-Setup-*.exe` (Windows 10 Home x64 or later).
+2. Double-click the installer. It adds **Guitar Lab** to the Start menu and desktop.
+3. If SmartScreen says Windows protected your PC, click **More info**, then **Run anyway**. The CI build is unsigned until a code-signing certificate is added.
+4. Open Guitar Lab. The app window starts the bundled engine on a free local port and stops it when you close the window.
+5. On first run, full-band song breakdown asks to download the Demucs `htdemucs_6s` checkpoint (about 55 MB) and shows the licence note: those weights are provided only for scientific purposes and are not shipped in the installer. Tab lessons, the tuner, play-along, recording and isolated-guitar work still run if you skip the download. Riley / GAPS / YourMT3+ checkpoints download the first time those detectors are used.
+6. Phone companion listens on your LAN. Windows Firewall may ask to allow Guitar Lab on private networks; allow it so a phone on the same Wi-Fi can connect.
+7. Uninstall from Windows Settings → Apps. Downloaded models live under your user profile and are removed with the app data.
+
+The installer bundles Electron, a private Python runtime and the analysis engine. After install it works offline except for those first-run model downloads. GOAT-trained weights, GOAT data and user audio are never packed.
 
 ## File types
 

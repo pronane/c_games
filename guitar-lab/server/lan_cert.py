@@ -50,6 +50,50 @@ def _san() -> str:
     return ','.join(names)
 
 
+def _ensure_with_cryptography(folder: Path) -> tuple[Path, Path]:
+    """Self-signed cert without an OpenSSL binary (packaged Windows app)."""
+    import datetime as dt
+    import ipaddress as ipaddr
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    folder.mkdir(parents=True, exist_ok=True)
+    cert_path, key_path = cert_paths(folder)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    names = [x509.DNSName('localhost'), x509.IPAddress(ipaddr.ip_address('127.0.0.1'))]
+    for ip in lan_addresses():
+        try:
+            names.append(x509.IPAddress(ipaddr.ip_address(ip)))
+        except ValueError:
+            continue
+    subject = issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Guitar Lab LAN')])
+    now = dt.datetime.now(dt.timezone.utc)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(issuer)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - dt.timedelta(minutes=1))
+        .not_valid_after(now + dt.timedelta(days=825))
+        .add_extension(x509.SubjectAlternativeName(names), critical=False)
+        .sign(key, hashes.SHA256())
+    )
+    key_path.write_bytes(key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.TraditionalOpenSSL,
+        encryption_algorithm=serialization.NoEncryption(),
+    ))
+    cert_path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    try:
+        os.chmod(key_path, 0o600)
+    except OSError:
+        pass
+    return cert_path, key_path
+
+
 def ensure_cert(folder: Path | None = None, force: bool = False) -> tuple[Path, Path]:
     folder = folder or CERT_DIR
     cert, key = cert_paths(folder)
@@ -57,10 +101,13 @@ def ensure_cert(folder: Path | None = None, force: bool = False) -> tuple[Path, 
         return cert, key
     openssl = _openssl()
     if not openssl:
-        raise RuntimeError(
-            'HTTPS needs OpenSSL. Install Git for Windows (includes openssl) or OpenSSL, then try again. '
-            'HTTP LAN mode still works for the remote; the phone microphone needs HTTPS.'
-        )
+        try:
+            return _ensure_with_cryptography(folder)
+        except ImportError:
+            raise RuntimeError(
+                'HTTPS needs OpenSSL. Install Git for Windows (includes openssl) or OpenSSL, then try again. '
+                'HTTP LAN mode still works for the remote; the phone microphone needs HTTPS.'
+            )
     folder.mkdir(parents=True, exist_ok=True)
     cmd = [
         openssl, 'req', '-x509', '-newkey', 'rsa:2048', '-sha256', '-days', '825', '-nodes',

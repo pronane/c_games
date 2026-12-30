@@ -11,3 +11,9 @@ benchmarks/practice_feedback/private/
 accuracy-results/
 # Full-band test recordings stay on this machine
 benchmarks/fullband/data/
+# Windows desktop packaging outputs
+desktop/node_modules/
+desktop/release/
+desktop/stage/
+desktop/.cache/
+dist/
