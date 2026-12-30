@@ -401,10 +401,19 @@ def run_song(song: Song):
                                           thresholds=thresholds, backend=song.transcriber)
             finally:
                 mix_path.unlink(missing_ok=True)
-            first, second = assign_notes(mixed, stem, sr_s)
-            if second and len(parts) == 2:
-                song.notes[parts[0]['id']] = first
-                song.notes[parts[1]['id']] = second
+            kept_parts = [p for p in parts if song.notes[p['id']]]
+            empty_parts = [p for p in parts if not song.notes[p['id']]]
+            if len(kept_parts) == 1 and empty_parts:
+                claimed = song.notes[kept_parts[0]['id']]
+                extra = [n for n in mixed if not any(
+                    c['midi'] == n['midi'] and abs(c['time'] - n['time']) <= 0.05 for c in claimed)]
+                if extra:
+                    song.notes[empty_parts[0]['id']] = extra
+            else:
+                first, second = assign_notes(mixed, stem, sr_s)
+                if second and len(parts) == 2:
+                    song.notes[parts[0]['id']] = first
+                    song.notes[parts[1]['id']] = second
         # Lock the beat grid to the transcribed onsets so notes quantise to exact positions.
         onsets = [n['time'] for v in song.notes.values() for n in v]
         grid['beats'] = sa.refine_beats(grid['beats'], onsets)
@@ -460,12 +469,12 @@ def run_song(song: Song):
                 by_pos = {p['position']: p for p in parts}
                 song.notes[by_pos['one']['id']] = mixed
                 song.notes[by_pos['two']['id']] = []
-                for p in parts:
-                    p['roles'] = sa.bar_roles(song.notes[p['id']], grid['bars'], duration)
-                    p['role'] = sa.summarise_roles(p['roles'])
-                    p['notes'] = len(song.notes[p['id']])
-                    for i, n in enumerate(song.notes[p['id']]):
-                        n['id'] = i
+            for p in parts:
+                p['roles'] = sa.bar_roles(song.notes[p['id']], grid['bars'], duration)
+                p['role'] = sa.summarise_roles(p['roles'])
+                p['notes'] = len(song.notes[p['id']])
+                for i, n in enumerate(song.notes[p['id']]):
+                    n['id'] = i
         # A part that is bleed everywhere stays in the mix (it is still part of the guitars'
         # sound) but is labelled 'silent' so the UI does not offer it as something to learn.
         all_notes = [n for v in song.notes.values() for n in v]
