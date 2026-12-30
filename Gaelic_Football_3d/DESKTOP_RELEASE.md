@@ -32,6 +32,10 @@ arguments after the script name. No compiler or checkout is needed to run a
 package. The default window is resizable, 1280x720, with vsync; the existing
 in-game graphics tier can be changed through Settings. Keyboard/mouse and
 controller support remain the same as the source game.
+For a CPU-vs-CPU match, append `--demo` to the launch script (for example,
+`run_release.bat --demo` or `./run_release.sh --demo`). This starts the match
+directly with the CPU controlling both sides; without the flag, normal launch
+keeps the existing 1P-vs-AI menu flow.
 
 Install by extracting to any user-writable folder. Uninstall by deleting that
 folder; user data is intentionally retained. User settings, controller
