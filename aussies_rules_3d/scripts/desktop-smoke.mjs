@@ -9,7 +9,7 @@ const releaseDir = path.join(projectRoot, 'release');
 const executable =
   process.argv[2] ??
   (process.platform === 'win32'
-    ? path.join(releaseDir, 'win-unpacked', 'aussie-rules-3d.exe')
+    ? path.join(releaseDir, 'win-unpacked', 'Aussie Rules 3D.exe')
     : path.join(releaseDir, 'linux-unpacked', 'aussie-rules-3d'));
 const reportPath = path.join(releaseDir, '.desktop-smoke-report.json');
 
