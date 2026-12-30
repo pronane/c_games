@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -74,9 +75,17 @@ def verify_files(root):
 
 
 def run_headless(executable, root):
+    env = os.environ.copy()
+    library_dir = root / "lib"
+    if library_dir.is_dir():
+        existing = env.get("LD_LIBRARY_PATH")
+        env["LD_LIBRARY_PATH"] = (
+            str(library_dir) if not existing else f"{library_dir}{os.pathsep}{existing}"
+        )
     result = subprocess.run(
         [str(executable), "--sim-hash", "180"],
         cwd=root,
+        env=env,
         capture_output=True,
         text=True,
         timeout=30,
