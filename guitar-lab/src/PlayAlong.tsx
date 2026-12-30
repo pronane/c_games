@@ -18,7 +18,7 @@ import {
   type HighwayNote,
   type PlayedOnset,
   type ScoreSummary,
-} from "./playAlong";
+} from "./playAlongLogic";
 import { Recorder } from "./recorder";
 import { useHostAdapter } from "./useHostAdapter";
 import type { CompanionCommand } from "./companion";

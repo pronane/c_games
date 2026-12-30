@@ -62,7 +62,7 @@ import FollowAlong from "./FollowAlong";
 import PlayAlong, { type PlayAlongAudio } from "./PlayAlong";
 import type { BoardNote } from "./Fretboard";
 import Progress, { TrainerControls } from "./Progress";
-import { addEntry, clearProgress, DEFAULT_TRAINER, loadProgress, nextSpeed, saveProgress, songKey, trainerDone, type ProgressEntry, type Trainer } from "./progress";
+import { addEntry, clearProgress, DEFAULT_TRAINER, loadProgress, nextSpeed, saveProgress, songKey, trainerDone, type ProgressEntry, type Trainer } from "./progressModel";
 import BarStrip from "./BarStrip";
 import SmartLoopControls from "./SmartLoopControls";
 import {

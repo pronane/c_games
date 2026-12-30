@@ -2,6 +2,7 @@
 # the Guitar Lab server and studio. Does not download Demucs, Riley, GOAT or user audio.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$PSNativeCommandUseErrorActionPreference = $true
 
 $Desktop = Split-Path -Parent $PSScriptRoot
 $Lab = Split-Path -Parent $Desktop
@@ -23,7 +24,9 @@ Write-Host '==> Building the studio'
 Push-Location $Lab
 try {
   npm ci --no-audit --no-fund --loglevel=error
+  if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
   npm run build
+  if ($LASTEXITCODE -ne 0) { throw 'studio build failed' }
 } finally {
   Pop-Location
 }
