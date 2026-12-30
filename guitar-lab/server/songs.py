@@ -390,6 +390,21 @@ def run_song(song: Song):
                             skipped_refinement(f'refinement failed: {exc}', requested=True), part=p['id']))
             finally:
                 path.unlink(missing_ok=True)
+        from .guitar_split import sound_split_enabled
+        if sound_split_enabled() and len(parts) > 1 and any(len(song.notes[p['id']]) == 0 for p in parts):
+            # Pan named two sides, but one side wrote no notes. Read the mixed stem
+            # and give each heard note to a guitar from register, timbre and role.
+            mix_path = song.folder/'transcribe-guitar-mix.wav'
+            sf.write(mix_path, np.asarray(stem, dtype=np.float32), sr_s, subtype='PCM_16')
+            try:
+                mixed = models.transcribe(mix_path, midi_min=widest, midi_max=profile['midi_max'],
+                                          thresholds=thresholds, backend=song.transcriber)
+            finally:
+                mix_path.unlink(missing_ok=True)
+            first, second = assign_notes(mixed, stem, sr_s)
+            if second and len(parts) == 2:
+                song.notes[parts[0]['id']] = first
+                song.notes[parts[1]['id']] = second
         # Lock the beat grid to the transcribed onsets so notes quantise to exact positions.
         onsets = [n['time'] for v in song.notes.values() for n in v]
         grid['beats'] = sa.refine_beats(grid['beats'], onsets)
@@ -429,11 +444,22 @@ def run_song(song: Song):
             pooled = []
             for p in parts:
                 pooled.extend(song.notes[p['id']])
-            first, second = assign_notes(pooled, stem, sr_s, force=True)
+            first, second = assign_notes(pooled, stem, sr_s)
             if second:
                 by_pos = {p['position']: p for p in parts}
                 song.notes[by_pos['one']['id']] = first
                 song.notes[by_pos['two']['id']] = second
+            else:
+                mix_path = song.folder/'transcribe-guitar-mix.wav'
+                sf.write(mix_path, np.asarray(stem, dtype=np.float32), sr_s, subtype='PCM_16')
+                try:
+                    mixed = models.transcribe(mix_path, midi_min=widest, midi_max=profile['midi_max'],
+                                              thresholds=thresholds, backend=song.transcriber)
+                finally:
+                    mix_path.unlink(missing_ok=True)
+                by_pos = {p['position']: p for p in parts}
+                song.notes[by_pos['one']['id']] = mixed
+                song.notes[by_pos['two']['id']] = []
                 for p in parts:
                     p['roles'] = sa.bar_roles(song.notes[p['id']], grid['bars'], duration)
                     p['role'] = sa.summarise_roles(p['roles'])

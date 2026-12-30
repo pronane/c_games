@@ -534,24 +534,24 @@ def assign_notes(notes, audio, sr, force=False):
         return notes, []
     ordered, feats = note_features(notes, audio, sr)
     midi = np.asarray([[float(n['midi'])] for n in ordered], dtype=np.float64)
-    labels, c0, c1 = _kmeans2(_standardise(midi))
+    labels, _c0, _c1 = _kmeans2(_standardise(midi))
     reg_gap = abs(float(np.median(midi[labels == 0]) - np.median(midi[labels == 1]))) if labels.min() != labels.max() else 0.0
     share = min(float(np.mean(labels == 0)), float(np.mean(labels == 1)))
-    if reg_gap < 5.0 or share < 0.08:
-        # Same register: fall back to timbre, effect, chord versus single note, and pan.
-        labels = track_two_voices([float(n['time']) for n in ordered], feats)
-        if labels is None:
-            if not force:
-                return notes, []
-            labels, _, _ = _kmeans2(_standardise(feats[:, [0, 1, 2, 3, 6]]))
-    else:
-        # Continuity: a note stays with its guitar unless the other register is closer.
-        centres = []
-        for k in (0, 1):
-            centres.append(float(np.median(midi[labels == k])) if np.any(labels == k) else float(np.median(midi)))
-        cost = np.stack([np.abs(midi[:, 0] - centres[0]), np.abs(midi[:, 0] - centres[1])], axis=1)
-        labels = _viterbi_labels(cost, stay=2.5)
+    # A split has to put a real share of the notes on each guitar. A handful of
+    # outliers is one guitar, and forcing that split drops note F1.
+    if not (reg_gap >= 5.0 and share >= 0.08):
+        # Register did not separate two guitars. Timbre alone was splitting one
+        # guitar's loud and quiet notes, which dropped note F1, so leave one part.
+        return notes, []
+    # Continuity: a note stays with its guitar unless the other register is closer.
+    centres = []
+    for k in (0, 1):
+        centres.append(float(np.median(midi[labels == k])) if np.any(labels == k) else float(np.median(midi)))
+    cost = np.stack([np.abs(midi[:, 0] - centres[0]), np.abs(midi[:, 0] - centres[1])], axis=1)
+    labels = _viterbi_labels(cost, stay=2.5)
     if labels is None or min(np.sum(labels == 0), np.sum(labels == 1)) < 2:
+        return notes, []
+    if min(float(np.mean(labels == 0)), float(np.mean(labels == 1))) < 0.08:
         return notes, []
     left, right = [], []
     for note, lab in zip(ordered, labels):

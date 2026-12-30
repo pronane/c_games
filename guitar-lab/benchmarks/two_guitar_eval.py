@@ -201,19 +201,34 @@ def score_method(method, stereo, sr, ref_a, ref_b):
     parts = _parts_for(method, stereo, sr)
     notes = [transcribe(audio, sr) for _name, audio, _share in parts]
     if method == 'sound':
-        # Pan already named the parts. When pan could not, transcribe the mix and
-        # give each heard note to a guitar from timbre, register, role and continuity.
-        if len(parts) == 1 or (len(parts) == 2 and parts[0][0] in ('one', 'two')):
+        pan_failed = len(parts) < 2 or any(len(n) == 0 for n in notes)
+        sound_named = len(parts) == 2 and parts[0][0] in ('one', 'two')
+        # Pan already named the parts when both sides wrote notes. If pan found
+        # two sides but one side wrote nothing, or pan never split, use the mix.
+        if pan_failed or sound_named:
             mixed = transcribe(stereo, sr)
-            first, second = assign_notes(mixed, stereo, sr, force=True)
-            if second:
-                notes = [first, second]
-                parts = [('one', stereo, 0.5), ('two', stereo, 0.5)]
-            elif len(parts) == 2:
-                pooled = notes[0] + notes[1]
-                first, second = assign_notes(pooled, stereo, sr, force=True)
+            kept = [n for n in notes if n]
+            if len(parts) == 2 and len(kept) == 1 and kept[0]:
+                # One pan side wrote notes and the other wrote none. Keep the side
+                # that worked, and give unmatched mix notes to the silent side.
+                claimed = kept[0]
+                extra = []
+                for note in mixed:
+                    if not any(c['midi'] == note['midi'] and abs(c['time'] - note['time']) <= 0.05 for c in claimed):
+                        extra.append(note)
+                if extra:
+                    notes = [claimed, extra]
+                    parts = [('one', stereo, 0.5), ('two', stereo, 0.5)]
+            else:
+                first, second = assign_notes(mixed, stereo, sr)
                 if second:
                     notes = [first, second]
+                    parts = [('one', stereo, 0.5), ('two', stereo, 0.5)]
+                else:
+                    # Register did not separate two guitars. Keep the mixed notes,
+                    # which is what the pan split writes when it cannot split.
+                    notes = [mixed]
+                    parts = [('centre', stereo, 1.0)]
     mapped, f1s = _assign_estimated(notes, ref_a, ref_b)
     return {
         'parts': [p[0] for p in parts],
