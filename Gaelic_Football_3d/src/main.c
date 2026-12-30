@@ -11113,10 +11113,6 @@ int main(int argc, char **argv)
             "assets/textures/kit_umpire.png",
             "assets/textures/turf_normal.png"
         };
-        if (!ChangeDirectory(GetApplicationDirectory())) {
-            fprintf(stderr, "cannot change to executable directory for packaged asset check\n");
-            return 1;
-        }
         for (int i = 0; i < (int)(sizeof requiredAssets / sizeof requiredAssets[0]); i++) {
             if (!FileExists(requiredAssets[i])) {
                 fprintf(stderr, "missing packaged runtime asset: %s\n", requiredAssets[i]);

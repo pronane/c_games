@@ -61,7 +61,7 @@ def main() -> int:
         )
     asset_result = subprocess.run(
         [str(executable), "--asset-smoke"],
-        cwd=Path.home(),
+        cwd=root,
         env=env,
         check=False,
         capture_output=True,

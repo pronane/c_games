@@ -21,9 +21,10 @@ and review media are not shipped.
 - `make package-windows-x64` packages an already-built Windows x64 executable
   and MSYS2 UCRT64 runtime DLLs; it does not cross-compile.
 - `python tools/smoke_desktop_package.py --platform windows-x64|linux-x64
-  --root <extracted-package>` verifies every listed file and runs a seeded
-  60-tick headless simulation from the user's home directory (outside the
-  package). It does not initialize a graphics window.
+  --root <extracted-package>` verifies every listed file, checks runtime assets
+  from the package directory, and runs a seeded 60-tick headless simulation
+  from the user's home directory (outside the package). It does not initialize
+  a graphics window.
 
 Packages are extract-and-run, not installers. Extract the archive, then run
 `run_release.bat` or `./run_release.sh`. From a terminal, pass normal game
