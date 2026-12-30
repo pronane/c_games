@@ -75,6 +75,7 @@ def test_recovery_stays_off_unless_the_flag_is_set(monkeypatch):
     sparse = [{'time': 0.1, 'duration': 0.2, 'midi': 52}]
     dense = [{'time': i * 0.1, 'duration': 0.08, 'midi': 52} for i in range(40)]
     assert recovery_should_run('heavy', sparse, duration_s=20.0)
+    assert recovery_should_run('overdrive', sparse, duration_s=20.0)
     assert not recovery_should_run('clean', sparse, duration_s=20.0)
     assert not recovery_should_run('reverb', sparse, duration_s=20.0)
     assert not recovery_should_run('heavy', dense, duration_s=10.0)

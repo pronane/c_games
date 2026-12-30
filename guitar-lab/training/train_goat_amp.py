@@ -77,6 +77,61 @@ class Segments(torch.utils.data.Dataset):
         )
 
 
+class CachedMaps(torch.utils.data.Dataset):
+    """Adapter training on frozen Riley posteriors. Avoids a second forward pass."""
+
+    def __init__(self, files, cache_dir: Path):
+        self.files = list(files)
+        self.cache_dir = Path(cache_dir)
+
+    def __len__(self):
+        return len(self.files)
+
+    def __getitem__(self, i):
+        path = self.files[i]
+        cached = np.load(self.cache_dir / (path.stem + '.npz'))
+        frame, onset, offset = targets(json.loads(str(cached['notes'])), int(cached['frames']))
+        return (
+            torch.from_numpy(cached['reg_onset_output'].astype(np.float32)),
+            torch.from_numpy(cached['reg_offset_output'].astype(np.float32)),
+            torch.from_numpy(cached['frame_output'].astype(np.float32)),
+            torch.from_numpy(frame),
+            torch.from_numpy(onset),
+            torch.from_numpy(offset),
+        )
+
+
+def cache_posteriors(files, cache_dir: Path, device):
+    """Write frozen Riley maps for each segment. Safe to resume."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    model = riley.load('riley', str(device))
+    model.eval()
+    written = 0
+    for path in files:
+        dest = cache_dir / (path.stem + '.npz')
+        if dest.is_file():
+            continue
+        data = np.load(path)
+        audio = data['audio'].astype(np.float32) / 32767
+        frames = int(len(audio) / config.sample_rate * FPS) + 1
+        with torch.no_grad():
+            out = model(torch.from_numpy(audio)[None].to(device))
+        np.savez_compressed(
+            dest,
+            reg_onset_output=out['reg_onset_output'][0].cpu().numpy().astype(np.float16),
+            reg_offset_output=out['reg_offset_output'][0].cpu().numpy().astype(np.float16),
+            frame_output=out['frame_output'][0].cpu().numpy().astype(np.float16),
+            notes=data['notes'],
+            frames=np.int32(frames),
+            item=data['item'] if 'item' in data.files else np.int32(_read_item(path)),
+        )
+        written += 1
+        if written % 20 == 0:
+            print(f'cached {written} new posterior maps', flush=True)
+    print(f'posterior cache ready in {cache_dir} ({written} new)', flush=True)
+    return cache_dir
+
+
 def _device(name):
     if name == 'auto':
         return torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -88,28 +143,23 @@ def _align(pred, target):
     return pred[:, :n], target[:, :n]
 
 
-def train_adapter(train_files, val_files, out: Path, steps: int, batch: int, lr: float, device):
-    riley_model = riley.load('riley', str(device))
-    riley_model.eval()
+def train_adapter(train_files, val_files, out: Path, steps: int, batch: int, lr: float, device, cache_dir: Path):
     adapter = _build().to(device)
     opt = torch.optim.Adam(adapter.parameters(), lr=lr)
-    loader = torch.utils.data.DataLoader(Segments(train_files), batch_size=batch, shuffle=True, drop_last=len(train_files) >= batch)
+    loader = torch.utils.data.DataLoader(
+        CachedMaps(train_files, cache_dir), batch_size=batch, shuffle=True, drop_last=len(train_files) >= batch)
     if len(loader) == 0:
         raise SystemExit('adapter training loader is empty')
     step = 0
     t0 = time.time()
     adapter.train()
     while step < steps:
-        for audio, frame, onset, offset in loader:
-            audio = audio.to(device)
-            frame, onset, offset = frame.to(device), onset.to(device), offset.to(device)
-            with torch.no_grad():
-                base = riley_model(audio)
+        for base_on, base_off, base_fr, frame, onset, offset in loader:
             pred_on, pred_off, pred_fr = adapter(
-                base['reg_onset_output'], base['reg_offset_output'], base['frame_output'])
-            pred_on, onset_t = _align(pred_on, onset)
-            pred_off, offset_t = _align(pred_off, offset)
-            pred_fr, frame_t = _align(pred_fr, frame)
+                base_on.to(device), base_off.to(device), base_fr.to(device))
+            pred_on, onset_t = _align(pred_on, onset.to(device))
+            pred_off, offset_t = _align(pred_off, offset.to(device))
+            pred_fr, frame_t = _align(pred_fr, frame.to(device))
             loss = bce(pred_on, onset_t) + bce(pred_off, offset_t) + bce(pred_fr, frame_t)
             opt.zero_grad()
             loss.backward()
@@ -120,25 +170,23 @@ def train_adapter(train_files, val_files, out: Path, steps: int, batch: int, lr:
                 print(f'adapter step {step} loss {loss.item():.4f} ({(time.time()-t0)/step:.2f} s/step)', flush=True)
             if step >= steps:
                 break
-    val = _adapter_val(riley_model, adapter, val_files, device, batch)
+    val = _adapter_val(adapter, val_files, device, batch, cache_dir)
     out.parent.mkdir(parents=True, exist_ok=True)
     torch.save({'model': {k: v.detach().cpu() for k, v in adapter.state_dict().items()}, 'val': val}, out)
     print(f'wrote {out} val {val}', flush=True)
     return val
 
 
-def _adapter_val(riley_model, adapter, files, device, batch):
+def _adapter_val(adapter, files, device, batch, cache_dir: Path):
     if not files:
         return None
     adapter.eval()
     losses = []
-    loader = torch.utils.data.DataLoader(Segments(files), batch_size=batch)
+    loader = torch.utils.data.DataLoader(CachedMaps(files, cache_dir), batch_size=batch)
     with torch.no_grad():
-        for audio, frame, onset, offset in loader:
-            audio = audio.to(device)
-            base = riley_model(audio.to(device))
+        for base_on, base_off, base_fr, frame, onset, offset in loader:
             pred_on, pred_off, pred_fr = adapter(
-                base['reg_onset_output'], base['reg_offset_output'], base['frame_output'])
+                base_on.to(device), base_off.to(device), base_fr.to(device))
             pred_on, onset_t = _align(pred_on, onset.to(device))
             pred_off, offset_t = _align(pred_off, offset.to(device))
             pred_fr, frame_t = _align(pred_fr, frame.to(device))
@@ -209,16 +257,18 @@ def _heads_val(model, files, device, batch):
     return None if not losses else round(float(np.mean(losses)), 4)
 
 
-def run_loo(by_item, out: Path, mode: str, steps: int, batch: int, lr: float, device):
+def run_loo(by_item, out: Path, mode: str, steps: int, batch: int, lr: float, device, cache_dir: Path | None = None):
     items = sorted(by_item)
     report = {'mode': mode, 'steps': steps, 'device': str(device), 'folds': []}
+    if mode == 'adapter':
+        cache_dir = cache_posteriors([p for files in by_item.values() for p in files], cache_dir or (out / 'posterior-cache'), device)
     for held in items:
         train = [p for item, files in by_item.items() if item != held for p in files]
         val = list(by_item[held])
         fold_out = out / f'loo_hold_{held}' / ('adapter.pth' if mode == 'adapter' else 'heads.pth')
         print(f'LOO hold out item_{held}: train {len(train)} val {len(val)}', flush=True)
         if mode == 'adapter':
-            val_loss = train_adapter(train, val, fold_out, steps, batch, lr, device)
+            val_loss = train_adapter(train, val, fold_out, steps, batch, lr, device, cache_dir)
         else:
             val_loss = train_heads(train, val, fold_out, steps, batch, lr, device)
         report['folds'].append({'held_out': held, 'train_segments': len(train), 'val_segments': len(val), 'val_loss': val_loss, 'weights': str(fold_out)})
@@ -226,7 +276,7 @@ def run_loo(by_item, out: Path, mode: str, steps: int, batch: int, lr: float, de
     final_out = out / ('adapter.pth' if mode == 'adapter' else 'heads.pth')
     print(f'final train on {len(all_files)} segments', flush=True)
     if mode == 'adapter':
-        val_loss = train_adapter(all_files, [], final_out, steps, batch, lr, device)
+        val_loss = train_adapter(all_files, [], final_out, steps, batch, lr, device, cache_dir)
     else:
         val_loss = train_heads(all_files, [], final_out, steps, batch, lr, device)
     report['final'] = {'segments': len(all_files), 'weights': str(final_out), 'val_loss': val_loss}
@@ -244,21 +294,24 @@ def main(argv=None):
     parser.add_argument('--lr', type=float, default=1e-3)
     parser.add_argument('--device', default='auto')
     parser.add_argument('--no-loo', action='store_true')
+    parser.add_argument('--cache', type=Path, default=None, help='frozen Riley posterior cache for adapter training')
     args = parser.parse_args(argv)
     torch.manual_seed(0)
     device = _device(args.device)
     print('device', device, 'cuda', torch.cuda.is_available(), flush=True)
     files, by_item = load_files(args.data)
     args.out.mkdir(parents=True, exist_ok=True)
+    cache_dir = args.cache or (args.out / 'posterior-cache')
     if args.no_loo:
         dest = args.out / ('adapter.pth' if args.mode == 'adapter' else 'heads.pth')
         if args.mode == 'adapter':
-            train_adapter(files, [], dest, args.steps, args.batch, args.lr, device)
+            cache_posteriors(files, cache_dir, device)
+            train_adapter(files, [], dest, args.steps, args.batch, args.lr, device, cache_dir)
         else:
             train_heads(files, [], dest, args.steps, args.batch, args.lr or 1e-4, device)
         return
     lr = args.lr if args.mode == 'adapter' else min(args.lr, 1e-4)
-    run_loo(by_item, args.out, args.mode, args.steps, args.batch, lr, device)
+    run_loo(by_item, args.out, args.mode, args.steps, args.batch, lr, device, cache_dir=cache_dir)
 
 
 if __name__ == '__main__':

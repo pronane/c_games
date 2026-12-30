@@ -4,8 +4,9 @@ Lower-threshold Riley candidates are added only when the onset peak, the frame
 posterior, and a free pitch all agree. Ungated recovery raised some weak
 amplifiers and lowered item 4 amplifiers 2 and 5. The gated path runs only
 when the effect guess is overdrive or heavy distortion and the decoded list
-is still sparse, and each candidate must clear a higher onset and envelope
-floor. ``FRETWORK_RILEY_AMP_RECOVER=1`` repeats the old ungated comparison.
+is still sparse (at most 2.4 notes a second), and each candidate must clear a
+higher onset and envelope floor. A collapsed repeat pile is left alone:
+adding lower-threshold notes back onto item 5 reintroduced the retriggers. ``FRETWORK_RILEY_AMP_RECOVER=1`` repeats the old ungated comparison.
 ``FRETWORK_RILEY_AMP_RECOVER=gated`` runs the gated path. The default stays
 off until a gated candidate clears every adoption floor.
 """
@@ -25,7 +26,7 @@ ONSET_FLOOR = 0.30
 GATED_MIN_ONSET = 0.46
 GATED_FRAME_FLOOR = 0.38
 GATED_ENV_FLOOR = 1.12
-GATED_MAX_NPS = 2.2
+GATED_MAX_NPS = 2.4
 HELP_FAMILIES = ('heavy', 'overdrive')
 
 
