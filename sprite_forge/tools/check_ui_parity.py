@@ -29,7 +29,7 @@ sys.path.insert(0, HERE)
 MATRIX = [
     ("build",        'Build (advanced) tab (spec editor + rows)',        'Build (advanced)',    'control'),
     ("video",        'Start tab mode: Video -> sprites',                  'Video -> sprites',    'through-cli'),
-    ("mocap",        'Start tab mode: Video -> mocap (3D)',               'Video -> mocap',      'through-cli'),
+    ("mocap",        'Start tab mode: Video -> mocap (3D); Live capture tab', 'Video -> mocap',      'through-cli'),
     ("scan",         'Start tab mode: Orbit video -> 3D mesh',            'Orbit video -> 3D mesh', 'through-cli'),
     ("gui",          'the Studio itself (run_studio / forge.py gui)',     'def main',            'control'),
     ("library",      'Library tab + Start tab mode: Library rig',         'Library rig (FBX/GLB)', 'control'),
@@ -113,6 +113,8 @@ def run(verbose=True):
         _, _ui, probe, _how = row
         if probe not in allsrc:
             gaps.append("%s: probe %r not found in Studio UI sources" % (name, probe))
+        if name == "mocap" and "Live capture" not in allsrc:
+            gaps.append("mocap: Live capture tab probe not found in Studio UI sources")
     for name in rows_by_cli:
         if name not in surface:
             gaps.append("%s: matrix row has no such forge.py command (stale)" % name)
