@@ -14,6 +14,7 @@
   python forge.py profile list | show NAME | validate FILE | new NAME [--from BASE]
   python forge.py video --clip walk=walk.mp4 --clip "jump:12=jump.mp4#plate_start=0.5" --name hero --consoles snes,gba
   python forge.py mocap --clip run=my_run.mp4 --name hero        (pose tracking -> mannequin animation, see help mocap)
+  python forge.py mocap live --camera 0 --clip my_take          (live webcam -> candidate clip; promote separately)
   python forge.py motion list                                 (shared-skeleton motion library, v11.4)
   python forge.py motion record --clip punch=punch.mp4        (video -> mocap -> library)
   python forge.py motion import clip.bvh --name punch --spdx CC0-1.0 --author "Me"

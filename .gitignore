@@ -22,6 +22,10 @@ sprite_forge/library/refs/
 # recorded motion sets and your own motions are pose traces of real people: keep them out of git
 sprite_forge/library/motion_sets/
 sprite_forge/library/motions/
+# live webcam mocap: candidate clips of a person, and any debug video (must also sit outside the repo)
+sprite_forge/motion_candidates/live_*/
+sprite_forge/live_debug/
+**/*.live-debug.mp4
 # MakeHuman CC0 assets (forge.py human --setup [--from-git])
 sprite_forge/assets/makehuman/
 sprite_forge/models/
