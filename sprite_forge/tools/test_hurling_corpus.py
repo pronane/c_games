@@ -53,6 +53,37 @@ def main():
     sides = [json.load(open(p, encoding="utf-8")) for p in side_paths]
     ok(len(sides) == 3, "three shipped hurler sidecars found")
 
+    # ---- owned source candidate, kept distinct from shipped runtime coverage
+    candidate_path = os.path.join(SF, "motion_library_owned", "mz_hurling_backpedal.json")
+    candidate = json.load(open(candidate_path, encoding="utf-8"))
+    candidate_name = candidate.get("name")
+    candidate_import = candidate.get("import", {}).get("canonical", {})
+    candidate_cycle = candidate_import.get("cycle_s", [])
+    candidate_license = candidate.get("licence", {})
+    candidate_sources = os.path.join(
+        SF, "motion_library_owned", "src", "meshy", "hurling_full"
+    )
+    ok(candidate_name == "mz_hurling_backpedal" and candidate.get("loop") is True,
+       "owned Hurling backpedal candidate is marked looping")
+    ok("Meshy AI" in candidate_license.get("author", "") and
+       candidate_license.get("redistribution") == "yes",
+       "owned backpedal source attribution and redistribution recorded")
+    ok(all(os.path.isfile(os.path.join(candidate_sources, name))
+           for name in ("backpedal.bvh", "backpedal.fbx")),
+       "owned backpedal BVH and FBX source files exist")
+    ok(abs(float(candidate.get("duration", -1)) - 0.6667) < 0.00005 and
+       len(candidate_cycle) == 2 and
+       abs(float(candidate_cycle[0]) - 0.600) < 0.0005 and
+       abs(float(candidate_cycle[1]) - 1.267) < 0.0005,
+       "owned backpedal import reports its duration and canonical cycle")
+    ok(abs(float(candidate_import.get("cycle_mismatch", -1)) - 0.6109) < 0.00005,
+       "owned backpedal import reports cycle_mismatch=0.6109")
+    ok(candidate_name not in game.get("clips", {}) and
+       candidate_name not in {clip.get("id") for clip in man.get("clips", [])} and
+       all(action.get("clip") != candidate_name
+           for side in sides for action in side.get("actions", {}).values()),
+       "owned backpedal candidate is not listed in shipped runtime catalogs")
+
     # ---- lifecycle matrix (Hurling_3d/docs/MOTION_CORPUS_COVERAGE.md)
     # required -> (game-layer clip ids, library-layer clip ids)
     lifecycle = {

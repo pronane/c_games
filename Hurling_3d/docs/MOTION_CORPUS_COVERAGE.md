@@ -40,6 +40,22 @@ Two layers exist:
 * **library layer** — `shared/arena_motion/manifests/hurling.manifest.json`
   (21 Meshy-provenance clips with root-trajectory tables).
 
+## Backpedal candidate (owned source; not shipped)
+
+An owner-generated Meshy backpedal candidate exists at
+`sprite_forge/motion_library_owned/mz_hurling_backpedal.json`, with its
+`.bvh` and `.fbx` sources under
+`sprite_forge/motion_library_owned/src/meshy/hurling_full/`. Its metadata
+marks it as looping and gives a duration of 0.6667 s. The import reports a
+canonical cycle of 0.600–1.267 s at 30 fps and `cycle_mismatch=0.6109`.
+That mismatch is reported evidence, not an acceptance threshold.
+
+The candidate is absent from `Hurling_3d/assets/clips.json`, all three
+runtime motion sidecars, and the shared Hurling manifest. It has not been
+integrated into the shipped runtime; source availability alone does not
+establish runtime coverage or acceptable loop closure. Validate fit and loop
+closure before considering integration.
+
 ## Lifecycle coverage (#702 requirement 3)
 
 | required | game layer | library layer | contact annotation |
@@ -122,6 +138,8 @@ owner decides which is authoritative — nothing was changed):
 9. human review acceptance (#702 AC5).
 10. visual A/B against reference stills/footage on identical camera paths
     (requirement 6; owner-gated, references stay private).
+11. backpedal is available only as an owned source candidate; runtime
+    integration and loop-fit validation remain open.
 
 ## Deterministic tests
 
