@@ -15,4 +15,9 @@
  *  Start       pause / skip intro / confirm    Back   controller test screen
  *  D-pad       menu navigation, d-pad up/down cycles cameras in play
  */
+extern const char *gameUserDataFile(const char *name);
+#define SaveFileText(name, text) SaveFileText(gameUserDataFile(name), text)
+#define LoadFileText(name) LoadFileText(gameUserDataFile(name))
 #include "../../shared/gaa/pad_backend.h"
+#undef SaveFileText
+#undef LoadFileText

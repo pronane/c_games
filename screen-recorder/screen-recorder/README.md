@@ -17,11 +17,24 @@ python -m screen_recorder --output recordings/gameplay.mp4 --fps 30 --monitor 1
 
 Press **Ctrl+C** to finish and finalize the MP4. The default monitor is monitor 1 (the primary display). On multi-monitor systems, monitor numbers are 1-based; monitor 0 is the combined virtual desktop and can include gaps between displays.
 
+For a bounded capture that finalizes automatically:
+
+```bash
+python -m screen_recorder --output recordings/test.mp4 --fps 30 --monitor 1 --duration 90
+```
+
+`--duration` is a positive number of seconds. Omit it to record until **Ctrl+C**.
+
 For region capture, supply the desktop-coordinate rectangle:
 
 ```bash
 python -m screen_recorder --output clip.mp4 --region 100 100 1280 720
 ```
+
+To choose a region interactively, add `--select-region`. Drag over the game,
+window, or tab area to record; press **Esc** to cancel. The selected rectangle
+is fixed for the recording, so moving the target window afterward will not
+change the captured area.
 
 ## Python API
 

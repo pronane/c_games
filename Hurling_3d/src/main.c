@@ -8043,6 +8043,7 @@ int main(int argc, char **argv)
         if (ballShot) shotScriptBall(frame, &state, &stateT, &introDemo);
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
+        if (IsKeyPressed(KEY_F11)) ToggleFullscreen();
         if (showControls && (IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) showControls = 0;
         if (IsKeyPressed(KEY_F2)) toggleRenderTier(1);
         if (IsKeyPressed(KEY_F3)) showPerf = !showPerf;
