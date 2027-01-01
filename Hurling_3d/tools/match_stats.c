@@ -28,6 +28,103 @@ static int new_event(const GameState *g, const GameState *p, int e)
 }
 static int line_of(int i) { return i < 1 ? -1 : i <= 3 ? 0 : i <= 6 ? 1 : i <= 8 ? 2 : i <= 11 ? 3 : 4; }
 
+static void add_real(Real *to, const Real *from)
+{
+    int i;
+    to->poss += from->poss;
+    for (i = 0; i < 2; i++) {
+        to->shots[i] += from->shots[i];
+        to->scored[i] += from->scored[i];
+        to->passes[i] += from->passes[i];
+        to->kept[i] += from->kept[i];
+    }
+    to->goals += from->goals; to->points += from->points; to->wides += from->wides;
+    to->frees += from->frees; to->po += from->po; to->src_po += from->src_po; to->src_turn += from->src_turn;
+    for (i = 0; i < 3; i++) {
+        to->po_len[i] += from->po_len[i]; to->po_won[i] += from->po_won[i];
+        to->po_poss[i] += from->po_poss[i]; to->po_scored[i] += from->po_scored[i];
+    }
+    for (i = 0; i < 4; i++) { to->zone_n[i] += from->zone_n[i]; to->zone_ok[i] += from->zone_ok[i]; }
+    for (i = 0; i < 5; i++) {
+        to->metres[i] += from->metres[i]; to->hsr[i] += from->hsr[i]; to->sprint[i] += from->sprint[i];
+        to->men[i] += from->men[i];
+        if (from->peak[i] > to->peak[i]) to->peak[i] = from->peak[i];
+    }
+    to->live_s += from->live_s;
+}
+
+static int valid_commit(const char *commit)
+{
+    int i;
+    if (!commit || strlen(commit) != 40) return 0;
+    for (i = 0; i < 40; i++)
+        if (!((commit[i] >= '0' && commit[i] <= '9') || (commit[i] >= 'a' && commit[i] <= 'f'))) return 0;
+    return 1;
+}
+
+static void json_ratio(FILE *out, double numerator, double denominator)
+{
+    if (denominator > 0.0) fprintf(out, "%.9g", numerator / denominator);
+    else fputs("null", out);
+}
+
+static void write_match_json(FILE *out, unsigned seed, int seconds, const Real *r)
+{
+    int i;
+    double shots = r->shots[OPEN_PLAY] + r->shots[PLACED];
+    double scores = r->goals + r->points;
+    double puckouts = r->po_len[0] + r->po_len[1] + r->po_len[2];
+    double passes = r->passes[0] + r->passes[1];
+    fprintf(out, "{\"seed\":%u,\"seconds\":%d,\"values\":{", seed, seconds);
+    fprintf(out, "\"possessions\":%d,\"shots\":%.0f,\"scores\":%.0f,\"goals\":%d,\"points\":%d,\"wides\":%d,", r->poss, shots, scores, r->goals, r->points, r->wides);
+    fprintf(out, "\"shot_ending_possession_share\":"); json_ratio(out, shots, r->poss);
+    fprintf(out, ",\"shot_conversion\":"); json_ratio(out, scores, shots);
+    fprintf(out, ",\"open_play_shot_conversion\":"); json_ratio(out, r->scored[OPEN_PLAY], r->shots[OPEN_PLAY]);
+    fprintf(out, ",\"placed_shot_conversion\":"); json_ratio(out, r->scored[PLACED], r->shots[PLACED]);
+    fprintf(out, ",\"open_play_shot_share\":"); json_ratio(out, r->shots[OPEN_PLAY], shots);
+    fprintf(out, ",\"passes_per_possession\":"); json_ratio(out, passes, r->poss);
+    fprintf(out, ",\"hurley_pass_share\":"); json_ratio(out, r->passes[0], passes);
+    fprintf(out, ",\"hurley_pass_completion\":"); json_ratio(out, r->kept[0], r->passes[0]);
+    fprintf(out, ",\"hand_pass_completion\":"); json_ratio(out, r->kept[1], r->passes[1]);
+    fprintf(out, ",\"free_awards_per_possession\":"); json_ratio(out, r->frees, r->poss);
+    fprintf(out, ",\"puckout_retention\":"); json_ratio(out, r->po_won[0] + r->po_won[1] + r->po_won[2], puckouts);
+    fprintf(out, ",\"puckout_share\":{\"short\":"); json_ratio(out, r->po_len[0], puckouts);
+    fprintf(out, ",\"medium\":"); json_ratio(out, r->po_len[1], puckouts);
+    fprintf(out, ",\"long\":"); json_ratio(out, r->po_len[2], puckouts);
+    fprintf(out, "},\"puckout_retention_by_length\":{\"short\":"); json_ratio(out, r->po_won[0], r->po_len[0]);
+    fprintf(out, ",\"medium\":"); json_ratio(out, r->po_won[1], r->po_len[1]);
+    fprintf(out, ",\"long\":"); json_ratio(out, r->po_won[2], r->po_len[2]);
+    fprintf(out, "},\"scores_from_puckout_share\":"); json_ratio(out, r->src_po, scores);
+    fprintf(out, ",\"live_play_share\":"); json_ratio(out, r->live_s, seconds);
+    fprintf(out, ",\"shot_conversion_by_distance_zone\":{");
+    for (i = 0; i < 4; i++) {
+        static const char *zone[] = { "under_25m", "25_to_45m", "45_to_65m", "over_65m" };
+        if (i) fputc(',', out);
+        fprintf(out, "\"%s\":", zone[i]); json_ratio(out, r->zone_ok[i], r->zone_n[i]);
+    }
+    fprintf(out, "},\"running_metres_per_player_minute_by_line\":{");
+    for (i = 0; i < 5; i++) {
+        static const char *line[] = { "full_backs", "half_backs", "midfield", "half_forwards", "full_forwards" };
+        if (i) fputc(',', out);
+        fprintf(out, "\"%s\":", line[i]); json_ratio(out, r->metres[i] * 3600.0, r->men[i]);
+    }
+    fprintf(out, "},\"high_speed_metres_per_player_minute_by_line\":{");
+    for (i = 0; i < 5; i++) {
+        static const char *line[] = { "full_backs", "half_backs", "midfield", "half_forwards", "full_forwards" };
+        if (i) fputc(',', out);
+        fprintf(out, "\"%s\":", line[i]); json_ratio(out, r->hsr[i] * 3600.0, r->men[i]);
+    }
+    fprintf(out, "},\"peak_speed_kmh_by_line\":{");
+    for (i = 0; i < 5; i++) {
+        static const char *line[] = { "full_backs", "half_backs", "midfield", "half_forwards", "full_forwards" };
+        if (i) fputc(',', out);
+        fprintf(out, "\"%s\":%.9g", line[i], r->peak[i] * 3.6);
+    }
+    fprintf(out, "},\"puckout_counts\":{\"total\":%.0f,\"short\":%d,\"medium\":%d,\"long\":%d},", puckouts, r->po_len[0], r->po_len[1], r->po_len[2]);
+    fprintf(out, "\"frees\":%d,\"hurley_passes\":%d,\"hand_passes\":%d,\"scores_not_from_puckout\":%d,\"puckout_origin_scores\":%d", r->frees, r->passes[0], r->passes[1], r->src_turn, r->src_po);
+    fprintf(out, "}}");
+}
+
 /* Is this strike at goal?  Fast enough for one, and its line crosses the end line near the posts. */
 static int at_goal(const GameState *g, int team, int player, int action, float *dist)
 {
@@ -119,16 +216,47 @@ static void match(unsigned seed, int seconds, Real *r)
 
 int main(int argc, char **argv)
 {
-    int n = argc > 1 ? atoi(argv[1]) : 100, sec = argc > 2 ? atoi(argv[2]) : 600, i;
-    unsigned seed = argc > 3 ? (unsigned)atoi(argv[3]) : 424242u;
-    static Real r;
+    int n = 100, sec = 600, i, positional = 0;
+    unsigned seed = 424242u;
+    const char *json_path = NULL, *commit = NULL;
+    Real r = { 0 }, *rows;
     static const char *const LINE[] = { "full backs", "half backs", "midfield", "half forwards", "full forwards" };
     static const char *const ZONE[] = { "under 25 m", "25 to 45 m", "45 to 65 m", "past 65 m" };
     static const char *const PO[] = { "short", "medium", "long" };
     static const int REAL_RUN[] = { 101, 125, 123, 113, 98 };
     static const float REAL_PEAK[] = { 31.5f, 31.0f, 30.6f, 31.2f, 31.9f };
     double shots, sc, per, ps;
-    for (i = 0; i < n; i++) match(seed + (unsigned)i * 7919u, sec, &r);
+    for (i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--json") && i + 1 < argc) json_path = argv[++i];
+        else if (!strcmp(argv[i], "--commit") && i + 1 < argc) commit = argv[++i];
+        else if (positional == 0) { n = atoi(argv[i]); positional++; }
+        else if (positional == 1) { sec = atoi(argv[i]); positional++; }
+        else if (positional == 2) { seed = (unsigned)strtoul(argv[i], NULL, 10); positional++; }
+        else { fprintf(stderr, "usage: match_stats [matches] [seconds] [first-seed] [--json PATH --commit SHA]\n"); return 2; }
+    }
+    if (n < 1 || n > 10000 || sec < 1 || (json_path && !valid_commit(commit))) {
+        fprintf(stderr, "match_stats: invalid match count, duration, or missing/invalid --commit for JSON report\n");
+        return 2;
+    }
+    rows = (Real *)calloc((size_t)n, sizeof *rows);
+    if (!rows) { fprintf(stderr, "match_stats: unable to allocate per-match results\n"); return 2; }
+    for (i = 0; i < n; i++) {
+        match(seed + (unsigned)i * 7919u, sec, &rows[i]);
+        add_real(&r, &rows[i]);
+    }
+    if (json_path) {
+        FILE *out = fopen(json_path, "w");
+        if (!out) { fprintf(stderr, "match_stats: cannot open JSON output %s\n", json_path); free(rows); return 2; }
+        fprintf(out, "{\n  \"schema\":\"arena-sport-match-stats-v1\",\n  \"sport\":\"hurling\",\n  \"source_commit\":\"%s\",\n  \"ruleset\":\"GAA_2026\",\n  \"configuration\":{\"mode\":\"ai-vs-ai\",\"action_timing\":\"possession_probe_timing_fixture\",\"seconds_per_match\":%d,\"seed_start\":%u,\"seed_stride\":7919,\"match_count\":%d},\n  \"tool\":{\"name\":\"Hurling_3d/tools/match_stats\",\"version\":\"0.1.0\",\"compiler\":\"%s\"},\n  \"matches\":[\n", commit, sec, seed, n, __VERSION__);
+        for (i = 0; i < n; i++) {
+            if (i) fputs(",\n", out);
+            fputs("    ", out);
+            write_match_json(out, seed + (unsigned)i * 7919u, sec, &rows[i]);
+        }
+        fprintf(out, "\n  ],\n  \"unmeasured_metrics\":[\"solo_lift_strike_event_mix\",\"hooks_and_blocks\",\"support_runs\",\"role_occupancy\",\"team_shape\",\"player_displacement_distribution\"]\n}\n");
+        if (fclose(out) != 0) { fprintf(stderr, "match_stats: failed writing JSON output %s\n", json_path); free(rows); return 2; }
+    }
+    free(rows);
     shots = r.shots[0] + r.shots[1]; sc = r.goals + r.points; per = r.poss; ps = r.passes[0] + r.passes[1];
 #define ROW(name, fmt, game, real) printf("%-46s " fmt "   real " real "\n", name, game)
     printf("%d matches of %d s\n", n, sec);

@@ -280,6 +280,38 @@ For matrix baseline comparison, pass `--baseline-dir DIR` containing one pinned
 streams, analyzer reports/logs, `matrix.json`, and `artifact-manifest.json` even
 when a run fails. A missing pinned report or failed comparison is nonzero.
 
+## Sport-specific descriptive match scorecards
+
+The three sport-owned match-stat runners export per-match JSON using
+`arena-sport-match-stats-v1`; this descriptive summarizer preserves each seed
+and computes per-metric sample size, mean, sample spread, p05/p50/p95, and a
+normal-approximate interval for the configured simulation sample:
+
+```sh
+python3 -m shared.gameplay_acceptance.scorecard \
+  --input MATCHES.json --sport aussie \
+  --commit EXACT_40_CHARACTER_SHA --out SCORECARD.json
+```
+
+Use `--sport gaelic` or `--sport hurling` for those sports. These reports do not
+replace the tactical telemetry analyzer or its schema. They summarize only
+metrics emitted by the existing sport match-stat tools. Reports are always
+`diagnostic_only`, preserve denominator-based nulls as missing, and list
+unsupported metrics under `unmeasured_metrics`. They do not evaluate target
+bands or claim authenticity. Intervals describe only the configured seed
+sample, not the distribution of real competition matches. The match-stat
+runners do not independently verify worktree cleanliness, so the exact source
+SHA must be paired with a clean-tree check before any future acceptance use.
+Each report also links measured/missing metric paths to sport-specific,
+viewer-facing questions. This is an editorial relevance index, not an audit of
+what a particular broadcaster displays.
+
+Sport-specific definitions, cited competition datasets, and broadcast-facing
+context are maintained with each owner:
+[Aussie Rules](../../aussies_rules_3d/docs/AFL_NUMBERS.md),
+[Gaelic football](../../Gaelic_Football_3d/REAL_MATCH_STATS.md), and
+[Hurling](../../Hurling_3d/REAL_MATCH_STATS.md).
+
 ## Contract tests
 
 ```sh
