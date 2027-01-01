@@ -1,5 +1,9 @@
 # Ball / controlled-player framing
 
+## Default demo camera (1 January 2027, #1032)
+
+The title-menu AI-vs-AI match uses the live-match spectator camera. Stadium fly-around is only `?attract=1` or the **Stadium Attract** menu item. Watch Demo hides the title and shows the compact score bug. Celebration no longer rewrites the ball, which had looked like a restart and cut the camera.
+
 ## When a long kick goes up (25 December 2026, #672, #491)
 
 As a kick rises past 2 m the place it will land becomes the contest, up to 61 m from where it was one tick
