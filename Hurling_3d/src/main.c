@@ -1404,7 +1404,7 @@ static float cradleWeight(const AnimState *s)
     int idx = (int)(s - as), team, pi;
     const GamePlayer *p;
     float dur, u;
-    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneArmUL < 0 || boneHandL < 0 || boneSpine < 0) return 0.0f;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneArmUL < 0 || boneHandL < 0 || boneSpine1 < 0) return 0.0f;
     team = idx / GAME_TEAM_SIZE;
     pi = idx % GAME_TEAM_SIZE;
     if (game.ball_team != team || game.ball_player != pi) return 0.0f;
@@ -1427,7 +1427,7 @@ static float cradleWeight(const AnimState *s)
 static Vector3 cradleSpot(const AnimState *s)
 {
     float tuck = Clamp((s->speed - 4.2f) / 3.2f, 0.0f, 1.0f);
-    return Vector3Add(s->pose[boneSpine].translation, (Vector3){ Lerp(0.09f, 0.06f, tuck), Lerp(0.02f, 0.03f, tuck), Lerp(0.27f, 0.23f, tuck) });
+    return Vector3Add(s->pose[boneSpine1].translation, (Vector3){ Lerp(0.09f, 0.06f, tuck), Lerp(0.02f, 0.03f, tuck), Lerp(0.27f, 0.23f, tuck) });
 }
 static void cradleBall(AnimState *s, int clip)
 {
@@ -1437,14 +1437,14 @@ static void cradleBall(AnimState *s, int clip)
     float tuck;
     int nb, i;
     (void)clip;
-    if (w <= 0.0f || boneArmUL < 0 || boneHandL < 0 || boneSpine < 0) {
+    if (w <= 0.0f || boneArmUL < 0 || boneHandL < 0 || boneSpine1 < 0) {
         s->cradleValid = 0;
         return;
     }
     nb = MODEL_BONECOUNT(model);
     memcpy(saved, s->pose, sizeof(Transform) * (size_t)nb);
     tuck = Clamp((s->speed - 4.2f) / 3.2f, 0.0f, 1.0f);
-    chest = s->pose[boneSpine].translation;
+    chest = s->pose[boneSpine1].translation;
     if (boneHurley >= 0) {
         /* Hurler rig: right hand holds the hurley, left hand carries/protects the sliotar near the chest. */
         ball = (Vector3){
@@ -2347,7 +2347,7 @@ static void leapBody(AnimState *s)
     Quaternion fold;
     float leg, w, fwd, dx, dz;
     int side, b, nb = MODEL_BONECOUNT(model), idx = (int)(s - as);
-    if (!s->leapOn || idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneSpine < 0 || clipIdx[C_IDLE] < 0) return;
+    if (!s->leapOn || idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneSpine1 < 0 || clipIdx[C_IDLE] < 0) return;
     for (side = 0; side < 2; side++) if (thigh[side] < 0 || calf[side] < 0 || foot[side] < 0) return;
     flat = clipPose(C_IDLE, 0.0f);
     leg = Vector3Distance(flat[boneThighL].translation, flat[boneCalfL].translation) +
@@ -2359,7 +2359,7 @@ static void leapBody(AnimState *s)
     dx = s->gaitDirX * fwd;
     dz = 1.0f + (s->gaitDirZ - 1.0f) * fwd;
     pelvis = s->pose[bonePelvis].translation;
-    chest = Vector3Subtract(s->pose[boneSpine].translation, pelvis);
+    chest = Vector3Subtract(s->pose[boneSpine1].translation, pelvis);
     fold = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, (l.lean - atan2f(chest.z, chest.y)) * 0.75f * w);
     for (b = 0; b < nb; b++) if (boneUnder(b, bonePelvis)) turnBone(s, b, pelvis, fold);
     if (boneHurley >= 0 && !boneUnder(boneHurley, bonePelvis)) turnBone(s, boneHurley, pelvis, fold);
@@ -2552,6 +2552,142 @@ static void soloArm(AnimState *s)
     }
 }
 
+/* Lower-hand socket on the hurley handle. The right hand sits at the top of the
+ * grip; the left hand sits a palm's width down the shaft. Measured from the
+ * shipping rig: handle origin to bas is 0.74 m, and a two-hand grip occupies
+ * the first ~0.30 m of that shaft. */
+#define HURLEY_GRIP_L_M 0.20f
+#define HURLEY_GRIP_SHAFT_M 0.32f
+static Vector3 hurleyShaftPoint(const AnimState *s, float along_m)
+{
+    Vector3 top, bas, dir;
+    float len;
+    if (boneHurley < 0) return boneHandR >= 0 ? s->pose[boneHandR].translation : (Vector3){ 0 };
+    top = s->pose[boneHurley].translation;
+    bas = hurleyBasLocal(s);
+    dir = Vector3Subtract(bas, top);
+    len = Vector3Length(dir);
+    if (len < 1e-4f) return top;
+    dir = Vector3Scale(dir, 1.0f / len);
+    if (along_m < 0.0f) along_m = 0.0f;
+    if (along_m > len) along_m = len;
+    return Vector3Add(top, Vector3Scale(dir, along_m));
+}
+/* Left hand is busy with the sliotar: carrying, tossing, catching, placing a
+ * solo, or taking the ball off the hurley after a lift. Those phases are
+ * one-hand on the stick by the rules of the skill. Every other hurley action
+ * keeps both hands on the handle. */
+static int leftHandBusyWithBall(const AnimState *s, const GamePlayer *p, int team, int pi)
+{
+    int idx = team * GAME_TEAM_SIZE + pi;
+    float tossW = 0.0f;
+    if (cradleWeight(s) > 0.05f) return 1;
+    if (p->action == GAME_ACT_CATCH || p->action == GAME_ACT_HANDPASS) return 1;
+    if (s->leapOn && !upWithHurley(p)) return 1;
+    if (s->leapHandW > 0.05f) return 1;
+    if (p->action == GAME_ACT_SOLO &&
+        p->action_time < game_action_contact(GAME_ACT_SOLO) + 0.10f) return 1;
+    if (lifting(p) && p->action == GAME_ACT_PICKUP && liftShare(p) >= LIFT_FLICK) return 1;
+    if (strikeFromHand(p->action) ||
+        (p->action == GAME_ACT_FREE_KICK && p->action_time >= FREE_LIFT)) {
+        Vector3 from = s->cradleCenter;
+        if (Vector3Length(from) < 0.1f) from = TOSS_HAND;
+        strikeToss(s, p, from, NULL, &tossW);
+        if (tossW > 0.05f) return 1;
+        if (p->action_time + 0.02f < game_action_contact(p->action) -
+            (p->action == GAME_ACT_KICKOUT ? TOSS_AIR_PUCKOUT : TOSS_AIR))
+            return 1;
+    }
+    if (game.ball_team == team && game.ball_player == pi && !game.ball_on_hurley &&
+        p->action == GAME_ACT_NONE)
+        return 1;
+    if (handOver.kind == PASS_CATCH && handOver.holder == idx) return 1;
+    return 0;
+}
+static void holdLeftOnHurley(AnimState *s)
+{
+    int idx = (int)(s - as), team, pi;
+    const GamePlayer *p;
+    Vector3 target, pole;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return;
+    if (boneHurley < 0 || boneArmUL < 0 || boneArmLL < 0 || boneHandL < 0) return;
+    team = idx / GAME_TEAM_SIZE;
+    pi = idx % GAME_TEAM_SIZE;
+    p = &game.players[team][pi];
+    if (p->off || p->action == GAME_ACT_FALL || p->action == GAME_ACT_DIVE) return;
+    if (leftHandBusyWithBall(s, p, team, pi)) return;
+    {
+        /* Prefer the standard lower-hand socket. If the swing has taken that
+         * point out of reach, slide up the handle to the nearest reachable
+         * grip rather than leaving the hand in the air. */
+        Vector3 sh = s->pose[boneArmUL].translation;
+        float L1 = Vector3Distance(sh, s->pose[boneArmLL].translation);
+        float L2 = Vector3Distance(s->pose[boneArmLL].translation, s->pose[boneHandL].translation);
+        float reach = (L1 + L2) * 0.98f, best = 1.0e9f, along;
+        target = hurleyShaftPoint(s, HURLEY_GRIP_L_M);
+        /* Search from just below the right hand: during a low strike the
+         * preferred 0.20 m socket can sit outside the left arm's reach. */
+        for (along = 0.04f; along <= HURLEY_GRIP_SHAFT_M + 1e-4f; along += 0.02f) {
+            Vector3 cand = hurleyShaftPoint(s, along);
+            float d = Vector3Distance(sh, cand);
+            float score = fabsf(along - HURLEY_GRIP_L_M) + (d > reach ? 4.0f + (d - reach) : 0.0f);
+            if (score < best) { best = score; target = cand; }
+        }
+        if (Vector3Distance(sh, target) > reach) {
+            float closest = 1.0e9f;
+            for (along = 0.00f; along <= HURLEY_GRIP_SHAFT_M + 1e-4f; along += 0.02f) {
+                Vector3 cand = hurleyShaftPoint(s, along);
+                float d = Vector3Distance(sh, cand);
+                if (d < closest) { closest = d; target = cand; }
+            }
+        }
+    }
+    pole = (Vector3){ 0.85f, -0.25f, -0.15f };
+    solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, target, pole, target);
+    /* If the left hand still cannot reach, pivot the hurley about the bas so
+     * the handle comes back into the left arm. The striking face stays put. */
+    if (Vector3Distance(s->pose[boneHandL].translation, target) > 0.04f && boneArmUR >= 0 && boneHandR >= 0) {
+        Vector3 bas = hurleyBasLocal(s);
+        Vector3 handle = s->pose[boneHurley].translation;
+        Vector3 shL = s->pose[boneArmUL].translation;
+        Vector3 fromBas = Vector3Subtract(handle, bas);
+        float stick = Vector3Length(fromBas);
+        Vector3 toward = Vector3Subtract(shL, bas);
+        Vector3 newDir, newHandle, wristShift;
+        float reachL = (Vector3Distance(shL, s->pose[boneArmLL].translation) +
+                        Vector3Distance(s->pose[boneArmLL].translation, s->pose[boneHandL].translation)) * 0.96f;
+        if (stick > 0.2f && Vector3Length(toward) > 0.05f) {
+            Vector3 curDir = Vector3Scale(fromBas, 1.0f / stick);
+            Vector3 wantDir = Vector3Normalize(toward);
+            float pull = Clamp((Vector3Distance(shL, target) - reachL) / 0.25f, 0.0f, 0.65f);
+            {
+                Vector3 blended = Vector3Lerp(curDir, wantDir, pull);
+                if (Vector3Length(blended) < 1e-4f) blended = curDir;
+                newDir = Vector3Normalize(blended);
+            }
+            newHandle = Vector3Add(bas, Vector3Scale(newDir, stick));
+            wristShift = Vector3Subtract(newHandle, handle);
+            s->pose[boneHurley].translation = newHandle;
+            aimBone(&s->pose[boneHurley], Vector3Subtract(bas, handle), Vector3Subtract(bas, newHandle));
+            /* Keep the right-arm bone lengths: translate elbow and wrist with the
+             * handle rather than re-solving, which collapsed the home-model forearm. */
+            {
+                Vector3 oldEl = s->pose[boneArmLR].translation;
+                Vector3 oldWr = s->pose[boneHandR].translation;
+                Vector3 shR = s->pose[boneArmUR].translation;
+                s->pose[boneArmLR].translation = Vector3Add(oldEl, wristShift);
+                s->pose[boneHandR].translation = Vector3Add(oldWr, wristShift);
+                aimBone(&s->pose[boneArmUR], Vector3Subtract(oldEl, shR),
+                        Vector3Subtract(s->pose[boneArmLR].translation, shR));
+                aimBone(&s->pose[boneArmLR], Vector3Subtract(oldWr, oldEl),
+                        Vector3Subtract(s->pose[boneHandR].translation, s->pose[boneArmLR].translation));
+            }
+            target = hurleyShaftPoint(s, 0.10f);
+            solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, target, pole, target);
+        }
+    }
+}
+
 /* Blend and upload the pose for one character, keeping a copy for bone queries.
  * raylib 6 interpolates float frames and blends two clips in UpdateModelAnimationEx.
  * raylib 5.5 has integer frames, so the same blend is done here and uploaded as one pose. */
@@ -2682,6 +2818,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     soloArm(s);
     catchHand(s, dt);
     cradleBall(s, clip);
+    holdLeftOnHurley(s);
     lengthenStride(s);
     plantFeet(s, dt);
     weightOntoStance(s);
@@ -2960,8 +3097,8 @@ static Vector3 seatCatchBall(const AnimState *s, const GamePlayer *p, Vector3 ho
     if (!s->poseValid || boneHandL < 0) return hold;
     if (boneHurley < 0 && MODEL_BONECOUNT(model) >= 52 && boneHandR >= 0) {
         n = gripCollect(s->pose, joints, 10);
-        if (n > 0 && boneSpine >= 0) {
-            Vector3 chest = s->pose[boneSpine].translation;
+        if (n > 0 && boneSpine1 >= 0) {
+            Vector3 chest = s->pose[boneSpine1].translation;
             Vector3 nn = Vector3Subtract(local, chest);
             float nlen = Vector3Length(nn);
             palm[0] = (s->pose[boneHandL].translation.x + s->pose[boneHandR].translation.x) * 0.5f;
@@ -4280,6 +4417,9 @@ static int camHands;   /* tight shot on the carrier's hands */
 static int ballShot;              /* 1 while --shot-ball is running */
 static const char *ballShotDir;   /* where the PNGs go */
 static float ballShotRoll;        /* seam angle for the current shot */
+static int techniqueShot;         /* 1 while --shot-technique is running */
+static const char *techniqueShotDir;
+static float techniqueCamYaw;
 static void interpBallPos(float *ox, float *oh, float *oz);   /* defined below */
 /* Where the ball is *drawn*, which is not always where the match state says it is: the
    renderer interpolates between ticks and then applies the release visual offset. */
@@ -4339,6 +4479,14 @@ static void updateSpectatorCamera(float dt)
 static void updateCamera(float dt)
 {
     Vector3 b = W(game.ball.x, 0, game.ball.z);
+    if (techniqueShot) {
+        Vector3 focus = W(game.players[0][9].x, 1.05f, game.players[0][9].z);
+        cam.position = Vector3Add(focus, Vector3RotateByAxisAngle((Vector3){ 4.4f, 0.35f, 0.0f },
+                                  (Vector3){ 0, 1, 0 }, techniqueCamYaw * DEG2RAD));
+        cam.target = focus;
+        cam.fovy = 34.0f;
+        return;
+    }
     if (ballShot) {
         /* 0.36 m out, a 24 degree lens: the 73 mm ball fills about 45% of the frame height,
            so the 5.2 mm seam is roughly 23 px of a 720-line shot - the whole reason this
@@ -6628,6 +6776,12 @@ static void shotScript32(int frame, int *state, float *stateT, int *introDemo)
     #undef LOG
 }
 
+/* ---- --shot-technique: close-ups of the hurling skills (#1047) --------------
+ * One posed fixture per action family, photographed from the side, front and
+ * three-quarter at wind-up, contact and recovery. Drawing only. */
+#define TECHNIQUE_ACTIONS 6
+#define TECHNIQUE_PHASES 3
+#define TECHNIQUE_VIEWS 3
 #define BALL_SHOT_COUNT 4
 
 /* ---- --shot-ball: close-ups of the drawn sliotar (#704) ---------------------
@@ -6690,6 +6844,79 @@ static void shotScriptBall(int frame, int *state, float *stateT, int *introDemo)
         }
     }
     if (frame > 10 + BALL_SHOT_COUNT * 14 + 4) { CloseWindow(); exit(0); }
+}
+
+static void shotScriptTechnique(int frame, int *state, float *stateT, int *introDemo)
+{
+    static const struct { const char *name; int act, on_hurley; float speed; } ACT[TECHNIQUE_ACTIONS] = {
+        { "ground_strike", GAME_ACT_GROUND_KICK, 0, 0.0f },
+        { "overhead_strike", GAME_ACT_KICK, 0, 0.0f },
+        { "lift", GAME_ACT_PICKUP, 0, 2.5f },
+        { "solo", GAME_ACT_SOLO, 1, 6.0f },
+        { "hook", GAME_ACT_HOOK, 0, 2.0f },
+        { "block", GAME_ACT_BLOCK, 0, 2.0f }
+    };
+    static const float VIEW_YAW[TECHNIQUE_VIEWS] = { 90.0f, 0.0f, 40.0f };
+    static const char *VIEW_NAME[TECHNIQUE_VIEWS] = { "side", "front", "three_quarter" };
+    static const char *PHASE_NAME[TECHNIQUE_PHASES] = { "windup", "contact", "recovery" };
+    int a, ph, v, me = 9;
+    GamePlayer *p = &game.players[0][me];
+    (void)stateT;
+    if (frame == 2) {
+        newMatch(); *state = ST_PLAY; *introDemo = 0; demo = 0;
+        showPerf = 0; gfxQuality = 1;
+        game.restart_pending = 0; game.restart_type = GAME_RESTART_NONE;
+        MakeDirectory(techniqueShotDir);
+        if (!ChangeDirectory(techniqueShotDir))
+            TraceLog(LOG_WARNING, "TECHNIQUE cannot enter %s, frames go beside the binary", techniqueShotDir);
+    }
+    for (int t = 0; t < 2; t++)
+        for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+            if (t == 0 && i == me) continue;
+            game.players[t][i].x = t ? 55.0f : -55.0f;
+            game.players[t][i].z = 20.0f + i;
+            game.players[t][i].action = GAME_ACT_NONE;
+        }
+    a = ((frame - 8) / (TECHNIQUE_PHASES * TECHNIQUE_VIEWS * 8));
+    if (frame < 8) a = 0;
+    if (a >= TECHNIQUE_ACTIONS) { CloseWindow(); exit(0); }
+    {
+        int local = frame < 8 ? 0 : (frame - 8) % (TECHNIQUE_PHASES * TECHNIQUE_VIEWS * 8);
+        ph = local / (TECHNIQUE_VIEWS * 8);
+        v = (local / 8) % TECHNIQUE_VIEWS;
+    }
+    p->x = 18.0f; p->z = 8.0f; p->facing_x = 0.0f; p->facing_z = 1.0f;
+    p->vel_x = 0.0f; p->vel_z = ACT[a].speed;
+    game.ball_team = 0; game.ball_player = me; game.ball_on_hurley = ACT[a].on_hurley;
+    game.ball.in_flight = 0; game.ball.x = 18.0f; game.ball.z = 8.0f; game.ball.height = 1.0f;
+    p->action = ACT[a].act;
+    {
+        float contact = game_action_contact(ACT[a].act);
+        float dur = game_action_duration(ACT[a].act);
+        if (ph == 0) p->action_time = contact > 0.08f ? contact * 0.35f : dur * 0.20f;
+        else if (ph == 1) p->action_time = contact > 0.01f ? contact : dur * 0.45f;
+        else p->action_time = dur * 0.85f;
+    }
+    if (ACT[a].act == GAME_ACT_PICKUP) {
+        game.ball.x = 18.0f; game.ball.z = 8.66f; game.ball.height = BALL_R;
+    }
+    if (ACT[a].act == GAME_ACT_HOOK || ACT[a].act == GAME_ACT_BLOCK) {
+        game.ball_team = 1; game.ball_player = 9;
+        game.players[1][9].x = 19.15f; game.players[1][9].z = 8.25f;
+        game.players[1][9].action = GAME_ACT_KICK;
+        game.players[1][9].action_time = 0.40f;
+        game.duel_kind = ACT[a].act == GAME_ACT_HOOK ? GAME_DUEL_HOOK : GAME_DUEL_BLOCK;
+        game.duel_team = 0; game.duel_player = me; game.duel_time = 0.18f;
+    }
+    techniqueCamYaw = VIEW_YAW[v];
+    if (frame >= 8 && ((frame - 8) % 8) == 5) {
+        char path[512];
+        if (techniqueShotDir) ChangeDirectory(techniqueShotDir);
+        snprintf(path, sizeof path, "technique-%s-%s-%s.png", ACT[a].name, PHASE_NAME[ph], VIEW_NAME[v]);
+        TakeScreenshot(path);
+        printf("TECHNIQUE %s\n", path);
+        fflush(stdout);
+    }
 }
 
 #define DIRECTOR_SHOT_COUNT 4
@@ -7014,7 +7241,7 @@ static int spectatorMatchMode(void)
     return demo && !training && !local2P && !onlineActive && !benchMode &&
            !shotsScriptMode && !directorShotMode && !lowerShotMode &&
            !setPieceShotMode && !breakShotMode && !broadcastDemoMode && !showControls &&
-           !ballShot && !replayShotMode;
+           !ballShot && !techniqueShot && !replayShotMode;
 }
 static const char *breakShotDir;
 static void shotScriptBreaks(int frame, int *state, float *stateT, int *introDemo)
@@ -7541,7 +7768,7 @@ static int raylibRenderFrame(void *ctx, const GaaRenderSnapshot *snap, const Gaa
     else if (fc->screen_state == ST_CLUB) drawClubScreen(fc->sw, fc->sh);
     else if (fc->screen_state == ST_ONLINE) drawOnlineLobby(fc->sw, fc->sh);
     else if (fc->screen_state == ST_SEASON) drawSeasonHub(fc->sw, fc->sh);
-    else if (!ballShot) { drawHUD(fc->sw, fc->sh); if (training) drawTrainingHUD(fc->sw, fc->sh); }
+    else if (!ballShot && !techniqueShot) { drawHUD(fc->sw, fc->sh); if (training) drawTrainingHUD(fc->sw, fc->sh); }
     if (showControls) drawControls(fc->sw, fc->sh);
     if (fc->paused && fc->screen_state == ST_PLAY) {
         char settingsLine[160];
@@ -7746,6 +7973,7 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--auto-tier") == 0) { tierAutoMode = 1; tierUserLocked = 0; }
         else if (strcmp(argv[i], "--no-post") == 0) noPostFx = 1;
         else if (strcmp(argv[i], "--shot-ball") == 0 && i + 1 < argc) { ballShotDir = argv[++i]; ballShot = 1; skipIntro = 1; }
+        else if (strcmp(argv[i], "--shot-technique") == 0 && i + 1 < argc) { techniqueShotDir = argv[++i]; techniqueShot = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-director") == 0 && i + 1 < argc) { directorShotDir = argv[++i]; directorShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-replay") == 0 && i + 1 < argc) { replayShotDir = argv[++i]; replayShotMode = 1; skipIntro = 1; }
         else if (strcmp(argv[i], "--shot-lower") == 0 && i + 1 < argc) { lowerShotDir = argv[++i]; lowerShotMode = 1; skipIntro = 1; }
@@ -7775,7 +8003,7 @@ int main(int argc, char **argv)
      * and screenshot runs keep fixed quality unless --gov-on forces it (the
      * capture paths must stay deterministic). */
     {
-        int capture = shots31 || shots34 || shotsMotion || ballShot || bench;
+        int capture = shots31 || shots34 || shotsMotion || ballShot || techniqueShot || bench;
         fg_init(&fgov, FG_STEP_COUNT - 1);
         if (govOff || (capture && !govForce)) fg_set_enabled(&fgov, 0);
         if (govPin >= 0) fg_pin(&fgov, govPin);
@@ -7845,8 +8073,12 @@ int main(int argc, char **argv)
         boneFootL = findBone("L_foot"); boneFootR = findBone("R_foot");
         boneHandL = findBone("L_hand"); boneHandR = findBone("R_hand"); boneHead = findBone("head");
         bonePelvis = findBone("hips");
-        boneSpine = findBone("chest");
-        boneSpine1 = findBone("spine");
+        /* Anatomical mapping, matching the headless motion validator: spine is
+         * the lower torso, chest is the upper. The live game previously swapped
+         * these names, so shadow, lean and cradle used different bones from
+         * `make test-motion-model`. */
+        boneSpine = findBone("spine");
+        boneSpine1 = findBone("chest");
         boneThighL = findBone("L_thigh"); boneThighR = findBone("R_thigh");
         boneCalfL = findBone("L_shin"); boneCalfR = findBone("R_shin");
         boneToeL = boneFootL; boneToeR = boneFootR;
@@ -7978,8 +8210,8 @@ int main(int argc, char **argv)
     /* A capture script owns the camera; so does a player who picked a camera mode.
        An AI-vs-AI match is watched rather than played, so it gets direction by
        default - F8 turns it off. */
-    directorLock = shots || shots31 || shots34 || shotsMotion || ballShot || replayShotMode || lowerShotMode || setPieceShotMode || breakShotMode;
-    shotsScriptMode = shots || shots31 || shots34 || shotsMotion || ballShot || replayShotMode || bench;
+    directorLock = shots || shots31 || shots34 || shotsMotion || ballShot || techniqueShot || replayShotMode || lowerShotMode || setPieceShotMode || breakShotMode;
+    shotsScriptMode = shots || shots31 || shots34 || shotsMotion || ballShot || techniqueShot || replayShotMode || bench;
     directorOn = demo && !directorLock;
     if (startTraining) newTraining();
     double benchT0 = 0, benchSum[6] = { 0 }; int benchN = 0;
@@ -7999,7 +8231,7 @@ int main(int argc, char **argv)
         double frameStart = GetTime();
         /* Live frames go through sports_sim_frame (60 Hz, max 4 ticks, drop the rest).
          * Capture clocks stay fixed: see shared/sports_core/FIXED_STEP.md. */
-        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench || ballShot || directorShotMode || replayShotMode || lowerShotMode || setPieceShotMode || breakShotMode) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
+        float dt = (shots || shots31 || shots34 || shotsMotion || rec || bench || ballShot || techniqueShot || directorShotMode || replayShotMode || lowerShotMode || setPieceShotMode || breakShotMode) ? ((rec || shotsMotion) ? 1.0f / 30.0f : SPORTS_FIXED_DT) : GetFrameTime();
         tSkin = tUpdate = tWorld = tHud = tSwap = 0; skinnedThisFrame = 0;
         frame++;
         releaseFlash++;
@@ -8041,6 +8273,7 @@ int main(int argc, char **argv)
         if (shots34) shotScript34(frame, &state, &stateT, &introDemo);
         if (shotsMotion) shotScriptMotion(frame, &state, &stateT, &introDemo);
         if (ballShot) shotScriptBall(frame, &state, &stateT, &introDemo);
+        if (techniqueShot) shotScriptTechnique(frame, &state, &stateT, &introDemo);
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
         if (IsKeyPressed(KEY_F11)) ToggleFullscreen();
@@ -8495,7 +8728,10 @@ int main(int argc, char **argv)
                 int ai = state != ST_PLAY || introDemo || demo;
                 in = ai ? demoInput() : readInput(dt);
                 if (local2P && !ai) in2 = readInputP2(dt);
-                if (shots || shots31 || shots34 || shotsMotion || rec) {
+                if (techniqueShot) {
+                    simPrevValid = 0;
+                    simRenderAlpha = 1.0f;
+                } else if (shots || shots31 || shots34 || shotsMotion || rec) {
                     simPrevValid = 0;
                     simRenderAlpha = 1.0f;
                     game_update(&game, in, dt);
