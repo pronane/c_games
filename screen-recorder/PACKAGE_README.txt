@@ -2,7 +2,10 @@ COMPLETE AUDIO CAPTURE + SCREEN RECORDER BUNDLE
 
 Contents:
 - AudioCapture/: Audio Capture Studio desktop source, tests, Windows installer build files, Android source, and the debug-signed Android APK.
-- screen-recorder/: the independent reusable Python screen-recorder module and its tests.
+- screen-recorder/: a standalone Windows/Linux desktop recorder. It captures browser tabs, application windows, or screens through the browser's native capture picker, supports drag-to-select area cropping, and records supported tab/system audio to WebM. It includes a Python UI, source, tests, and Windows/Linux PyInstaller build scripts.
+
+Screen Recorder:
+See screen-recorder/README.md for Python/Tkinter/browser requirements, run instructions, audio limitations, packaging, and tests. The packaged app still requires a supported browser; capture permissions and audio-sharing options are provided by the browser and operating system.
 
 Windows installer:
 Run AudioCapture/build_windows.bat on Windows with Python 3 installed. Install Inno Setup 6 to have the script create dist/AudioCaptureStudio-Setup.exe. The installer itself is not prebuilt in this Linux-produced archive.

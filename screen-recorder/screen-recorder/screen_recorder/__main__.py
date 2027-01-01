@@ -6,8 +6,8 @@ import math
 import sys
 import time
 
-from .recorder import ScreenRecorder
-from .region_picker import select_region
+from screen_recorder.recorder import ScreenRecorder
+from screen_recorder.region_picker import select_region
 
 
 def _positive_duration(value: str) -> float:
@@ -20,7 +20,7 @@ def _positive_duration(value: str) -> float:
     return seconds
 
 
-def main(argv: list[str] | None = None) -> int:
+def cli_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Capture a monitor/region to an MP4 screen recording.")
     parser.add_argument("--output", "-o", required=True, help="Output .mp4 path")
     parser.add_argument("--fps", type=float, default=30.0, help="Capture frame rate (default: 30)")
@@ -72,6 +72,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"Saved {path} ({recorder.frame_count} frames, {recorder.duration:.2f}s)")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int | None:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if not arguments or arguments == ["--ui"]:
+        from .ui import main as ui_main
+
+        ui_main()
+        return None
+    return cli_main(arguments)
 
 
 if __name__ == "__main__":

@@ -119,5 +119,17 @@ class RecorderCLITests(unittest.TestCase):
                 self.assertEqual(raised.exception.code, 2)
 
 
+class DesktopEntryTests(unittest.TestCase):
+    def test_no_arguments_opens_desktop_ui(self):
+        with patch("screen_recorder.ui.main") as ui_main:
+            self.assertIsNone(main([]))
+        ui_main.assert_called_once_with()
+
+    def test_ui_flag_opens_desktop_ui(self):
+        with patch("screen_recorder.ui.main") as ui_main:
+            self.assertIsNone(main(["--ui"]))
+        ui_main.assert_called_once_with()
+
+
 if __name__ == '__main__':
     unittest.main()
