@@ -1700,9 +1700,17 @@ class Game {
       this.accum,
     );
     if (timing) timing.pose = performance.now() - poseStart;
-    if (AB_MATCH && controlled) {
-      const view = this.views.get(controlled.id);
-      if (view) {
+    if (AB_MATCH) {
+      for (const player of sim.state.players) {
+        if (player.onBench) {
+          this.motionProbe.resetPlayer(player.id);
+          continue;
+        }
+        const view = this.views.get(player.id);
+        if (!view) {
+          this.motionProbe.resetPlayer(player.id);
+          continue;
+        }
         view.root.updateMatrixWorld(true);
         const forward = new THREE.Vector3(...MODEL_FORWARD).applyQuaternion(view.root.getWorldQuaternion(new THREE.Quaternion()));
         const feet = ['foot_l', 'foot_r'].map((name, i) => {
@@ -1712,7 +1720,7 @@ class Game {
           const contact = i === 0 ? view.motion?.footPlantedLeft : view.motion?.footPlantedRight;
           return { x: p.x, y: p.y, z: p.z, contact: !!contact };
         });
-        this.motionProbe.observe(controlled.id, { x: controlled.vx, z: controlled.vz }, forward,
+        this.motionProbe.observe(player.id, { x: player.vx, z: player.vz }, forward,
           feet.filter((f): f is NonNullable<typeof f> => f !== null), dt);
       }
     }

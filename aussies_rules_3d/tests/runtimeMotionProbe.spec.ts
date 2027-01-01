@@ -27,6 +27,26 @@ describe('runtime motion evidence', () => {
     probe.observe(2, { x: 0, z: 0 }, { x: 1, z: 0 }, feet(100), 0);
     expect(probe.snapshot().samples).toBe(2);
   });
+  it('aggregates consecutive gait contacts independently across on-field players', () => {
+    const probe = new MotionProbe();
+    probe.observe(1, { x: 0, z: 0 }, { x: 1, z: 0 }, feet(0), 0.1);
+    probe.observe(2, { x: 0, z: 0 }, { x: 1, z: 0 }, feet(2), 0.1);
+    probe.observe(1, { x: 0, z: 0 }, { x: 1, z: 0 }, feet(0.1), 0.1);
+    probe.observe(2, { x: 0, z: 0 }, { x: 1, z: 0 }, feet(2), 0.1);
+    expect(probe.snapshot()).toMatchObject({
+      players: 2,
+      samples: 4,
+      contactFootSamples: 2,
+      meanContactFootSpeed: 0.5,
+    });
+  });
+  it('resets contact continuity when a player is benched or lacks a rendered view', () => {
+    const probe = new MotionProbe();
+    probe.observe(1, { x: 0, z: 0 }, { x: 1, z: 0 }, feet(0), 0.1);
+    probe.resetPlayer(1);
+    probe.observe(1, { x: 0, z: 0 }, { x: 1, z: 0 }, feet(100), 0.1);
+    expect(probe.snapshot().contactFootSamples).toBe(0);
+  });
 });
 
 describe('team plan restart and roster ownership', () => {
