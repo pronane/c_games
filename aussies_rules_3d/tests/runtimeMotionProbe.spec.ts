@@ -4,7 +4,7 @@ import { TeamPlan } from '../src/sim/teamPlan';
 import { MatchSim } from '../src/sim/match';
 import { AFL_SETTINGS } from '../src/rules/types';
 
-const feet = (x: number, contact = true) => [{ x, y: 0, z: 0, contact }];
+const feet = (x: number, contact = true) => [{ side: 'left' as const, x, y: 0, z: 0, contact }];
 describe('runtime motion evidence', () => {
   it('measures continuous backwards travel using rendered forward, not requested heading', () => {
     const probe = new MotionProbe();
@@ -18,6 +18,50 @@ describe('runtime motion evidence', () => {
     expect(probe.snapshot().meanContactFootSpeed).toBeCloseTo(1);
     probe.observe(1, { x: 0, z: 0 }, { x: 1, z: 0 }, feet(10, false), 0.1);
     expect(probe.snapshot().contactFootSamples).toBe(1);
+  });
+  it('attributes the peak foot speed to its root motion and clip transition', () => {
+    const probe = new MotionProbe();
+    const observations = (x: number) => [
+      { side: 'left' as const, x, y: 0, z: 0, contact: false },
+      { side: 'right' as const, x, y: 0, z: 0, contact: true },
+    ];
+    probe.observe(7, { x: 0, z: 0 }, { x: 1, z: 0 }, observations(0), 0.1, {
+      root: { x: 0, y: 0, z: 0 }, tick: 10, phase: 'live', clipId: 'jog',
+    });
+    probe.observe(7, { x: 0, z: 0 }, { x: 1, z: 0 }, observations(10), 0.1, {
+      root: { x: 10, y: 0, z: 0 }, tick: 11, phase: 'live', clipId: 'sprint',
+    });
+    expect(probe.snapshot().peakContactFootSample).toMatchObject({
+      playerId: 7,
+      side: 'right',
+      speed: 100,
+      rootRelativeSpeed: 0,
+      rootSpeed: 100,
+      playerSpeed: 0,
+      playerVelocity: { x: 0, z: 0 },
+      tick: 11,
+      phase: 'live',
+      previousClipId: 'jog',
+      clipId: 'sprint',
+      rootDisplacement: { x: 10, y: 0, z: 0 },
+    });
+  });
+  it('matches contact feet by side when one rendered foot is missing', () => {
+    const probe = new MotionProbe();
+    probe.observe(3, { x: 0, z: 0 }, { x: 1, z: 0 }, [
+      { side: 'left', x: 0, y: 0, z: 0, contact: true },
+      { side: 'right', x: 100, y: 0, z: 0, contact: true },
+    ], 0.1);
+    probe.observe(3, { x: 0, z: 0 }, { x: 1, z: 0 }, [
+      { side: 'right', x: 101, y: 0, z: 0, contact: true },
+    ], 0.1);
+
+    expect(probe.snapshot().peakContactFootSample).toMatchObject({
+      side: 'right',
+      speed: 10,
+      previous: { x: 100 },
+      current: { x: 101 },
+    });
   });
   it('does not count a player switch as a huge sliding foot', () => {
     const probe = new MotionProbe();
