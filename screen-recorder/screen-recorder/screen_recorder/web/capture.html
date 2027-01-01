@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>c_games Screen Recorder</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #101820; color: #eef4f7; }
+    body { max-width: 860px; margin: 28px auto; padding: 0 20px; }
+    h1 { font-size: 1.5rem; }
+    p { color: #c4d2da; line-height: 1.45; }
+    button { border: 0; border-radius: 6px; padding: 10px 16px; margin: 4px 8px 4px 0; background: #238a6b; color: white; font: inherit; cursor: pointer; }
+    button:disabled { background: #48535a; cursor: not-allowed; }
+    #stop { background: #b94343; }
+    #preview-wrap { position: relative; display: none; width: min(100%, 800px); margin-top: 16px; background: #000; touch-action: none; }
+    video { display: block; width: 100%; max-height: 65vh; object-fit: contain; }
+    #selection { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+    #status { min-height: 1.5em; color: #9de4c8; }
+    .hint { font-size: .92rem; }
+  </style>
+</head>
+<body>
+  <h1>c_games Screen Recorder</h1>
+  <p>Choose a browser tab, application window, or screen in the browser's native share picker.
+     To capture system or tab audio, enable the audio-share option there. Availability depends
+     on your browser and operating system.</p>
+  <button id="choose">Choose tab, window, or screen</button>
+  <button id="area" disabled>Select area (optional)</button>
+  <button id="record" disabled>Start recording</button>
+  <button id="stop" disabled>Stop and save</button>
+  <p class="hint">When area selection is on, drag over the live preview. The chosen rectangle
+     is cropped from the recording. Keep this page open until the recording is saved.</p>
+  <p id="status" role="status">Waiting for a capture source.</p>
+  <div id="preview-wrap">
+    <video id="preview" autoplay muted playsinline></video>
+    <canvas id="selection"></canvas>
+  </div>
+  <script>
+    (() => {
+      const base = location.pathname.replace(/\/capture\/[^/]+$/, "");
+      const token = location.pathname.split("/").pop();
+      const api = name => `${base}/api/${encodeURIComponent(token)}/${name}`;
+      const chooseButton = document.querySelector("#choose");
+      const areaButton = document.querySelector("#area");
+      const recordButton = document.querySelector("#record");
+      const stopButton = document.querySelector("#stop");
+      const status = document.querySelector("#status");
+      const wrap = document.querySelector("#preview-wrap");
+      const video = document.querySelector("#preview");
+      const canvas = document.querySelector("#selection");
+      const ctx = canvas.getContext("2d");
+      let source = null;
+      let recorder = null;
+      let cropEnabled = false;
+      let dragStart = null;
+      let cropRect = null;
+      let uploadQueue = Promise.resolve();
+      let ended = false;
+      let finishing = false;
+
+      async function setState(state, detail) {
+        status.textContent = detail;
+        try {
+          await fetch(api("state"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ state, detail })
+          });
+        } catch (error) {
+          status.textContent = `Recorder connection failed: ${error.message}`;
+        }
+      }
+
+      function contentBox() {
+        const bounds = canvas.getBoundingClientRect();
+        const scale = Math.min(bounds.width / video.videoWidth, bounds.height / video.videoHeight);
+        const width = video.videoWidth * scale;
+        const height = video.videoHeight * scale;
+        return {
+          left: (bounds.width - width) / 2,
+          top: (bounds.height - height) / 2,
+          width,
+          height
+        };
+      }
+
+      function point(event) {
+        const bounds = canvas.getBoundingClientRect();
+        const box = contentBox();
+        const x = Math.max(box.left, Math.min(box.left + box.width, event.clientX - bounds.left));
+        const y = Math.max(box.top, Math.min(box.top + box.height, event.clientY - bounds.top));
+        return {
+          x: Math.round((x - box.left) * video.videoWidth / box.width),
+          y: Math.round((y - box.top) * video.videoHeight / box.height)
+        };
+      }
+
+      function drawSelection() {
+        const bounds = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const width = Math.max(1, Math.round(bounds.width * dpr));
+        const height = Math.max(1, Math.round(bounds.height * dpr));
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, bounds.width, bounds.height);
+        if (!cropEnabled) return;
+        ctx.fillStyle = "rgba(0,0,0,.40)";
+        ctx.fillRect(0, 0, bounds.width, bounds.height);
+        const box = contentBox();
+        ctx.clearRect(box.left, box.top, box.width, box.height);
+        if (cropRect) {
+          const x = box.left + cropRect.x * box.width / video.videoWidth;
+          const y = box.top + cropRect.y * box.height / video.videoHeight;
+          const w = cropRect.width * box.width / video.videoWidth;
+          const h = cropRect.height * box.height / video.videoHeight;
+          ctx.fillStyle = "rgba(35,138,107,.18)";
+          ctx.fillRect(x, y, w, h);
+          ctx.strokeStyle = "#56e3ad";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x, y, w, h);
+        }
+      }
+
+      function frameLoop() {
+        if (!ended && source && recorder?.state === "recording" && cropRect) {
+          const out = document.querySelector("#crop-output");
+          const outCtx = out.getContext("2d");
+          outCtx.drawImage(video, cropRect.x, cropRect.y, cropRect.width, cropRect.height,
+                           0, 0, out.width, out.height);
+        }
+        drawSelection();
+        requestAnimationFrame(frameLoop);
+      }
+
+      function buildRecordingStream() {
+        if (!cropRect) return source;
+        const output = document.createElement("canvas");
+        output.id = "crop-output";
+        output.width = cropRect.width;
+        output.height = cropRect.height;
+        output.style.display = "none";
+        document.body.append(output);
+        const videoStream = output.captureStream(30);
+        const tracks = [...videoStream.getVideoTracks(), ...source.getAudioTracks()];
+        return new MediaStream(tracks);
+      }
+
+      chooseButton.addEventListener("click", async () => {
+        try {
+          if (source) source.getTracks().forEach(track => track.stop());
+          source = await navigator.mediaDevices.getDisplayMedia({
+            video: { frameRate: { ideal: 30, max: 60 } },
+            audio: true
+          });
+          video.srcObject = source;
+          await video.play();
+          wrap.style.display = "block";
+          areaButton.disabled = false;
+          recordButton.disabled = false;
+          source.getVideoTracks()[0].addEventListener("ended", () => {
+            if (recorder) {
+              if (recorder.state !== "inactive") finishRecording();
+              else finishing = true;
+            } else if (!finishing && !ended) {
+              finishing = true;
+              ended = true;
+              setState("cancelled", "The shared source ended before recording.").then(
+                () => fetch(api("finish"), { method: "POST" })
+              );
+            }
+          });
+          const audioNote = source.getAudioTracks().length
+            ? "An audio track is shared."
+            : "No audio track is shared; reselect with audio enabled if the picker supports it.";
+          await setState(
+            "selecting",
+            `Source selected. ${audioNote} Optionally select an area, then start recording.`
+          );
+          requestAnimationFrame(frameLoop);
+        } catch (error) {
+          await setState("error", `Could not start screen sharing: ${error.message}`);
+          await fetch(api("finish"), { method: "POST" }).catch(() => {});
+        }
+      });
+
+      areaButton.addEventListener("click", () => {
+        cropEnabled = !cropEnabled;
+        cropRect = null;
+        areaButton.textContent = cropEnabled ? "Clear area selection" : "Select area (optional)";
+        status.textContent = cropEnabled ? "Drag over the preview to select an area." : "Area selection cleared.";
+        drawSelection();
+      });
+
+      canvas.addEventListener("pointerdown", event => {
+        if (!cropEnabled || !source) return;
+        canvas.setPointerCapture(event.pointerId);
+        dragStart = point(event);
+      });
+      canvas.addEventListener("pointerup", event => {
+        if (!dragStart) return;
+        const end = point(event);
+        const x = Math.min(dragStart.x, end.x);
+        const y = Math.min(dragStart.y, end.y);
+        const width = Math.abs(end.x - dragStart.x);
+        const height = Math.abs(end.y - dragStart.y);
+        dragStart = null;
+        if (width < 24 || height < 24) {
+          status.textContent = "Select a larger area (at least 24 by 24 pixels).";
+          return;
+        }
+        cropRect = { x, y, width, height };
+        status.textContent = `Selected area: ${width} × ${height} pixels. Start recording when ready.`;
+        drawSelection();
+      });
+
+      recordButton.addEventListener("click", async () => {
+        if (!source || recorder) return;
+        try {
+          const stream = buildRecordingStream();
+          const mimeType = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+            .find(type => MediaRecorder.isTypeSupported(type));
+          recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+          recorder.addEventListener("dataavailable", event => {
+            if (event.data.size) {
+              uploadQueue = uploadQueue.then(async () => {
+                const response = await fetch(api("chunk"), {
+                  method: "POST",
+                  headers: { "Content-Type": "application/octet-stream" },
+                  body: event.data
+                });
+                if (!response.ok) throw new Error(`Chunk upload failed (${response.status})`);
+              });
+            }
+          });
+          recorder.addEventListener("stop", async () => {
+            try {
+              await uploadQueue;
+              await fetch(api("finish"), { method: "POST" });
+              await setState("finished", "Recording saved. You can close this tab.");
+            } catch (error) {
+              await setState("error", `Could not finish the recording: ${error.message}`);
+              await fetch(api("finish"), { method: "POST" }).catch(() => {});
+            }
+            stream.getTracks().forEach(track => track.stop());
+            source?.getTracks().forEach(track => track.stop());
+            ended = true;
+          }, { once: true });
+          recorder.start(1000);
+          recordButton.disabled = true;
+          chooseButton.disabled = true;
+          areaButton.disabled = true;
+          stopButton.disabled = false;
+          await setState("recording", "Recording. Use Stop and save to finish.");
+        } catch (error) {
+          await setState("error", `Could not record this source: ${error.message}`);
+          source?.getTracks().forEach(track => track.stop());
+          await fetch(api("finish"), { method: "POST" }).catch(() => {});
+        }
+      });
+
+      function finishRecording() {
+        if (finishing || ended) return;
+        finishing = true;
+        if (recorder?.state === "recording" || recorder?.state === "paused") {
+          recorder.stop();
+          stopButton.disabled = true;
+          status.textContent = "Finalizing the WebM recording...";
+          return;
+        }
+        source?.getTracks().forEach(track => track.stop());
+        ended = true;
+        fetch(api("finish"), { method: "POST" }).catch(() => {});
+      }
+
+      stopButton.addEventListener("click", finishRecording);
+      setInterval(async () => {
+        try {
+          const response = await fetch(api("status"), { cache: "no-store" });
+          const statusData = await response.json();
+          if (statusData.stop_requested && !ended) finishRecording();
+        } catch (_error) {
+          status.textContent = "Lost connection to the desktop recorder.";
+        }
+      }, 500);
+    })();
+  </script>
+</body>
+</html>
