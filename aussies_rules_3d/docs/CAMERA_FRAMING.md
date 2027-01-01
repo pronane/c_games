@@ -2,7 +2,7 @@
 
 ## Default demo camera (1 January 2027, #1032)
 
-The title-menu AI-vs-AI match uses the live-match spectator camera. Stadium fly-around is only `?attract=1` or the **Stadium Attract** menu item. Watch Demo hides the title and shows the compact score bug. Celebration no longer rewrites the ball, which had looked like a restart and cut the camera.
+The title-menu AI-vs-AI match uses the live-match spectator camera. Stadium fly-around is only `?attract=1` or the **Stadium Attract** menu item. Watch Demo hides the title and shows the compact score bug. Celebration no longer rewrites the ball, which had looked like a restart and cut the camera. The spectator camera starts on the planned broadcast pose, so the centre ball-up does not inherit the 46° world lens.
 
 ## When a long kick goes up (25 December 2026, #672, #491)
 

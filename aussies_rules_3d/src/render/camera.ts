@@ -120,6 +120,7 @@ export class BroadcastCamera {
     this.fitHold = 0;
     this.shotKey = '';
     this.follow = null;
+    this.spectatorCam = null;
   }
 
   setMode(mode: CameraMode): void {
@@ -384,23 +385,10 @@ export class BroadcastCamera {
    * hard cuts; the lens fit at the final pose keeps ball + anchor framed.
    */
   updateSpectator(dt: number, state: MatchState, pref: SpectatorPref = 'auto', play: PlayView = {}): void {
-    if (!this.spectatorCam) {
-      const p = this.camera.position;
-      const clampN = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-      this.spectatorCam = createSpectatorCamState({
-        pos: {
-          x: clampN(p.x, -SPECTATOR_LANE.x, SPECTATOR_LANE.x),
-          y: clampN(p.y, SPECTATOR_LANE.yMin, SPECTATOR_LANE.yMax),
-          z: clampN(p.z, SPECTATOR_LANE.zMin, SPECTATOR_LANE.zMax),
-        },
-        aim: {
-          x: clampN(this.renderedAim.x, -83, 83),
-          y: clampN(this.renderedAim.y, 0.5, 4),
-          z: clampN(this.renderedAim.z, -71, 71),
-        },
-        fov: this.camera.fov > 5 ? this.camera.fov : 24,
-      });
-    }
+    // Start from the planned broadcast pose. Seeding from the world camera kept
+    // the 46° title/menu lens, so the centre ball-up opened as a wide stadium shot
+    // and only slowly tightened.
+    if (!this.spectatorCam) this.spectatorCam = createSpectatorCamState();
     // Keep the real ball so a celebration cannot look like a restart cut.
     // After the hold on the goal, ease toward the scorer instead of rewriting the ball.
     let playView = play;

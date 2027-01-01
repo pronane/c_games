@@ -6,6 +6,7 @@ import { demoPresentationMode } from '../src/render/demoPresentation';
 import { MatchSim, emptyHumanIntent } from '../src/sim/match';
 import { AFL_SETTINGS } from '../src/rules/types';
 import { BroadcastCamera } from '../src/render/camera';
+import { spectatorAnchor } from '../src/render/spectatorCamera';
 
 const read = (rel: string) =>
   readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
@@ -25,6 +26,29 @@ describe('default AI-vs-AI demo presentation (#1032)', () => {
     expect(main).toContain("demoPresentationMode");
     expect(main).toContain("AB_PARAMS?.get('attract') === '1'");
     expect(main).toMatch(/syncPlayerViews\(\s*this\.demoViews[\s\S]*?false,\s*-1,\s*false/);
+  });
+});
+
+describe('centre ball-up opens as a readable contest (#1032)', () => {
+  it('does not inherit the 46° world lens, and players are readable within one second', () => {
+    const sim = new MatchSim({ ...AFL_SETTINGS, seed: 20261030, quarterSeconds: 300 }, 'afl', 0);
+    sim.attract = true;
+    sim.start();
+    const camera = new PerspectiveCamera(46, 16 / 9, 0.5, 1600);
+    const rig = new BroadcastCamera(camera);
+    const heights: number[] = [];
+    for (let tick = 0; tick < 60; tick++) {
+      sim.update(1 / 60, emptyHumanIntent());
+      rig.updateSpectator(1 / 60, sim.state, 'auto');
+      const a = spectatorAnchor(sim.state);
+      const range = Math.hypot(camera.position.x - a.x, camera.position.y - 1, camera.position.z - a.z);
+      const upright = Math.hypot(camera.position.x - a.x, camera.position.z - a.z) / range;
+      heights.push((1.9 * upright * 540) / (2 * range * Math.tan((camera.fov * Math.PI) / 360)));
+    }
+    expect(sim.state.phase).toBe('centreBallUp');
+    expect(camera.fov).toBeLessThan(22);
+    expect(heights[0]).toBeGreaterThan(32);
+    expect(heights[heights.length - 1]).toBeGreaterThan(32);
   });
 });
 
