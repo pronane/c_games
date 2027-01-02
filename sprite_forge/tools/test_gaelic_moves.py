@@ -38,7 +38,7 @@ def record(move):
     return json.load(open(os.path.join(OWNED, f"gf_{move}.json"), encoding="utf-8"))
 
 
-check("thirty-three moves", len(MOVES) == 33, ", ".join(MOVES))
+check("thirty-five moves", len(MOVES) == 35, ", ".join(MOVES))
 for m in MOVES:
     bad = validate_licence(record(m)["licence"])
     check(f"gf_{m} has its licence", not bad, str(bad) if bad else "")
@@ -47,7 +47,7 @@ r = subprocess.run([sys.executable, os.path.join(HERE, "check_motion.py")] + [os
 check("all pass check_motion", r.returncode == 0, r.stdout.strip().splitlines()[-1])
 
 for m in MOVES:
-    if m in ("keeper_set", "arms_up") or m.startswith(("wrestle", "shield")):
+    if m in ("keeper_set", "arms_up") or m.startswith(("wrestle", "shield", "shoulder")):
         continue
     if m in ("toe_lift", "gather_bounce", "chip_up_run"):      # it ends in both his hands, and not before his toe or the bounce has it up
         from sforge import rig
@@ -130,6 +130,16 @@ arms = record("arms_up")
 poses = [rig.evaluate(k[1]).world for k in arms["keys"]]
 check("arms up: both hands above his head all the way round, and apart", arms["loop"] and
       all(min(w[h][1, 3] for h in ("hand_L", "hand_R")) > w["head"][1, 3] + 0.1 and abs(w["hand_L"][0, 3] - w["hand_R"][0, 3]) > 0.5 for w in poses))
+for m, side in (("shoulder_in", 1), ("shoulder_taken", 1)):      # x is to his left
+    ws = [rig.evaluate(k[1]).world for k in record(m)["keys"]]
+    over = [float(w["head"][0, 3] - w["hips"][0, 3]) for w in ws]
+    at = max(range(len(ws)), key=lambda i: over[i] * side)
+    near, far = ("hand_L", "hand_R") if m == "shoulder_in" else ("hand_R", "hand_L")
+    out = {h: abs(float(ws[at][h][0, 3] - ws[at]["hips"][0, 3])) for h in (near, far)}
+    check(f"gf_{m}: over to his left, then upright again, the near arm in", over[at] > 0.08 and abs(over[-1]) < 0.09 and out[near] < 0.30,
+          f"head {over[at]:.2f} m over, hand {out[near]:.2f} m out")
+    if m == "shoulder_taken":
+        check("gf_shoulder_taken: the other arm goes out", out[far] > 0.45, f"{out[far]:.2f} m")
 shield, behind = record("shield_ball"), record("shield_behind")
 check("the man over the ball and the man at his back are on one clock", shield["duration"] == behind["duration"] and shield["loop"] and behind["loop"])
 notes = json.load(open(os.path.join(SRC, "moves.json"), encoding="utf-8"))
