@@ -19,6 +19,13 @@ THRESHOLDS = {'onset': 0.3, 'offset': 0.3, 'frame': 0.1}
 _loaded: dict = {}
 
 
+def clear_cache():
+    """Drop loaded Riley weights so a later checkpoint path can take effect."""
+    _loaded.clear()
+    from .adapter import clear_adapter_cache
+    clear_adapter_cache()
+
+
 def load(which: str = 'riley', device: str = 'cpu'):
     """The model for `which` ('riley' or 'gaps'), downloading its checkpoint the first time."""
     key = (which, device)
@@ -55,7 +62,11 @@ def posteriors(audio: np.ndarray, which: str = 'riley', device: str = 'cpu', seg
             x = torch.from_numpy(padded[s:s + seg][None].astype(np.float32)).to(device)
             for k, v in model(x).items():
                 outs.setdefault(k, []).append(v[0].cpu().numpy())
-    return {k: _deframe(v)[: int(np.ceil(n / SAMPLE_RATE * config.frames_per_second))] for k, v in outs.items()}
+    framed = {k: _deframe(v)[: int(np.ceil(n / SAMPLE_RATE * config.frames_per_second))] for k, v in outs.items()}
+    if which == 'riley':
+        from .adapter import apply_adapter
+        framed = apply_adapter(framed, device)
+    return framed
 
 
 def _deframe(chunks):
@@ -154,9 +165,10 @@ def decode(out: dict, window_s: float = 20.0, audio=None, sr=None):
     labels = classify_track(audio, sr or SAMPLE_RATE, wet_windows=wet_flags, window_s=window_s) if audio is not None else []
     n_recovered = 0
     if audio is not None and not piled:
-        from .recover import recover_missed, recovery_enabled
+        from .recover import recover_missed, recovery_should_run
         family = track_family(labels) if labels else None
-        if recovery_enabled() and family in ('heavy', 'overdrive'):
+        duration_s = len(audio) / float(sr or SAMPLE_RATE)
+        if recovery_should_run(family, notes, duration_s):
             notes, n_recovered = recover_missed(notes, out, audio, sr or SAMPLE_RATE)
     info = {'reverb': 'heavy' if wet_windows > total / 2 else 'light' if not wet_windows else 'mixed',
             'wet_share': round(wet_windows / max(total, 1), 2), 'onset_ratio': round(whole, 2),

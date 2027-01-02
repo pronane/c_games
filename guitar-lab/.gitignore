@@ -3,6 +3,9 @@
 benchmarks/regression/reference/electric_last.json
 # Local GOAT audio. CC BY-NC 4.0, not part of the repository.
 benchmarks/goat/private/
+# GOAT-derived training segments and Riley amp weights stay local.
+training/data/
+training/runs/
 node_modules
 .cache
 # Independent practice-feedback recordings and reviewer identities stay local.

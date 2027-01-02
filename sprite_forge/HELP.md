@@ -24,6 +24,7 @@ The same text is in the app (Help tab / Help menu) and `forge.py help <topic>`.
 - [New in v9: faces, colours, variants (+ extras)](#v9)
 - [Game engine plugins: Unity and Godot](#plugins)
 - [Recording sessions, game packs, one game file (v11.5)](#game)
+- [Motion sidecar: stride/contact/grip data for games (#829)](#motion-sidecar)
 - [Fit a mesh onto the Gaelic skeleton](#gaelic-fit)
 - [Meshy pack ingest (hero, props, textures, motions)](#meshy)
 - [Is Python fast enough? (how the engine is built)](#python)
@@ -655,6 +656,24 @@ Accuracy we measured on test clips with known answers: walk hip/knee angles with
 13-26 degrees (fast limbs blur, knees come out less bent). Check out/<name>_mocap/<move>_check.png: top row =
 tracked points, bottom = fitted mannequin. Side-on clips work best; arms behind the body and spins are weak.
 Finger, face and foot roll are NOT captured. Clean up in Blender if you need game-quality animation.
+
+LIVE WEBCAM (#1348)
+  python3 forge.py mocap live --camera 0 --width 1280 --height 720 --fps 30 --rig mannequin --clip my_take
+  Windows:  setup.bat   then   forge.bat mocap live --camera 0 --width 1280 --height 720 --fps 30 --rig mannequin --clip my_take
+  Studio: the Live capture tab (camera picker, Calibrate, Record, Stop, clip name, Promote to pack).
+  Fake camera for a dry run:  python3 forge.py mocap live --source clip.mp4 --clip my_take --tracker markers
+  Keys: c calibrate (T-pose or A-pose), r record/stop, m mirror, q quit.
+
+  The take is written to motion_candidates/<clip>/ as a candidate. It is not added to a game until
+  python3 forge.py mocap promote my_take --pack soccer --move idle
+  (Studio: Promote to pack). Games never pick up a candidate on their own.
+
+  Privacy: skeleton motion only. Webcam video and images are not saved. --debug-video PATH is off
+  by default and PATH must sit outside the repository.
+
+  A single RGB webcam estimates depth. It is not as exact as a mocap suit or a multi-camera volume.
+  Better light, the full body in frame, a plain background, and a second camera (--camera2 plus
+  --stereo-calib after --calibrate-stereo) all help. Optional --camera2 without a calib file is ignored.
 ```
 
 <a id="scan"></a>
@@ -1044,11 +1063,35 @@ Studio: the Game type dropdown lists the packs. The Build step says the manifest
 are part of the output.
 ```
 
+<a id="motion-sidecar"></a>
+## Motion sidecar: stride/contact/grip data for games (#829)
+
+```
+forge.py motion-sidecar <model.glb> analyses the shipped rig + clips and writes
+<model>.motion.json: per-clip stride length and cadence, foot-contact phases,
+per-action ball-contact frames with hand/foot bone names, a named finger/palm
+map, ball radius/clearance and the stride-limit curve. Games load it and stop
+hard-coding these constants; C fallbacks remain. The output is reproducible and
+records a content sha256.
+
+    python3 forge.py motion-sidecar Gaelic_Football_3d/assets/models/gaelic_player.glb
+    python3 forge.py motion-sidecar model.glb --grip model.grip --out model.motion.json
+    python3 forge.py motion-sidecar model.glb --check model.motion.json
+
+--check re-validates an existing sidecar against the GLB (schema, ranges, clip
+references, contact frames, finger completeness, content hash). See
+MOTION_SIDECAR_SCHEMA.md for every field.
+```
+
 <a id="gaelic-fit"></a>
 ## Fit a mesh onto the Gaelic skeleton
 
 ```
 forge.py gaelic-fit takes a GLB or OBJ you already have (a T-pose or an A-pose, rigged or not) and
+fits it onto a sport profile's skeleton (#829): --profile gaelic | hurling | aussie selects the
+template, the QA clip set and the declared socket list (helmet, hurley grip, ball carry). The
+default is gaelic (the repo MakeHuman template). The fitted.sockets.json and manifest record
+where equipment attaches; skin-to-bone distance QA runs on the profile's idle/run/strike clips.
 skins it to the 52-joint Gaelic skeleton. The skeleton, inverse binds and all 32 clips stay the ones
 in Gaelic_Football_3d/assets/source/makehuman_template.glb, which match the shipped squad. The result
 is a scratch GLB. It is not copied onto assets/models, and the shipped player is not modified.

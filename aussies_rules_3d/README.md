@@ -76,7 +76,7 @@ contextual control hints, the desktop version — is in
 | Where | How |
 |---|---|
 | Desktop browser | Keyboard + mouse, or any gamepad (with rumble) |
-| Desktop app | `npm run desktop` — Electron shell loads the build (see [DEPLOY.md](DEPLOY.md)) · or install as a PWA |
+| Desktop app | `npm run desktop` — Electron shell loads the build (see [DEPLOY.md](DEPLOY.md)) · Windows/Linux x64 packages are documented in [DEPLOY.md](DEPLOY.md) · or install as a PWA |
 | Phone / tablet browser | Touch controls: virtual stick + big action buttons |
 | Installed app (any OS) | PWA — install from the browser, plays offline |
 | Your own server / LAN | `./start.sh` serves on 0.0.0.0 — open it from any device on the network |

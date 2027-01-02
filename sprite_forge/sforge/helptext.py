@@ -433,6 +433,24 @@ Accuracy we measured on test clips with known answers: walk hip/knee angles with
 13-26 degrees (fast limbs blur, knees come out less bent). Check out/<name>_mocap/<move>_check.png: top row =
 tracked points, bottom = fitted mannequin. Side-on clips work best; arms behind the body and spins are weak.
 Finger, face and foot roll are NOT captured. Clean up in Blender if you need game-quality animation.
+
+LIVE WEBCAM (#1348)
+  python3 forge.py mocap live --camera 0 --width 1280 --height 720 --fps 30 --rig mannequin --clip my_take
+  Windows:  setup.bat   then   forge.bat mocap live --camera 0 --width 1280 --height 720 --fps 30 --rig mannequin --clip my_take
+  Studio: the Live capture tab (camera picker, Calibrate, Record, Stop, clip name, Promote to pack).
+  Fake camera for a dry run:  python3 forge.py mocap live --source clip.mp4 --clip my_take --tracker markers
+  Keys: c calibrate (T-pose or A-pose), r record/stop, m mirror, q quit.
+
+  The take is written to motion_candidates/<clip>/ as a candidate. It is not added to a game until
+  python3 forge.py mocap promote my_take --pack soccer --move idle
+  (Studio: Promote to pack). Games never pick up a candidate on their own.
+
+  Privacy: skeleton motion only. Webcam video and images are not saved. --debug-video PATH is off
+  by default and PATH must sit outside the repository.
+
+  A single RGB webcam estimates depth. It is not as exact as a mocap suit or a multi-camera volume.
+  Better light, the full body in frame, a plain background, and a second camera (--camera2 plus
+  --stereo-calib after --calibrate-stereo) all help. Optional --camera2 without a calib file is ignored.
 """)
 
 T("scan", "Video to a 3D model (Orbit video -> 3D mesh)", r"""

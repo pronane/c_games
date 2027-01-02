@@ -140,6 +140,22 @@ def main():
     b = parts["boots"] if "boots" in parts else parts["body"]
     c = SL.compact(b); turn = (c.N[c.F] * b.N[b.F]).sum(-1) / np.maximum(np.linalg.norm(c.N[c.F], axis=-1) * np.linalg.norm(b.N[b.F], axis=-1), 1e-9)
     rec("a compacted part draws the same", np.abs(c.V[c.F] - b.V[b.F]).max() < 2e-6 and np.abs(c.UV[c.F] - b.UV[b.F]).max() < 2e-6 and turn.min() > .96 and len(c.V) <= len(np.unique(b.F)), "%d -> %d vertices" % (len(b.V), len(c.V)))
+    # shorts that are open down one side (as the game's are inside the legs): a gap shows lining, never thigh, and the skin below the hem stays
+    thigh, short = tube(.08, 24, 0, .5, 26, "body"), tube(.09, 24, .2, .5, 12, "shorts")
+    mid = short.V[short.F].mean(1); short.F = short.F[~((mid[:, 2] < 0) & (np.abs(mid[:, 0]) < .02))]
+    skin, lined = SL.line(thigh, short)
+    tri = lambda p: {tuple(np.round(t, 5).ravel()) for t in p.V[p.F]}  # noqa: E731
+    low = [t for t in tri(thigh) if max(t[1::3]) < .2]
+    rec("hidden thigh becomes the lining of the shorts, triangle for triangle", len(skin.F) + len(lined.F) == len(thigh.F) + len(short.F) and tri(skin) | tri(lined) == tri(thigh) | tri(short)
+        and set(low) <= tri(skin) and not ((lambda y: (y > .28) & (y < .42))(skin.V[skin.F].mean(1)[:, 1])).any() and lined.material == short.material, "%d triangles moved" % (len(thigh.F) - len(skin.F)))
+    again = SL.line(skin, lined)
+    rec("lining twice changes nothing", again[0] is skin and again[1] is lined)
+    far = tube(.03, 12, .25, .45, 9, "body"); far.V[:, 0] += .09 + .034
+    rec("a hand beside the shorts is not lining", SL.line(far, short)[0] is far)
+    b2, s2 = SL.line(parts["body"], parts["shorts"]); Q = {**parts, "body": b2, "shorts": s2}
+    from kit_holes import worn as drawn
+    off = np.mean([(drawn(parts, "", y) != drawn(Q, "", y)).mean() for y in (0, 90, 180, 270)])
+    rec("a lined player looks the same standing", off < 1e-3 and len(b2.F) < len(parts["body"].F), "%.4f %% of the picture differs, %d triangles moved" % (100 * off, len(parts["body"].F) - len(b2.F)))
     fails = [x for x in R if not x[1]]
     print("\n%d checks, %d failed" % (len(R), len(fails)))
     return 1 if fails else 0
