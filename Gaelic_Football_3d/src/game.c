@@ -6839,7 +6839,7 @@ static int stop_side(const GameState *game, int team, const GamePlayer *c, float
 static void start_stop(GameState *game, int team, GamePlayer *c, int man, float side)
 {
     GamePlayer *d = man >= 0 ? &game->players[1 - team][man] : NULL;
-    float sp = player_speed_now(c), ux = c->vel_x / sp, uz = c->vel_z / sp, turn = STOP_ROUND, ox, oz, cs = cosf(turn), sn = sinf(turn) * -side;
+    float sp = player_speed_now(c), ux = c->vel_x / sp, uz = c->vel_z / sp, turn = STOP_ROUND, ox, oz, cs = am_cosf(turn), sn = am_sinf(turn) * -side;
     ox = ux * cs - uz * sn;         /* round the side the man is not on */
     oz = ux * sn + uz * cs;
     c->stop_time = 1e-4f;
@@ -6862,7 +6862,7 @@ static void carry_stop(GameState *game, GamePlayer *c, float delta_time)
         step = clampf(2.0f * left / fmaxf(STOP_BRAKES - t + delta_time, delta_time) , 0.0f, sp);
     } else {
         float u = clampf((t - STOP_BRAKES) / STOP_TURNS, 0.0f, 1.0f), a = (dx * c->stop_out_z - dz * c->stop_out_x < 0.0f ? -STOP_ROUND : STOP_ROUND) * u * u * (3.0f - 2.0f * u);
-        float cs = cosf(a), sn = sinf(a);
+        float cs = am_cosf(a), sn = am_sinf(a);
         dx = c->stop_in_x * cs - c->stop_in_z * sn;
         dz = c->stop_in_x * sn + c->stop_in_z * cs;
         step = t < STOP_BRAKES + 0.5f * STOP_TURNS ? 0.5f : fminf(sp + 9.5f * delta_time, 5.5f);
