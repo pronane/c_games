@@ -122,7 +122,7 @@ def export(src, dst, like=None, scale=1.0, projectile=None, prefix=None, portrai
     # portrait: head and shoulders of idle frame 0
     bb = idle0.getchannel("A").getbbox()
     if bb:
-        top = ys.min(); h = int(stand_h * 0.42); w = int(h * 0.82)
+        top = int(ys.min()); h = int(stand_h * 0.42); w = int(h * 0.82)
         row = a0[min(H - 1, top + int(h * 0.3))] > 40
         xs = np.nonzero(row)[0]; cx = int(xs.mean()) if len(xs) else (bb[0] + bb[2]) // 2
         por = idle0.crop((cx - w // 2, max(0, top - int(h * 0.06)), cx + w // 2, max(0, top - int(h * 0.06)) + h))
