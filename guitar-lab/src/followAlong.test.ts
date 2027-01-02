@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chordAt, songChords, takeOnSong } from "./followAlong";
+import { chordAt, songChords, takeOnSong } from "./followAlongLogic";
 import { place } from "./Fretboard";
 
 const chords = [

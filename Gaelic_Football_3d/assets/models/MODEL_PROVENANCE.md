@@ -5,7 +5,7 @@
 `gaelic_player.glb` is written by `tools/build_sforge_players.py` from the fifteen footballers in
 `sprite_forge/library_owned/src/meshy/fitted/squad52` (`index.json` there lists each source, triangle count and hash). They
 come from the generated heroes `meshy/hero/gaelic/v0-v8` and `meshy/hero/hurling/v0-v5`: AI-generated, fictional, no real
-likeness, crest, sponsor or brand, `LicenseRef-Owned-Meshy`. `gaelic/v5-v8` were generated on 28 Dec 2026 (160 credits); sports-brand marks Meshy had put on two of the kits were painted out, and the fitted players wear the game's own kit. On 29 Dec 2026 the fifteen were refitted so that the chest and neck go with the spine and the shoulder with the collar bone when an arm goes up; shapes, faces and clips are unchanged.
+likeness, crest, sponsor or brand, `LicenseRef-Owned-Meshy`. `gaelic/v5-v8` were generated on 28 Dec 2026 (160 credits); sports-brand marks Meshy had put on two of the kits were painted out, and the fitted players wear the game's own kit. On 29 Dec 2026 the fifteen were refitted so that the chest and neck go with the spine and the shoulder with the collar bone when an arm goes up; shapes, faces and clips are unchanged. Later that day they were refitted again so that the skin beside the collar goes with the shirt.
 
 The skeleton (CC0 MakeHuman, 52 joints) and all 97 clips are copied unchanged from the previous file, so contact times,
 motion sidecar and simulation are the same. Kit sheets are painted by `tools/paint_kit_sheets.py`.

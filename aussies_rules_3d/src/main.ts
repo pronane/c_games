@@ -44,6 +44,7 @@ import {
   type SpectatorCardState, type SpectatorCardView, type SpectatorLineState,
 } from './render/spectatorContext';
 import { nextSpectatorPref, spectatorAnchor, type SpectatorPref } from './render/spectatorCamera';
+import { demoPresentationMode } from './render/demoPresentation';
 import { ReplayBuffer, ReplayDirector } from './render/replayBuffer';
 import { BroadcastDirector } from './render/broadcastDirector';
 import { createWorld, drawScoreboard, updateLedScorebug, World } from './render/scene';
@@ -274,6 +275,8 @@ class Game {
   private spectatorPref: SpectatorPref = 'auto';
   private spectatorHudOn = false;
   private spectatorMenuAttract = AB_PARAMS?.get('attract') === '1';
+  /** Full-screen AI-vs-AI watch: menus hidden, live-match camera and HUD on. */
+  private watchingDemo = AB_PARAMS?.get('watch') === '1' || (AB_MODE && !AB_MANUAL && !AB_MATCH && AB_PARAMS?.get('attract') !== '1');
   private menuCamT = 0;
   // pass-assist target rings + switch flash
   private lastSwitchCount = 0;
@@ -373,6 +376,7 @@ class Game {
       document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
       if (RECORD_MATCH_MODE) this.installMatchRecordingBridge();
     }
+    if (this.watchingDemo && !AB_MATCH && !RECORD_MATCH_MODE) this.startWatchDemo(this.spectatorMenuAttract);
 
     // mouse-wheel zoom on the broadcast cam (auto-recentres after 3 s)
     ($('game') as HTMLCanvasElement).addEventListener(
@@ -593,6 +597,8 @@ class Game {
       this.activeSeasonFixtureId = null;
       this.startMatch();
     });
+    $('btn-watch').addEventListener('click', () => this.startWatchDemo(false));
+    $('btn-attract').addEventListener('click', () => this.startWatchDemo(true));
     $('btn-practice').addEventListener('click', () => {
       this.activeSeasonFixtureId = null;
       this.startMatch();
@@ -715,6 +721,42 @@ class Game {
     this.redrawScoreboards();
   }
 
+  private sampleMotionProbe(sim: MatchSim, views: Map<number, PlayerView>, dt: number, tick: number): void {
+    for (const player of sim.state.players) {
+      if (player.onBench) {
+        this.motionProbe.resetPlayer(player.id);
+        continue;
+      }
+      const view = views.get(player.id);
+      if (!view) {
+        this.motionProbe.resetPlayer(player.id);
+        continue;
+      }
+      view.root.updateMatrixWorld(true);
+      const forward = new THREE.Vector3(...MODEL_FORWARD).applyQuaternion(view.root.getWorldQuaternion(new THREE.Quaternion()));
+      const feet = (['foot_l', 'foot_r'] as const).flatMap((name, i) => {
+        const bone = view.root.getObjectByName(name);
+        if (!bone) return [];
+        const p = bone.getWorldPosition(new THREE.Vector3());
+        const contact = i === 0 ? view.motion?.footPlantedLeft : view.motion?.footPlantedRight;
+        return [{
+          side: i === 0 ? 'left' as const : 'right' as const,
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          contact: !!contact,
+        }];
+      });
+      const root = view.root.getWorldPosition(new THREE.Vector3());
+      this.motionProbe.observe(player.id, { x: player.vx, z: player.vz }, forward, feet, dt, {
+        root: { x: root.x, y: root.y, z: root.z },
+        tick,
+        phase: sim.state.phase,
+        clipId: view.motion?.state.currentClipId || null,
+      });
+    }
+  }
+
   /**
    * #1030 deterministic AI-vs-AI match recording bridge (`window.__matchRecording`).
    * Installed ONLY when URL has ab=1&recordMatch=1 (the driver also passes drive=manual so RAF is idle).
@@ -756,6 +798,7 @@ class Game {
       const st = sim.state;
       const b = st.ball;
       syncPlayerViews(views, st, frameDt, false, -1, false, undefined, undefined, host.world.camera, LOD_DISTANCES[host.lodQuality]);
+      host.sampleMotionProbe(sim, views, frameDt, active?.simTicks ?? 0);
       host.watched.drawBall(host.ballMesh, host.ballReadability, st, views, frameDt);
       host.officials?.draw(frameDt, host.ballMesh, host.world.camera, LOD_DISTANCES[host.lodQuality]);
       const drawn = host.ballMesh.position;
@@ -798,6 +841,7 @@ class Game {
         host.views.clear();
         host.sim = null;
         host.demoSim = null;
+        host.motionProbe = new MotionProbe();
         host.phase = 'menu';
         // Menus stay hidden; TV scorebar + radar HUD are shown inside the unedited MP4.
         document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
@@ -938,6 +982,7 @@ class Game {
               playerExcluded: !!rig.playerExcluded,
             },
             view: host.broadcast.view,
+            motion: host.motionProbe.snapshot(),
           }));
         }
         return {
@@ -967,6 +1012,7 @@ class Game {
           onFieldCount: onField, phase: st.phase, phaseScoreHome: st.scores[0], phaseScoreAway: st.scores[1],
           quarterSecondsSetting: st.settings.quarterSeconds,
           teams: [host.teamsForDemo().home.name, host.teamsForDemo().away.name],
+          motionProbe: host.motionProbe.snapshot(),
           renderer: a.rendererStr, mode: a.mode, traceHashScopeNote: TRACE_HASH_SCOPE_NOTE,
         };
       },
@@ -1039,7 +1085,7 @@ class Game {
     const CYCLE: Array<'broadcast' | 'aerial' | 'wing'> = ['broadcast', 'aerial', 'wing'];
     this.broadcast.view = CYCLE[Math.floor(this.menuCamT / 9) % CYCLE.length];
     const b = sim.state.ball;
-    syncPlayerViews(this.demoViews, sim.state, dt, false, -1, true, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality], 0, this.demoAccum);
+    syncPlayerViews(this.demoViews, sim.state, dt, false, -1, false, undefined, undefined, this.world.camera, LOD_DISTANCES[this.lodQuality], 0, this.demoAccum);
     this.watched.drawBall(this.ballMesh, this.ballReadability, sim.state, this.demoViews, dt);
     this.carryBallOn(sim.state.ball, this.demoAccum);
     this.officials?.draw(dt, this.ballMesh, this.world.camera, LOD_DISTANCES[this.lodQuality], this.demoAccum);
@@ -1057,12 +1103,30 @@ class Game {
     }
   }
 
-  /** Plain ?ab=1 (non-manual) AI-vs-AI spectator mode (#1032): continuous live-match
-    * broadcast camera and clean scorebug/map instead of the stadium fly-around.
-    * Explicit ?ab=1&attract=1 and the normal title menu keep stepAttract. */
+  /** Live-match spectator demo (#1032): default AI-vs-AI presentation.
+    * Stadium fly-around is only `?attract=1`, the Stadium Attract menu item,
+    * or the locked manual attract capture. */
   private spectatorDemoActive(): boolean {
-    return AB_MODE && !AB_MANUAL && !AB_MATCH && !RECORD_MATCH_MODE &&
-      this.phase === 'menu' && !this.spectatorMenuAttract;
+    if (this.phase !== 'menu' || RECORD_MATCH_MODE || AB_MATCH) return false;
+    return demoPresentationMode({
+      attractQuery: this.spectatorMenuAttract,
+      abManualAttractCapture: AB_MANUAL && !AB_MATCH && !RECORD_MATCH_MODE,
+    }) === 'spectator';
+  }
+
+  /** Hide the title and watch the live AI-vs-AI match, or the explicit stadium fly-around. */
+  private startWatchDemo(attract: boolean): void {
+    this.watchingDemo = true;
+    this.spectatorMenuAttract = attract;
+    this.menus.hideAll();
+    if (!this.demoSim) this.startAttract();
+    if (!attract) {
+      this.hud.show();
+      this.spectatorHudOn = true;
+    } else {
+      this.hud.hide();
+      this.spectatorHudOn = false;
+    }
   }
 
   private updateSpectatorCutaway(sim: MatchSim): void {
@@ -1086,7 +1150,8 @@ class Game {
       this.spectatorCard = createSpectatorCardState(teams.home.name, teams.away.name);
       this.spectatorCardView = null;
     }
-    if (!this.spectatorHudOn) {
+    const showHud = this.watchingDemo || AB_MODE;
+    if (showHud && !this.spectatorHudOn) {
       this.hud.show();
       this.spectatorHudOn = true;
     }
@@ -1131,11 +1196,13 @@ class Game {
       this.drawBoardsFor(sim, this.teamsForDemo());
       this.scoreboardTimer = 2;
     }
-    const teams = this.teamsForDemo();
-    const shownLine = this.spectatorCardView ? spectatorPhaseLabel(st) : this.spectatorLineText;
-    this.hud.updateSpectator(dt, st, teams.home.name, teams.away.name, shownLine);
-    this.hud.drawRadar(st, -1, true);
-    this.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: this.spectatorCardView, quarterSummary: null });
+    if (showHud) {
+      const teams = this.teamsForDemo();
+      const shownLine = this.spectatorCardView ? spectatorPhaseLabel(st) : this.spectatorLineText;
+      this.hud.updateSpectator(dt, st, teams.home.name, teams.away.name, shownLine);
+      this.hud.drawRadar(st, -1, true);
+      this.hud.setBroadcastOverlay({ replayLabel: null, lowerThird: this.spectatorCardView, quarterSummary: null });
+    }
     this.updateSpectatorCutaway(sim);
   }
 
@@ -1364,6 +1431,8 @@ class Game {
     for (const v of this.views.values()) this.world.scene.remove(v.root);
     this.views.clear();
     this.hud.hide();
+    this.watchingDemo = false;
+    this.spectatorMenuAttract = AB_PARAMS?.get('attract') === '1';
     this.startAttract();
     this.menus.show('title');
   }
@@ -1393,10 +1462,14 @@ class Game {
     } else {
       // menu-like phase: controller/keyboard navigation for the visible screen
       const menuFrame = this.input.poll(0);
-      if (this.spectatorDemoActive() && menuFrame.camera) {
-        this.spectatorPref = nextSpectatorPref(this.spectatorPref);
+      if (this.watchingDemo && (menuFrame.pause || menuFrame.back)) {
+        this.quitToMenu();
+      } else {
+        if (this.spectatorDemoActive() && menuFrame.camera) {
+          this.spectatorPref = nextSpectatorPref(this.spectatorPref);
+        }
+        this.updateMenuInput(menuFrame);
       }
-      this.updateMenuInput(menuFrame);
     }
     if (this.phase === 'menu' && !AB_MANUAL) {
       if (this.spectatorDemoActive()) this.stepSpectator(dt * this.speed);
@@ -1700,22 +1773,7 @@ class Game {
       this.accum,
     );
     if (timing) timing.pose = performance.now() - poseStart;
-    if (AB_MATCH && controlled) {
-      const view = this.views.get(controlled.id);
-      if (view) {
-        view.root.updateMatrixWorld(true);
-        const forward = new THREE.Vector3(...MODEL_FORWARD).applyQuaternion(view.root.getWorldQuaternion(new THREE.Quaternion()));
-        const feet = ['foot_l', 'foot_r'].map((name, i) => {
-          const bone = view.root.getObjectByName(name);
-          if (!bone) return null;
-          const p = bone.getWorldPosition(new THREE.Vector3());
-          const contact = i === 0 ? view.motion?.footPlantedLeft : view.motion?.footPlantedRight;
-          return { x: p.x, y: p.y, z: p.z, contact: !!contact };
-        });
-        this.motionProbe.observe(controlled.id, { x: controlled.vx, z: controlled.vz }, forward,
-          feet.filter((f): f is NonNullable<typeof f> => f !== null), dt);
-      }
-    }
+    if (AB_MATCH) this.sampleMotionProbe(sim, this.views, dt, this.captureTick);
     this.updateOffscreenArrow(controlled);
     const kickTo = carrierIsHuman && controlled ? sim.state.players.find((p) => p.id === sim.kickTargetId) ?? null : null;
     this.updateOffscreenArrow(kickTo, 'offtarget',

@@ -3,6 +3,84 @@
 The owner asked on 24 December 2026 for the game to be based on statistics from the last few years.
 Real numbers are per team per match unless stated. "Per disposal" makes our short matches comparable.
 
+## Match-stat scorecard v0.1.0
+
+Status: **exploratory reference, not a calibrated gate or full-match baseline**.
+The current runner's default duration is 300 simulated seconds, not a regulation
+match. The rule context is the 2026 Laws of Australian Football. The cited
+2024–2026 season averages are published reference values, not match-level
+distributions; the existing before/now comparison is historical aggregate
+evidence and does not include an exact seed list, source SHA, or confidence
+intervals. Do not treat the multi-season minimum/maximum as an approved
+tolerance band.
+
+The current match-stat runner (`tools/match_stats.ts`) reports each match's
+seed and raw counts with `--json`; its terminal summary prints pooled totals
+and per-match min/max/mean. Defaults are 10 seeds beginning at 1 for 300
+simulated seconds each; `--seeds`, `--first-seed`, and `--seconds` change them.
+Definitions for the currently comparable rates are:
+
+| Metric | Definition | Unit | Reference status |
+|---|---|---|---|
+| Kick/handball ratio | kicks ÷ handballs | kicks per handball | Published season averages; observed 2024–2026 range |
+| Marks per kick | mark events ÷ kicks | marks per kick | Published season averages; observed 2024–2026 range |
+| Tackles per disposal | tackle events ÷ (kicks + handballs) | tackles per disposal | Published season averages; observed 2024–2026 range |
+| Free kicks per disposal | non-mark free-kick events ÷ (kicks + handballs) | frees per disposal | Published season averages; observed 2024–2026 range |
+| Goals per disposal | goals ÷ (kicks + handballs) | goals per disposal | Published season averages; observed 2024–2026 values |
+| Goals per inside 50 | goals ÷ inside-50 entries | goals per entry | Published season averages; not currently emitted by `match_stats.ts` |
+| Goal accuracy | goals ÷ (goals + behinds) | share | Published season averages; current match runner counts both |
+| Ball-live share | live seconds ÷ match seconds | share | No real reference identified |
+
+These are descriptive definitions, not pass/fail bands. Ratios with zero
+denominators are unmeasurable, not zero. The test in `tests/realPlay.spec.ts`
+also compares marks and tackles per kick/disposal over 12 seeded simulations;
+its assertions are regression checks, not calibrated reference intervals.
+
+Not yet measured by this match-stat output: possession-chain length and
+disposal completion, contested/uncontested mark split, intercepts, clearances,
+stoppages and ruck contests/hit-outs, turnovers, inside-50 entries, scoring
+sources/restart outcomes, and player movement distance/speed, role occupancy
+or team shape. Missing telemetry for these must remain missing rather than
+being inferred from aggregate event counts.
+
+### Broadcast-facing questions
+
+These are viewer-readable match questions, not a claim that every telecast
+shows the same graphic: **who is scoring and how accurately; are teams moving
+the ball by kick or handball; who is winning marks, tackles and stoppages; and
+how often do entries inside 50 become scores?** The AFL Tables seasonal series
+publishes kicks, handballs, marks, hit-outs, tackles, inside 50s, clearances,
+contested possessions, contested marks, marks inside 50, bounces and scoring.
+The AFL.com.au set-shot analysis uses Champion Data's distance/angle records
+for more than 64,000 shots, so shot location and conversion are a defensible
+broadcast-context metric; they are not currently all measured by this runner.
+The report should foreground the measurable score/shot and disposal summaries,
+then label missing clearance, entry, contest and restart data, rather than
+substitute generic possession percentages.
+
+### Generate an exact-SHA-labelled diagnostic report
+
+From the repository root, with Aussie Rules dependencies installed:
+
+```sh
+cd aussies_rules_3d
+COMMIT=$(git rev-parse HEAD)
+node --import tsx --import ./tools/scenario_register.mjs tools/match_stats.ts \
+  --seeds 40 --first-seed 1 --seconds 300 \
+  --commit "$COMMIT" --json ../aussie-matches.json
+cd ..
+python3 -m shared.gameplay_acceptance.scorecard \
+  --input aussie-matches.json --sport aussie --commit "$COMMIT" \
+  --out /tmp/aussie-scorecard.json
+```
+
+The JSON retains every seed row and reports distributions over the configured
+seed sample. Its confidence interval is a normal approximation for that
+simulation sample, not a real-AFL population interval or a calibrated pass
+band. Reports are always diagnostic-only because the runner does not verify
+worktree cleanliness. The current default runner is still a five-minute
+simulation, not an 80-minute regulation match.
+
 **Sources**
 - Season averages 2024 to 2026: [AFL Tables, yearly totals and averages](https://afltables.com/afl/stats/yearly.html)
 - Set-shot accuracy by distance and angle, 2013 to 2024: [AFL.com.au](https://www.afl.com.au/news/1372051/is-goalkicking-getting-better-or-worse-we-look-at-angle-and-distance-trends-from-the-past-10-years)

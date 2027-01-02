@@ -209,6 +209,7 @@ def window_checks():
     app = gui.Studio(root)
     names = [app.nb.tab(i, "text").strip() for i in range(len(app.nb.tabs()))]
     rec("9 the Studio opens with Capture and Motion tabs", "Capture" in names and "Motion" in names, ", ".join(names))
+    rec("9b the Studio opens with a Live capture tab", "Live capture" in names, ", ".join(names))
     lib = tempfile.mkdtemp(prefix="sf_tab_lib_")
     m = app.motionlib
     m.lib.set(lib); m.reload()

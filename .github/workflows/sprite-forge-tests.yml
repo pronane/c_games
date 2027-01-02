@@ -72,6 +72,8 @@ jobs:
       # v11.21: field-sport clips (skills, aerial control, chip/trivela/bicycle, conduct), their QA, bind conform
       - run: python tools/test_fieldsport.py
       - run: python tools/test_jointtrack.py
+      # #1348: live webcam mocap (fake-camera --source, filters, candidate clip, privacy)
+      - run: python tools/test_live_mocap.py
       - run: python tools/test_motiontags.py
       - run: python tools/test_models_envs.py
       - run: python tools/test_refit.py

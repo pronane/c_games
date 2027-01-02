@@ -12,6 +12,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "tools"))
 from fit_heads import jpg  # noqa: E402
+from line_shorts import lined  # noqa: E402
 from tuck_levels import mend  # noqa: E402
 from sforge import builds as B  # noqa: E402
 from sforge import gltfread as G  # noqa: E402
@@ -55,7 +56,7 @@ def main():
             by[pre]["body" + e] = NL.hide_skin(skin, by[pre]["jersey"], at["Neck"])
     # the far levels once more, now that heads, builds and collars have changed what lies under what
     for pre, ps in by.items():
-        whole = T.read_parts(a.glb, pre); whole.update({k: v for k, v in ps.items() if v is not None}); ps.update(mend(whole, kit=False))
+        whole = T.read_parts(a.glb, pre); whole.update({k: v for k, v in ps.items() if v is not None}); ps.update(mend(whole, kit=False)); whole.update(ps); ps.update(lined({k: v for k, v in whole.items() if v is not None}))
     for pre, ps in by.items():
         for k, v in ps.items():
             if v is not None:

@@ -198,11 +198,12 @@ static inline void arena_solve_limb(ArenaBone *pose, int root, int mid, int end,
  * up, by weight `w`, as far as an arm pointing along `arm` wants it, and no further than it wants if the pose had it up
  * already. All that hangs from it goes too. `chest` is the bone the collar hangs from. Returns the angle added. */
 #define ARENA_COLLAR_MOST 0.60f
+#define ARENA_COLLAR_BACK 0.52f     /* radians */
 #define ARENA_COLLAR_LIFT 0.050f    /* metres the joint comes up with the arm level; less again as it goes on up over his head */
 static inline float arena_raise_collar(const ArenaRig *r, ArenaBone *pose, int chest, int collar, int upper, ArenaVec3 arm, float w)
 {
-    ArenaVec3 up, out, rest;
-    float raised, u, has, add, lift;
+    ArenaVec3 up, out, rest, ahead;
+    float raised, u, has, add, lift, back;
     int b;
     if (chest < 0 || collar < 0 || upper < 0 || w <= 0.0f || arena_v3_length(arm) < 1e-4f) return 0.0f;
     up = arena_quat_turn(arena_v3(0, 1, 0), arena_quat_mul(pose[chest].rotation, arena_quat_inverse(r->tall[chest].rotation)));
@@ -217,7 +218,14 @@ static inline float arena_raise_collar(const ArenaRig *r, ArenaBone *pose, int c
     arena_turn_from(r, pose, collar, arena_quat_about(arena_v3_unit(out), add));
     /* and the joint itself comes up and the muscle bunches over it, so there is no dip between his neck and his sleeve */
     lift = fmaxf(0.0f, fminf(1.0f, (raised - 0.60f) / 0.70f)) * fmaxf(0.0f, fminf(1.0f, (2.10f - raised) / 0.80f)) * fminf(1.0f, add / 0.20f);
-    lift = ARENA_COLLAR_LIFT * w * lift * lift * (3.0f - 2.0f * lift);
+    lift = w * lift * lift * (3.0f - 2.0f * lift);
+    /* and the shoulder blade draws back with an arm out to the side or behind him; one reaching forward leaves it be */
+    ahead = arena_quat_turn(arena_v3(0, 0, 1), arena_quat_mul(pose[chest].rotation, arena_quat_inverse(r->tall[chest].rotation)));
+    out = arena_v3_sub(pose[upper].translation, pose[collar].translation);
+    back = ARENA_COLLAR_BACK * lift * fmaxf(0.0f, fminf(1.0f, 1.2f - 1.4f * arena_v3_dot(arena_v3_unit(arm), ahead)));
+    if (arena_v3_dot(arena_v3_cross(up, out), ahead) > 0.0f) back = -back;
+    arena_turn_from(r, pose, collar, arena_quat_about(up, back));
+    lift *= ARENA_COLLAR_LIFT;
     for (b = 0; b < r->count; b++)
         if (b == upper || arena_bone_under(r, b, upper)) pose[b].translation = arena_v3_add(pose[b].translation, arena_v3_scale(up, lift));
     return add;

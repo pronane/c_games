@@ -9,8 +9,20 @@ The **Review → Practise → Retry** workspace connects imported charts and gen
 **Evidence branch:** [what is completed, tested and outstanding](BRANCH_STATUS.md).
 The experiments are not merged or approved as validated production defaults.
 
-**On Windows:** double-click `windows\install.bat`, then use the **Guitar Lab** shortcut. See [windows/README.md](windows/README.md).
-Everything runs on your PC: the engine also serves the studio at `http://localhost:8000`.
+**On Windows:** download **GuitarLab-Setup** from the GitHub Actions artifact or a release, then double-click the installer. No separate Python, Node or server setup is required. See [Installing on Windows](#installing-on-windows). Developers can still use `windows\install.bat` ([windows/README.md](windows/README.md)).
+Everything runs on your PC.
+
+## Installing on Windows
+
+1. Download `GuitarLab-Setup-*.exe` (Windows 10 Home x64 or later).
+2. Double-click the installer. It adds **Guitar Lab** to the Start menu and desktop.
+3. If SmartScreen says Windows protected your PC, click **More info**, then **Run anyway**. The CI build is unsigned until a code-signing certificate is added.
+4. Open Guitar Lab. The app window starts the bundled engine on a free local port and stops it when you close the window.
+5. On first run, full-band song breakdown asks to download the Demucs `htdemucs_6s` checkpoint (about 55 MB) and shows the licence note: those weights are provided only for scientific purposes and are not shipped in the installer. Tab lessons, the tuner, play-along, recording and isolated-guitar work still run if you skip the download. Riley / GAPS / YourMT3+ checkpoints download the first time those detectors are used.
+6. Phone companion listens on your LAN. Windows Firewall may ask to allow Guitar Lab on private networks; allow it so a phone on the same Wi-Fi can connect.
+7. Uninstall from Windows Settings → Apps. Downloaded models live under your user profile and are removed with the app data.
+
+The installer bundles Electron, a private Python runtime and the analysis engine. After install it works offline except for those first-run model downloads. GOAT-trained weights, GOAT data and user audio are never packed.
 
 ## File types
 
@@ -109,7 +121,9 @@ Note F1 is at onset/frame thresholds 0.6/0.4, up from 0.78 overall at 0.7/0.5 (c
 
 **Missed-note pickup (on by default).** After ghost cleanup, a second Basic Pitch pass at onset/frame 0.3/0.2 may add a note only when its pitch is already in the part, its amplitude is at least 0.35, an onset peak is within 50 ms, the harmonic series at that pitch rises at least 1.5×, and it is not a partial, a semitone neighbour, or a re-trigger of a note already kept. Adds are capped at 30% of the notes. `FRETWORK_PROMOTE=0` turns this off. Held-out Guitar-TECHS P3 amp F1 at ±50 ms went from 0.677 to 0.691 (6 clips only). DI 0.660 to 0.666, a 20-file GuitarSet sample 0.821 to 0.829, Carcassi 0.645 to 0.644. The extra pass is about 2× transcription time, and the full app path was not run on real audio. See [benchmarks/ACCURACY_ERRORS_2.md](benchmarks/ACCURACY_ERRORS_2.md).
 
-**Riley effect guess and held-repeat collapse (on by default).** Each 20 s stretch is labelled clean, reverb, overdrive, or heavy distortion from the waveform. Clean stretches keep the existing reverb onset rule. When a file is a sparse pile of same-pitch retriggers, held repeats collapse unless the waveform rises, and an octave ghost under a sounding note is dropped. On GOAT train items 4, 5, 46, and 101 that raised amplifier mean note F1 at ±50 ms from 0.588 to 0.624 and left the DI mean at 0.877. Item 5's amplifiers are still well short of the DI. Missed-note recovery from a lower onset threshold is off (`FRETWORK_RILEY_AMP_RECOVER=1` repeats it) because it lowered two item 4 amplifiers. See [benchmarks/goat/README.md](benchmarks/goat/README.md).
+**Two guitar parts.** After separation, a hard left/right pair is still split by pan. A centre or mono pair can be split by register with `FRETWORK_SOUND_GUITAR_SPLIT=1`. That stays off by default: condition means on GOAT train mixes beat or tied the pan split, but a single guitar can still be named as two parts. See [benchmarks/two_guitar/README.md](benchmarks/two_guitar/README.md).
+
+**Riley effect guess and held-repeat collapse (on by default).** Each 20 s stretch is labelled clean, reverb, overdrive, or heavy distortion from the waveform. Clean stretches keep the existing reverb onset rule. When a file is a sparse pile of same-pitch retriggers, held repeats collapse unless the waveform rises, and an octave ghost under a sounding note is dropped. On GOAT train items 4, 5, 46, and 101 that raised amplifier mean note F1 at ±50 ms from 0.588 to 0.624 and left the DI mean at 0.877. Item 5's amplifiers are still well short of the DI. Gated missed-note recovery is on by default: it runs only on a short overdrive or heavy stretch whose decoded list is still sparse, and each added note must clear a higher onset, frame and envelope floor. That raised the same amplifier mean from 0.624 to 0.639 and lowered no train file. `FRETWORK_RILEY_AMP_RECOVER=0` turns it off; `=1` repeats the old ungated comparison. A GOAT amp adapter and a short head fine-tune were trained on CPU and not adopted. See [benchmarks/goat/README.md](benchmarks/goat/README.md) and [training/GOAT_AMP.md](training/GOAT_AMP.md).
 
 **Dense repeated notes (on by default).** Basic Pitch's decoder holds a note open until the frame activation drops for about 130 ms, so palm-muted 16ths faster than that come back as every other pick. The onset posterior still peaks on each pick. When one pitch has a regular run of those peaks (45–160 ms apart) and the decoder already kept that pitch, the missing picks are filled in. A peak an octave or a fifth above a note at the same instant is left out, and a slow line is not a run, so it is not split. `FRETWORK_RESEGMENT=0` turns this off. On rendered guitar with known MIDI (the chart is not fed back in), heard-only F1 at ±50 ms went from 0.667 to 0.980 for distorted 16ths at 160 BPM and from 0.545 to 0.935 at 216 BPM. A scale and a changing-pitch 16th line stayed at 1.000; power chords were unchanged. See `python -m benchmarks.repeated_onset_eval --self-check`.
 

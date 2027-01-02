@@ -1,5 +1,5 @@
 import { TrendingUp } from "lucide-react";
-import { summarise, type ProgressEntry, type Trainer } from "./progress";
+import { summarise, type ProgressEntry, type Trainer } from "./progressModel";
 
 const pct = (x: number | null) => (x == null ? "–" : `${x}%`);
 const when = (ms: number) =>

@@ -1,27 +1,46 @@
-# screen-recorder
+# c_games Screen Recorder
 
-A small, reusable desktop/game-screen recorder for the `c_games` collection. It captures a monitor (or a rectangular region) to MP4 using FFmpeg and supports **pause/resume** without adding paused time or blank frames. It does not capture audio in this first version.
+Standalone Windows/Linux desktop recorder for browser tabs, application
+windows, monitors, or a selected area. The browser-powered desktop UI records
+to WebM and can include shared tab/system audio when the browser and operating
+system offer an audio track and sharing is enabled. The original CLI/API also
+records monitor or region video to MP4 through FFmpeg.
 
-## Requirements
+The recorder does not bypass protected content or OS capture permissions.
+Audio availability varies by browser and source; some browser pickers only
+offer audio for tabs. See the [package overview](../PACKAGE_README.txt).
 
-- Python 3.10+
-- FFmpeg on `PATH`, built with `libx264`
-- Python packages in `requirements.txt` (`mss`, `numpy`)
+## Desktop UI
 
-## CLI
+Requires Python 3.10+, Tkinter, and a browser supporting `getDisplayMedia()`
+and `MediaRecorder` (current Chromium-based browsers recommended).
 
-```bash
+```sh
 python -m pip install -r requirements.txt
+python -m screen_recorder
+```
+
+Choose an output `.webm` file and select **Start recording**. In the browser's
+native picker, choose a tab, window, or screen and enable audio sharing if
+available. Optionally drag over the live preview to crop the recording. Start
+recording in the browser page and use **Stop and save** in either window to
+finalize the WebM. Keep the page open until finalization completes.
+
+## MP4 CLI
+
+The CLI captures a monitor or desktop-coordinate region to MP4 with FFmpeg
+(`libx264` required); it is video-only. Install FFmpeg on `PATH`.
+
+```sh
 python -m screen_recorder --output recordings/gameplay.mp4 --fps 30 --monitor 1
-```
-
-Press **Ctrl+C** to finish and finalize the MP4. The default monitor is monitor 1 (the primary display). On multi-monitor systems, monitor numbers are 1-based; monitor 0 is the combined virtual desktop and can include gaps between displays.
-
-For region capture, supply the desktop-coordinate rectangle:
-
-```bash
+python -m screen_recorder --output recordings/test.mp4 --fps 30 --monitor 1 --duration 90
 python -m screen_recorder --output clip.mp4 --region 100 100 1280 720
+python -m screen_recorder --output clip.mp4 --select-region
 ```
+
+Omit `--duration` to record until Ctrl+C. `--select-region` opens an interactive
+picker; drag to select and press Esc to cancel. A selected region is fixed for
+the recording even if its window moves.
 
 ## Python API
 
@@ -30,16 +49,39 @@ from screen_recorder import ScreenRecorder
 
 recorder = ScreenRecorder("clip.mp4", fps=30, monitor=1)
 recorder.start()
-# ... user/game interaction ...
-recorder.pause()    # stops accepting frames; paused time is excluded
-recorder.resume()   # continue in the same MP4
-recorder.stop()     # closes FFmpeg and finalizes the file
+recorder.pause()
+recorder.resume()
+recorder.stop()
 ```
 
-Call `stop()` in a `finally` block in long-running integrations. A recording is not finalized until `stop()` completes.
+Call `stop()` to finalize the MP4; paused time is excluded.
 
-## Notes
+## Build standalone desktop executables
 
-- The MP4 video uses H.264 CRF 18 by default, a high-quality lossy video setting. `--crf 0` requests x264's lossless coding mode, but the BGR-to-YUV420 color conversion is still not pixel-bit-exact; screen content is not promised to be mathematically identical.
-- This module records screen video only. It does not capture system audio, input devices, protected content, or bypass OS restrictions.
-- Tests use fake frame and encoder backends, so they run without a display, FFmpeg, or recording permissions.
+Build on the target OS; PyInstaller does not cross-compile. The packaged app
+still requires an installed supported browser.
+
+Windows:
+
+```bat
+build_windows.bat
+```
+
+Linux:
+
+```sh
+sh build_linux.sh
+```
+
+The executable is written to `dist/`. Linux may require installing Tkinter
+separately as `python3-tk`. WebM encoding comes from the browser; FFmpeg is
+only needed for the MP4 CLI.
+
+## Tests
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Tests use fake frame/encoder backends and the localhost receiver; no real
+capture permission or display is needed.

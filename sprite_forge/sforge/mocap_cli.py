@@ -16,6 +16,11 @@ MOCAP_HELP = """forge.py mocap  -  your own video of a person (or puppet / manne
   --kit KIT  --yaw 90 ...    everything else goes to forge.py build (e.g. --consoles snes,gba --no-fbx)
 Writes out/<name>_mocap/<move>.json (keys), <move>_pose.json (raw landmarks), <move>_check.png.
 Needs a Python 3.9-3.12 with mediapipe (see forge.py help mocap); the studio calls it as a helper.
+
+Live webcam (#1348):  forge.py mocap live --camera 0 --rig mannequin --clip my_take
+  --source FILE feeds a video through the same live loop (CI fake camera).
+  Recorded clips land in motion_candidates/ and stay out of games until
+  forge.py mocap promote CLIP --pack soccer --move idle
 """
 
 SCAN_HELP = """forge.py scan  -  orbit video -> photogrammetry -> mesh -> console LODs (NOT one-click).
@@ -104,6 +109,13 @@ def cmd_mocap(argv):
 
 def main(argv):
     if argv[0] == "mocap":
-        return cmd_mocap(argv[1:])
+        rest = argv[1:]
+        if rest and rest[0] == "live":
+            from . import live_mocap
+            return live_mocap.main(rest[1:])
+        if rest and rest[0] == "promote":
+            from . import live_mocap
+            return live_mocap.promote_main(rest[1:])
+        return cmd_mocap(rest)
     from . import scan
     return scan.cli(argv[1:], SCAN_HELP)

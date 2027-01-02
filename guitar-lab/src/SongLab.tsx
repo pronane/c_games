@@ -62,7 +62,7 @@ import FollowAlong from "./FollowAlong";
 import PlayAlong, { type PlayAlongAudio } from "./PlayAlong";
 import type { BoardNote } from "./Fretboard";
 import Progress, { TrainerControls } from "./Progress";
-import { addEntry, clearProgress, DEFAULT_TRAINER, loadProgress, nextSpeed, saveProgress, songKey, trainerDone, type ProgressEntry, type Trainer } from "./progress";
+import { addEntry, clearProgress, DEFAULT_TRAINER, loadProgress, nextSpeed, saveProgress, songKey, trainerDone, type ProgressEntry, type Trainer } from "./progressModel";
 import BarStrip from "./BarStrip";
 import SmartLoopControls from "./SmartLoopControls";
 import {
@@ -1440,9 +1440,9 @@ export default function SongLab({ settings, onSettings, onCompare, processing = 
               </label>
               {parts.length > 1 && (
                 <p className="helper">
-                  We found {parts.filter((p) => p.role !== "silent").length} {profile.name.toLowerCase()} parts by where they sit in the stereo
-                  mix, and marked each bar as lead or rhythm. Pick one guitar, or every lead passage whichever guitar plays it.
-                  Two parts at the same spot playing at the same time can't be pulled apart.
+                  We found {parts.filter((p) => p.role !== "silent").length} {profile.name.toLowerCase()} parts from the stereo pan when
+                  that cue is present, otherwise from timbre, register and whether the part is playing rhythm or lead. Each bar is
+                  marked as lead or rhythm. Pick one guitar, or every lead passage whichever guitar plays it.
                 </p>
               )}
             </div>

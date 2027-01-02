@@ -559,10 +559,10 @@ async function main() {
     }
     const chromeBin = cfg.chromeBin || detectChrome();
     if (!chromeBin) throw new Error('Chrome/Chromium binary not found (pass --chrome BIN or set CHROME_PATH)');
-    if (!chromeBin.includes('/') && !findInPath([chromeBin])) {
+    if (!path.isAbsolute(chromeBin) && !findInPath([chromeBin])) {
       throw new Error(`Chrome binary '${chromeBin}' was not found on PATH (pass an absolute path via --chrome)`);
     }
-    if (cfg.ffmpegBin.includes('/') && !fs.existsSync(cfg.ffmpegBin)) {
+    if (path.isAbsolute(cfg.ffmpegBin) && !fs.existsSync(cfg.ffmpegBin)) {
       throw new Error(`ffmpeg binary not found at ${cfg.ffmpegBin} (pass --ffmpeg BIN or set FFMPEG)`);
     }
 

@@ -110,7 +110,7 @@ jobs:
   visual-ab:
     if: github.event_name != 'workflow_dispatch' || inputs.review_run == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     continue-on-error: true   # experimental: SwiftShader WebGL on a GPU-less runner
     permissions:
       contents: read

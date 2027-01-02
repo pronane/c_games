@@ -1,7 +1,8 @@
 """Do a player's far levels still wear their kit?  Draws each level from the sides in flat colours, one per garment, and counts the
 pixels well inside a garment (3 px from its edge at full detail) where something else shows, or nothing.
 
-    python3 tools/kit_holes.py soccer_player.glb [v0,v12]     # per cent of kit pixels that are wrong, per player and level
+    python3 tools/kit_holes.py soccer_player.glb [v0,v12]     # per cent of kit pixels that are wrong, per player and level; and
+                                                              # thigh that the shorts hide when he stands and show when he runs
 """
 import os
 import re
@@ -81,10 +82,38 @@ def holes(P, level, yaws=(0, 90, 180, 270), M=None):
     return 100. * bad / max(kit, 1)
 
 
+def bare(P, level, M, yaws=(0, 90, 180, 270), size=(420, 900), cloth=None):
+    """Skin that the shorts cover when he stands and that shows when he runs: per cent of the shorts' pixels.  `cloth`: the shorts before they were lined
+    (skinlod.line), to ask the same of a squad before and after."""
+    from sforge import skinlod as SL
+    b, g = P["body" + level], P["shorts" + level]
+    V = np.asarray(b.V, float)
+    near = ((V > g.V.min(0)) & (V < g.V.max(0))).all(1)
+    hid = np.zeros(len(V), bool)
+    ix = np.where(near)[0]
+    c = cloth or P["shorts"]
+    hid[ix] = SL._around(V[ix], np.asarray(c.V, float), c.F) > .6
+    under = hid[b.F].all(1)
+    names = ["body", "under"] + [k for k in PARTS[1:] if k + level in P]
+    src = {"body": (b, b.F[~under]), "under": (b, b.F[under]), **{k: (P[k + level], P[k + level].F) for k in names[2:]}}
+    col = dict(zip(names, ((.2, .2, .2), (1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (.2, .2, .2))))
+    tex = {k: np.full((4, 4, 4), (*c, 1), np.float32) for k, c in col.items()}
+    red = blue = 0
+    for y in yaws:
+        ps = [NS(name=k, role="body", V=src[k][0].V, N=src[k][0].N, UV=src[k][0].UV * 0, F=src[k][1], C=None, image=k) for k in names]
+        im = np.asarray(MR.render(NS(images={}, parts=ps), [(p, *posed(src[p.name][0], M)) for p in ps], MR.View(yaw=y, centre=(0, .75, 0), height=1.55), size, 1, (0, 0, 0),
+                                  images=tex).convert("RGB")).astype(float)
+        n = im.sum(2) > 24
+        red += (n & (im[..., 0] > 3 * im[..., 1]) & (im[..., 0] > 3 * im[..., 2])).sum()
+        blue += (n & (im[..., 2] > 3 * im[..., 1]) & (im[..., 2] > 3 * im[..., 0])).sum()
+    return 100. * red / max(blue, 1)
+
+
 if __name__ == "__main__":
     names = [n.get("name", "") for n in T.read_glb(sys.argv[1])[0]["nodes"]]
     all_ = sorted({m.group(1) for m in (re.match(r"(v\d+)_body$", n) for n in names) if m}, key=lambda s: int(s[1:]))
     M = stride(sys.argv[1])
     for v in sys.argv[2].split(",") if len(sys.argv) > 2 else all_:
         P = T.read_parts(sys.argv[1], v + "_")
-        print(v, " ".join("%s standing %.2f %% striding %.2f %%" % (lv[1:], holes(P, lv), holes(P, lv, M=M)) for lv in ("_lod1", "_lod2")))
+        print(v, "thigh through the shorts, striding: %s %%" % " ".join("%.1f" % bare(P, lv, M) for lv in ("", "_lod1", "_lod2")),
+              " ".join("%s standing %.2f %% striding %.2f %%" % (lv[1:], holes(P, lv), holes(P, lv, M=M)) for lv in ("_lod1", "_lod2")))
