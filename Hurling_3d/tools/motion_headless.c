@@ -6,6 +6,7 @@
 
 #include <errno.h>
 #include <sys/stat.h>
+#include "../../TurboTumble64/deps/raylib-5.5/src/external/cgltf.h"
 #ifdef _WIN32
 #include <direct.h>
 #include <process.h>
@@ -274,6 +275,41 @@ static int findBoneName(const char *name)
     return -1;
 }
 
+/* Model-space bind pose, the same space the live rig uses for twist and fingers. */
+static int load_bind_pose(const char *path)
+{
+    cgltf_options options = { 0 };
+    cgltf_data *data = NULL;
+    int i, n = model.boneCount;
+    if (cgltf_parse_file(&options, path, &data) != cgltf_result_success || !data) return 0;
+    if (model.bindPose) free(model.bindPose);
+    model.bindPose = (Transform *)calloc((size_t)n, sizeof(Transform));
+    if (!model.bindPose) { cgltf_free(data); return 0; }
+    for (i = 0; i < n; i++) {
+        const char *want = model.bones[i].name;
+        cgltf_node *node = NULL;
+        float world[16];
+        Matrix m;
+        Vector3 scale;
+        int k;
+        for (k = 0; k < (int)data->nodes_count; k++) {
+            if (data->nodes[k].name && !strcmp(data->nodes[k].name, want)) { node = &data->nodes[k]; break; }
+        }
+        model.bindPose[i].scale = (Vector3){ 1, 1, 1 };
+        model.bindPose[i].rotation = QuaternionIdentity();
+        if (!node) continue;
+        cgltf_node_transform_world(node, world);
+        m.m0 = world[0]; m.m1 = world[1]; m.m2 = world[2]; m.m3 = world[3];
+        m.m4 = world[4]; m.m5 = world[5]; m.m6 = world[6]; m.m7 = world[7];
+        m.m8 = world[8]; m.m9 = world[9]; m.m10 = world[10]; m.m11 = world[11];
+        m.m12 = world[12]; m.m13 = world[13]; m.m14 = world[14]; m.m15 = world[15];
+        MatrixDecompose(m, &model.bindPose[i].translation, &model.bindPose[i].rotation, &scale);
+        model.bindPose[i].scale = scale;
+    }
+    cgltf_free(data);
+    return 1;
+}
+
 static int load_hurler_model(const char *path)
 {
     anims = LoadModelAnimations(path, &animCount);
@@ -315,6 +351,11 @@ static int load_hurler_model(const char *path)
         return 0;
     }
     haveModel = 1;
+    if (!load_bind_pose(path)) {
+        fprintf(stderr, "Could not read the bind pose from %s\n", path);
+        return 0;
+    }
+    initPlayerRig();
     if (!validate_sidecar_fallbacks(path)) {
         fprintf(stderr, "Hurling sidecar positive/negative fallback matrix failed for %s\n", path);
         return 0;
@@ -1471,6 +1512,31 @@ static int knee_inverted(const Transform *pose, int thigh, int calf, int foot)
     return knee_is_backward(pose, thigh, calf, foot);
 }
 
+static float arm_angle_deg(const Transform *pose, int upper, int lower, int hand)
+{
+    Vector3 a = Vector3Subtract(pose[upper].translation, pose[lower].translation);
+    Vector3 b = Vector3Subtract(pose[hand].translation, pose[lower].translation);
+    float la = Vector3Length(a), lb = Vector3Length(b), d;
+    if (la < 1e-4f || lb < 1e-4f) return 180.0f;
+    d = Vector3DotProduct(a, b) / (la * lb);
+    if (d > 1.0f) d = 1.0f;
+    if (d < -1.0f) d = -1.0f;
+    return acosf(d) * RAD2DEG;
+}
+
+static float point_segment_distance(Vector3 p, Vector3 a, Vector3 b)
+{
+    Vector3 ab = Vector3Subtract(b, a);
+    float len2 = Vector3DotProduct(ab, ab), t;
+    Vector3 closest;
+    if (len2 < 1e-8f) return Vector3Distance(p, a);
+    t = Vector3DotProduct(Vector3Subtract(p, a), ab) / len2;
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+    closest = Vector3Add(a, Vector3Scale(ab, t));
+    return Vector3Distance(p, closest);
+}
+
 /* Two-hand grip, plant slip, knee inversion and contact timing on the shipping pose path. */
 static int validate_action_fidelity(void)
 {
@@ -1530,6 +1596,9 @@ static int validate_action_fidelity(void)
         float prevPosed[2][2] = { { 0 } }, prevRaw[2][2] = { { 0 } };
         int haveFoot[2] = { 0, 0 };
         float basAtContact = 99.0f, basBefore = 0.0f, sepAfter = 0.0f;
+        float minElbowClear = 99.0f, minElbowAng = 999.0f, maxElbowAng = 0.0f;
+        float maxLenErr = 0.0f, maxTwistGap = 0.0f;
+        int twistL = findBoneName("L_fore_tw"), twistR = findBoneName("R_fore_tw");
         int knees = 0, samples = 0, twoHandSamples = 0;
         int steps = (int)(dur / dt) + 2;
         game_init(&game);
@@ -1631,6 +1700,68 @@ static int validate_action_fidelity(void)
                 if (gripL > maxGripL) maxGripL = gripL;
                 if (contact > 0.01f && fabsf(now - contact) < dt * 0.6f) gripAtContact = gripL;
             }
+            /* The grip solve can plant the hand on the shaft while the elbow
+             * folds into the chest. Grip distance alone stayed green through that. */
+            if (boneSpine1 >= 0 && boneArmUL >= 0 && boneArmLL >= 0 && boneHandL >= 0 &&
+                boneArmUR >= 0 && boneArmLR >= 0 && boneHandR >= 0) {
+                Transform raw[MAX_BONES];
+                int side;
+                sampleClip(clip, t, raw);
+                for (side = 0; side < 2; side++) {
+                    int upper = side ? boneArmUR : boneArmUL;
+                    int lower = side ? boneArmLR : boneArmLL;
+                    int hand = side ? boneHandR : boneHandL;
+                    int twist = side ? twistR : twistL;
+                    float clear = Vector3Distance(s->pose[lower].translation, s->pose[boneSpine1].translation);
+                    float rawClear = Vector3Distance(raw[lower].translation, raw[boneSpine1].translation);
+                    float ang = arm_angle_deg(s->pose, upper, lower, hand);
+                    float rawAng = arm_angle_deg(raw, upper, lower, hand);
+                    float upLen = Vector3Distance(s->pose[upper].translation, s->pose[lower].translation);
+                    float loLen = Vector3Distance(s->pose[lower].translation, s->pose[hand].translation);
+                    float rawUp = Vector3Distance(raw[upper].translation, raw[lower].translation);
+                    float rawLo = Vector3Distance(raw[lower].translation, raw[hand].translation);
+                    float lenErr = fmaxf(fabsf(upLen - rawUp), fabsf(loLen - rawLo));
+                    if (clear < minElbowClear) minElbowClear = clear;
+                    if (ang < minElbowAng) minElbowAng = ang;
+                    if (ang > maxElbowAng) maxElbowAng = ang;
+                    if (lenErr > maxLenErr) maxLenErr = lenErr;
+                    if (clear < 0.12f && rawClear >= 0.16f) {
+                        fprintf(stderr, "%s t=%.3f: %s elbow %.3f m from the chest (clip %.3f m)\n",
+                                CASE[ci].name, now, side ? "right" : "left", clear, rawClear);
+                        fail = 1;
+                    }
+                    if (rawClear >= 0.18f && clear < 0.14f) {
+                        fprintf(stderr, "%s t=%.3f: %s elbow pulled into the torso (%.3f m, clip %.3f m)\n",
+                                CASE[ci].name, now, side ? "right" : "left", clear, rawClear);
+                        fail = 1;
+                    }
+                    if (rawAng >= 40.0f && rawAng <= 168.0f && (ang < 40.0f || ang > 168.0f)) {
+                        fprintf(stderr, "%s t=%.3f: %s elbow angle %.1f deg is outside 40..168 (clip %.1f)\n",
+                                CASE[ci].name, now, side ? "right" : "left", ang, rawAng);
+                        fail = 1;
+                    }
+                    if ((rawAng < 40.0f && ang < rawAng - 5.0f) || (rawAng > 168.0f && ang > rawAng + 5.0f)) {
+                        fprintf(stderr, "%s t=%.3f: %s elbow angle %.1f deg moved further past the clip limit %.1f\n",
+                                CASE[ci].name, now, side ? "right" : "left", ang, rawAng);
+                        fail = 1;
+                    }
+                    if (lenErr > 0.012f) {
+                        fprintf(stderr, "%s t=%.3f: %s arm bone length changed by %.3f m\n",
+                                CASE[ci].name, now, side ? "right" : "left", lenErr);
+                        fail = 1;
+                    }
+                    if (twist >= 0) {
+                        float gap = point_segment_distance(s->pose[twist].translation,
+                                                           s->pose[lower].translation, s->pose[hand].translation);
+                        if (gap > maxTwistGap) maxTwistGap = gap;
+                        if (gap > 0.07f) {
+                            fprintf(stderr, "%s t=%.3f: %s forearm twist bone %.3f m off the forearm\n",
+                                    CASE[ci].name, now, side ? "right" : "left", gap);
+                            fail = 1;
+                        }
+                    }
+                }
+            }
             if (CASE[ci].speed < 0.2f) {
                 Transform raw[MAX_BONES];
                 int side;
@@ -1693,9 +1824,10 @@ static int validate_action_fidelity(void)
         }
         printf("action_fidelity act=%s samples=%d two_hand=%d max_left_grip_m=%.4f contact_left_grip_m=%.4f "
                "right_ok=1 knees=%d plant_slip_mps=%.4f bas_contact_m=%.4f bas_before_m=%.4f sep_after_m=%.4f "
-               "sim_contact_s=%.3f\n",
+               "sim_contact_s=%.3f elbow_clear_m=%.4f elbow_deg=%.1f..%.1f bone_len_err_m=%.4f twist_gap_m=%.4f\n",
                CASE[ci].name, samples, twoHandSamples, maxGripL, gripAtContact, knees, maxSlip,
-               basAtContact, basBefore, sepAfter, contact);
+               basAtContact, basBefore, sepAfter, contact, minElbowClear, minElbowAng, maxElbowAng,
+               maxLenErr, maxTwistGap);
         if (knees != 0) {
             fprintf(stderr, "%s: %d knee inversions\n", CASE[ci].name, knees);
             fail = 1;
