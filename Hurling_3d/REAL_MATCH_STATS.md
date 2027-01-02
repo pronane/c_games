@@ -83,25 +83,25 @@ Measure ours with `make match-stats`. It is a report, not a gate.
 
 ## The table
 
-Real figures are senior inter-county, 2026 season, 92 games [1], unless marked. Ours are computer-v-computer matches of ten minutes: 150 before (24 December), 200 now (2 January 2027, with learned passing).
+Real figures are senior inter-county, 2026 season, 92 games [1], unless marked. Ours are computer-v-computer matches of ten minutes: 150 before (24 December), 200 now (2 January 2027, with learned passing and defending).
 
 | | Real | Ours before | Ours now | |
 |---|---|---|---|---|
-| Puck-outs that go long | 55.4% | 9.9% | 53.7% | right |
-| Puck-outs that go short | 36.4% | 46.8% | 35.1% | right |
-| Own puck-outs kept, all | 70.7% | 81.4% | 67.2% | close |
-| Own long puck-outs kept | 50.4% | 46.5% | 57.0% | a little high |
-| Scored after keeping a long one | 44.0% | 39.1% | 48.9% | a little high |
-| Scored after keeping a short one | 24.2% | 42.0% | 37.1% | too high |
-| Shots that score | 60.2% | 61.7% | 63.9% | close |
-| Open-play shots that score | 54.9% | 59.7% | 57.1% | right |
-| Frees: possessions that win one | about 18% | 2.3% | 20.0% | right |
-| Shots from placed balls | 26.5% | 0.8% | 12.3% | nearer |
-| Passes struck with the hurley | 63% | 12.6% | 61.0% | right |
-| Passes in a possession | 1.87 | 2.73 | 2.04 | close |
-| Possessions that end in a shot | about 53% | 72.2% | 63.4% | too high |
-| Goals as a share of scores | about 7% | 10.5% | 13.3% | a little high |
-| Metres a minute, by line [2] | 98 to 125 | 242 to 290 | 141 to 181 | nearer, midfielders 181 against 123 |
+| Puck-outs that go long | 55.4% | 9.9% | 54.2% | right |
+| Puck-outs that go short | 36.4% | 46.8% | 34.2% | right |
+| Own puck-outs kept, all | 70.7% | 81.4% | 70.0% | right |
+| Own long puck-outs kept | 50.4% | 46.5% | 61.6% | too high |
+| Scored after keeping a long one | 44.0% | 39.1% | 48.3% | a little high |
+| Scored after keeping a short one | 24.2% | 42.0% | 33.4% | still high |
+| Shots that score | 60.2% | 61.7% | 63.8% | close |
+| Open-play shots that score | 54.9% | 59.7% | 57.6% | close |
+| Frees: possessions that win one | about 18% | 2.3% | 21.1% | a little high |
+| Shots from placed balls | 26.5% | 0.8% | 14.4% | nearer |
+| Passes struck with the hurley | 63% | 12.6% | 61.5% | right |
+| Passes in a possession | 1.87 | 2.73 | 2.00 | close |
+| Possessions that end in a shot | about 53% | 72.2% | 59.2% | nearer |
+| Goals as a share of scores | about 7% | 10.5% | 12.2% | a little high |
+| Metres a minute, by line [2] | 98 to 125 | 242 to 290 | 143 to 181 | nearer, midfielders 181 against 123 |
 | Top speed [2] | about 31 km/h | about 32 km/h | 32.4 to 33.1 km/h | close |
 
 "About" marks a figure worked out from the report's own averages: possessions 145 a game for both teams, 77 shots, 25.9 frees, 3.06 goals. Top speed was first given here as 39.6 km/h: the report was counting men being set on their spots at restarts. Short, medium and long are not given in metres in the report. We read short as inside the 45 m line and long as past the 65 m line.
@@ -139,7 +139,8 @@ Rucks fell from 18.5 a game in January 2026 to 6.3 in July [1], so summer hurlin
 3. **Pace.** Done in part on 25 December: men more than about 35 m from the ball now jog, and those by it or under its flight still go flat out. Running fell by a quarter, and running over 17 km/h by over half in the full lines. Again on 28 December, agreed by the owner: a man off the ball eases right down when the other side has it or nobody does, and nobody sprints to a dead ball. The side with the ball keeps moving. When its men jogged too, they hung back as free men in midfield and everything got easier to score from. Then on 2 January, asked for by the owner, midfielders: over a third of their running was chasing loose balls that two team-mates were nearer to. Now the two nearest go and the rest ease back into place. Midfielders went from 211 m a minute to 173, and ran 88 m of it over 17 km/h where they had run 137.
 4. **Building from a short puck-out.** Done in part on 28 December, agreed by the owner: scored from 32% of the time, was 37%, real 24%. The side without the ball drops off to get men behind it while it is in the other half, and a second man fills the gap goal-side of the carrier. Struck passes kept fell from 78% to 75% with it. Players go for goal only from in front now, and take the point from a tighter angle, which keeps goals at about two a match.
 5. **Shooting.** Done on 28 December, asked for by the owner: 56% of shots from play score (real 55), 75% of placed balls (real 75). That costs two points a match, about 15 now where there were 17 or 18. It also brought scores from puck-outs, short and long, nearer the real rates. A player's own point attempts and frees now drift by the same odds, also asked for by the owner; a low shot at goal still goes where he aims it.
-6. **Choosing a pass.** Done on 2 January, asked for by the owner (#831): computer players learned it. Two passes in five were picked at random in 5,000 of our own matches, and two small networks learned what each was worth on the scoreboard 20 seconds later. A side that uses them beats a side that uses the old rules about 60 times in 100 when they don't draw, over 800 matches neither had seen. Struck passes kept went from 75% to 81%. What moved the wrong way: both sides now work more shots, and score too often from a short puck-out. Better defending is the answer to that, and it can be learned the same way.
+6. **Choosing a pass.** Done on 2 January, asked for by the owner (#831): computer players learned it. Two passes in five were picked at random in 5,000 of our own matches, and two small networks learned what each was worth on the scoreboard 20 seconds later. A side that uses them beats a side that uses the old rules about 60 times in 100 when they don't draw, over 800 matches neither had seen. Struck passes kept went from 75% to 81%. What moved the wrong way: both sides now work more shots, and score too often from a short puck-out.
+7. **Defending.** Done on 2 January, asked for by the owner (#831). Each side was given its own way of defending at random in 4,380 of our matches, and the score said what was worth having. Opponents are now picked up all over the field and not only within 50 m of goal, the marker stands on the ball's side of his man to cut the pass out, the second man comes from further away and waits deeper, and the first man gets well in front of a carrier before he tackles. Possessions that end in a shot fell from 63% to 59%, and struck passes kept from 81% to 77%. Teaching the passing again against the new defending made no difference.
 
 ## Sources
 

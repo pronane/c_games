@@ -32,9 +32,16 @@
 #define EASY_PACE 2.8f          /* m/s: a man whose side has the ball keeps on the move */
 #define EASY_PACE_WITHOUT 1.7f  /* m/s: walking and jogging, when it is the other side's or nobody's */
 #define DEAD_BALL_PACE 5.0f     /* m/s: finding a place for a free or a sideline cut. Nobody sprints to one */
-#define BEHIND_BALL 12.0f       /* m the side without the ball drops off while it is in the other half */
-#define COVER_AHEAD 7.0f        /* m goal-side of the carrier: where the second man waits for him */
-#define COVER_FROM 22.0f        /* m he will come to do it */
+/* How they defend. These eight were set by what worked (#831): over 4,380 of our own matches each side was given its own at
+ * random, and the score said which were worth having. */
+#define BEHIND_BALL 14.0f       /* m the side without the ball drops off */
+#define MARK_WITHIN 90.0f       /* m from his own goal that an opponent is picked up */
+#define MARK_BALL_SIDE 0.8f     /* 0: the marker stands between his man and goal; 1: between his man and the ball */
+#define MARK_ROOM 1.8f          /* m from him */
+#define COVER_AHEAD 10.0f       /* m goal-side of the carrier: where the second man waits for him */
+#define COVER_FROM 30.0f        /* m he will come to do it */
+#define COVER_UNTIL 10.0f       /* m from goal: nearer than this the backs have it */
+#define HEAD_OFF 3.0f           /* m in front of the carrier: where the first man makes for, when he is behind him */
 #define COVER_FROM_SWEEPING 12.0f   /* their spare man does most of it, further back. With nobody at all they lost 57 in 100 to a press */
 #define COVER_FROM_PRESSING 16.0f   /* they have gone high: fewer men near enough */
 #define WATCH_WITHIN 5.0f       /* m from where the ball will land */
@@ -2685,7 +2692,7 @@ static void cover_the_carrier(GameState *game, float delta_time, const int *chas
     float from = game->tactical_shape[def] == GAME_TACTIC_PRESS ? COVER_FROM_PRESSING :
                  game->tactical_shape[def] == GAME_TACTIC_SWEEPER ? COVER_FROM_SWEEPING : COVER_FROM;
     float x, z, nearest = from * from;
-    if (goal < 30.0f) return;               /* the backs have it from here */
+    if (goal < COVER_UNTIL) return;
     x = c->x + c->vel_x * 0.6f + gx / goal * COVER_AHEAD;
     z = c->z + c->vel_z * 0.6f + gz / goal * COVER_AHEAD;
     for (player = 4; player <= 11; player++) {
@@ -2797,7 +2804,7 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
                 const GamePlayer *a = &game->players[att][k];
                 float d;
                 if (a->off || taken[k] || k == game->ball_player) continue;
-                if (fabsf(a->x - goal) > 50.0f) continue;
+                if (fabsf(a->x - goal) > MARK_WITHIN) continue;
                 d = distance_squared(a->x, a->z, game->players[team][player].x, game->players[team][player].z);
                 if (d < bd) { bd = d; best = k; }
             }
@@ -2811,7 +2818,13 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
                  * early. A run upfield is not followed early, or the marker is drawn out of position. */
                 float in_x = goal > a->x ? fmaxf(a->vel_x, 0.0f) : fminf(a->vel_x, 0.0f);
                 gaa_goalside_point(clampf(a->x + (game->tactical_ai ? in_x * MARK_LEAD : 0.0f), 1.0f, GAME_PITCH_LENGTH - 1.0f),
-                                   a->z, goal, GAME_PITCH_WIDTH * 0.5f, 1.8f, &mx, &mz);
+                                   a->z, goal, GAME_PITCH_WIDTH * 0.5f, MARK_ROOM, &mx, &mz);
+                if (game->tactical_ai) {        /* and most of the way round to the ball's side of him, to cut the pass out */
+                    const GamePlayer *c = &game->players[att][game->ball_player];
+                    float bx = c->x - a->x, bz = c->z - a->z, far = sqrtf(bx * bx + bz * bz) + 0.01f;
+                    mx += (a->x + bx / far * MARK_ROOM - mx) * MARK_BALL_SIDE;
+                    mz += (a->z + bz / far * MARK_ROOM - mz) * MARK_BALL_SIDE;
+                }
                 ai_move_to(game, &game->players[team][player], team, player, mx, mz, delta_time);
                 tactical_observe_target(&game->players[team][player].tactical_observation,
                                         game->tactical_tick, mx, mz, att, best);
@@ -3655,8 +3668,8 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
                                 fz = 0.0f;
                                 fl = 1.0f;
                             }
-                            dx = car->x + fx / fl * 1.65f - chaser->x;
-                            dz = car->z + fz / fl * 1.65f - chaser->z;
+                            dx = car->x + fx / fl * (game->tactical_ai ? HEAD_OFF : 1.65f) - chaser->x;
+                            dz = car->z + fz / fl * (game->tactical_ai ? HEAD_OFF : 1.65f) - chaser->z;
                             length = sqrtf(dx * dx + dz * dz);
                         }
                     } else if (ap >= -0.10f) {
@@ -3935,9 +3948,9 @@ static void update_formation(GameState *game, float delta_time, const int *chase
     for (team = 0; team < 2; team++) {
         float dir = team == 0 ? 1.0f : -1.0f;
         int shape = game->tactical_ai ? game->tactical_shape[team] : GAME_TACTIC_TRADITIONAL;
-        /* While the other side is still working it out of their own half, get men behind the ball. A short puck-out scores
-         * one time in four in real matches because there is a whole side to play through (REAL_MATCH_STATS.md). */
-        float drop_off = game->tactical_ai && fabsf(game->ball.x - goal_x_of(team)) < GAME_PITCH_LENGTH * 0.5f + 5.0f ? -BEHIND_BALL : -5.0f;
+        /* Without the ball, get men behind it. A short puck-out scores one time in four in real matches because there is a
+         * whole side to play through (REAL_MATCH_STATS.md). */
+        float drop_off = game->tactical_ai ? -BEHIND_BALL : -5.0f;
         for (player = 0; player < GAME_TEAM_SIZE; player++) {
             if (game->players[team][player].off) continue;
             GamePlayer *m = &game->players[team][player];
