@@ -106,8 +106,14 @@ only stretched targets are limited.
 - **Backward/lateral locomotion selection in C games**: `mz_backpedal` exists but
   `desiredClip` never selects a backward clip (facing is implicit in sim position);
   turning uses `sidestep`. Canonical-set item remains open.
-- **Hurling referee/replay character** (`main.c` ~2196) uses separate stale authored
-  constants {1.02, 1.58}; separate path, flagged for follow-up.
+- **Gaelic referee/replay character** used separate stale authored constants
+  `{1.02, 1.58}`; separate path was flagged for follow-up.
+  - Corrected: Gaelic referee/replay now uses `locomotionRate(rs, clip)` from the
+    same measured `locoCycleDist` table used by the in-match player path.
+- **Gaelic authored backpedal**: `mz_backpedal` is now selected explicitly for
+  backward facing-space velocity when the clip is present. Hurling has no
+  backward-specific clip and continues to report the fallback rather than
+  inventing backward motion metadata.
 - Transition pops / inertialisation, arm swing, head stabilisation, knee-inversion
   measurement at runtime: not in this slice; the audit tool measures authored
   excursion and coverage, not posed-knee angles in-engine. Foot-probe runtime

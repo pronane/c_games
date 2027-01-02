@@ -203,6 +203,7 @@ enum { C_RUN, C_DROP_KICK, C_CATCH, C_IDLE, C_KICK_RUN, C_HAND_PASS, C_KICK_OUT,
        C_MZ_0, C_MZ_SHOOT_POINT = C_MZ_0 + 9, C_MZ_LOW_KICK = C_MZ_0 + 10, C_MZ_LEAP_CATCH = C_MZ_0 + 11,
        C_MZ_LAST = C_MZ_0 + 15,
        C_MZ_SPRINT, C_MZ_CARRY, C_MZ_SIDESTEP, C_MZ_STOP, C_MZ_CHANGE_DIR, C_MZ_HOOK_KICK, C_MZ_OUTSIDE_KICK,
+       C_MZ_BACKPEDAL,
        /* the same kicks off the left foot, mirrored from the clips above when the player loads */
        C_LEFT_KICK_0, C_LEFT_KICK_LAST = C_LEFT_KICK_0 + 4,
        C_SAVE_OTHER, C_DIVE_OTHER,    /* the keeper's dives to the other side, mirrored */
@@ -304,6 +305,7 @@ static void initClipNames(void)
         else if (k == C_MZ_SIDESTEP) CLIP_NAMES[k] = "mz_sidestep";
         else if (k == C_MZ_STOP) CLIP_NAMES[k] = "mz_stop";
         else if (k == C_MZ_CHANGE_DIR) CLIP_NAMES[k] = "mz_change_direction";
+        else if (k == C_MZ_BACKPEDAL) CLIP_NAMES[k] = "mz_backpedal";
         else if (k == C_MZ_HOOK_KICK) CLIP_NAMES[k] = "mz_hook_kick";
         else if (k == C_MZ_OUTSIDE_KICK) CLIP_NAMES[k] = "mz_outside_boot_kick";
         else if (k == C_MZ_GET_UP) CLIP_NAMES[k] = "mz_get_up";
@@ -718,7 +720,8 @@ static float clipFrame(int clip, float t)
  * so only foot pose and velocity are used; no artificial trajectory is added. */
 static int motionLocomotion(int clip)
 {
-    return clip == C_IDLE || clip == C_JOG || clip == C_RUN || clip == C_SIDESTEP || clip == C_RUN_BALL;
+    return clip == C_IDLE || clip == C_JOG || clip == C_RUN || clip == C_SIDESTEP || clip == C_RUN_BALL ||
+           (clip == C_MZ_BACKPEDAL && C_MZ_BACKPEDAL < C_COUNT);
 }
 
 /* Detect direction only for the forward-jog slot, not for idle, sidestepping,
@@ -803,7 +806,7 @@ static int motionFeatures(int clip, int frame, float out[MM_DIMS])
 }
 
 static const int motionClips[] = { C_IDLE, C_JOG, C_RUN, C_SIDESTEP, C_RUN_BALL };
-static const int extraMotionClips[] = { C_MZ_SPRINT, C_MZ_CARRY, C_MZ_SIDESTEP, C_MZ_STOP, C_MZ_CHANGE_DIR };
+static const int extraMotionClips[] = { C_MZ_SPRINT, C_MZ_CARRY, C_MZ_SIDESTEP, C_MZ_STOP, C_MZ_CHANGE_DIR, C_MZ_BACKPEDAL };
 #define MOTION_RAYLIB_VERSION ((RAYLIB_VERSION_MAJOR << 16) | (RAYLIB_VERSION_MINOR << 8) | RAYLIB_VERSION_PATCH)
 
 static int motionFeaturesFull(int clip, int frame, float out[AM_DIMENSIONS])
@@ -1123,6 +1126,7 @@ static float locoCycleDist(int clip)
     if (clip == C_RUN) return 2.08f;
     if (clip == C_RUN_BALL) return 1.65f;
     if (clip == C_SIDESTEP) return 1.96f;
+    if (clip == C_MZ_BACKPEDAL) return 0.7728f;
     return 0.0f;
 }
 static float locomotionRate(const AnimState *s, int clip)
@@ -1881,6 +1885,18 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     }
     if (celebT > 0 && team == celebTeam && idx == celebIdx && !carrying) {
         *clip = C_CELEBRATE; *t = fminf(2.6f - celebT, clipLen(C_CELEBRATE) - 0.02f);
+        return;
+    }
+    if (!carrying && !keeper && s->speed > 0.55f && s->localVz < -1.0f &&
+        clipIdx[C_MZ_BACKPEDAL] >= 0) {
+        /* The clipped backpedal is an explicit authored fallback. It never
+         * rewrites the authoritative velocity or facing. */
+        *clip = C_MZ_BACKPEDAL;
+        s->strideScale = 1.0f;
+        s->runPhase = am_loop_advance(s->runPhase, dt,
+                                     locomotionRate(s, C_MZ_BACKPEDAL),
+                                     clipLen(C_MZ_BACKPEDAL));
+        *t = fmodf(s->runPhase, clipLen(C_MZ_BACKPEDAL));
         return;
     }
     if (s->speed > 0.55f) {
@@ -3589,7 +3605,8 @@ static void coordinateTurn(AnimState *s)
 static float updatePoseBlend(AnimState *s, int clip, float t, float dt)
 {
     int loco = (clip == C_RUN || clip == C_JOG || clip == C_IDLE || clip == C_RUN_BALL ||
-                clip == C_KEEPER_IDLE || clip == C_KEEPER_READY || clip == C_SIDESTEP);
+                clip == C_KEEPER_IDLE || clip == C_KEEPER_READY || clip == C_SIDESTEP ||
+                clip == C_MZ_BACKPEDAL);
     float blendTime = loco ? ((s->prevClip == C_IDLE || clip == C_IDLE) ? 0.40f : 0.24f) : 0.12f;
     if (saveDives(s) && s->saveT < 0.0f) blendTime = 0.34f;      /* down into the dive, not dropped there */
     int clipChanged = (clip != s->clip);
@@ -6132,10 +6149,11 @@ static void drawOfficials(float dt)
         clip = C_HAND_PASS; t = 0.40f;                               /* arms out toward the free */
         ryaw = r->signal_dir > 0 ? PI / 2 : -PI / 2;
     } else if (rs->speed > 0.6f) {
-        float authored;
         clip = rs->speed < 4.6f ? C_JOG : C_RUN;
-        authored = clip == C_JOG ? 1.02f : 1.58f;
-        rs->runPhase += dt * Clamp(rs->speed / authored, 0.85f, 2.15f);
+        /* Use the same measured-cycle cadence as the in-match player path.
+         * This keeps referee/replay presentation from reintroducing backward
+         * skating through stale authored constants. */
+        rs->runPhase += dt * locomotionRate(rs, clip);
         t = fmodf(rs->runPhase, clipLen(clip));
     }
     if (r->signal == GAME_SIGNAL_FREE || r->signal == GAME_SIGNAL_WIDE) {
