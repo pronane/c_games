@@ -131,8 +131,11 @@ owner decides which is authoritative — nothing was changed):
 5. continuous video of solo / ground + overhead strike / lift / hook
    (#702 AC2 — needs rendering + human acceptance of the footage).
 6. headless validation extension: plant quality, knee inversion and
-   hurley–sliotar distance bounds (requirement 5; the existing
-   `test-motion-model` chain covers Gaelic only).
+   hurley–sliotar distance bounds. `make test-motion-model` now measures
+   two-hand grip, contact timing against the sim release, presentation plant
+   slip versus the authored clip, and newly introduced knee inversions on
+   ground strike, overhead strike, puck-out, free, lift, solo, hook and
+   block. Missing sidecar contacts stay missing.
 7. AI disposal wind-up for non-human players (requirement 4).
 8. GPU / real-device impact measurement (#702 AC4).
 9. human review acceptance (#702 AC5).
