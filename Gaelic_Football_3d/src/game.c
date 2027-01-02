@@ -4164,7 +4164,9 @@ static void mark_up(GameState *game, int team, int markers, float from_goal, con
 #define DART_PACE 7.4f
 #define DART_NEAR 11.0f             /* metres from the man on the ball it has to end */
 #define DART_FAR 40.0f
-#define DART_WORTH 6.5f
+#define DART_WORTH 14.0f
+#define DART_ROOM 2.0f             /* what a metre clear of the nearest opponent is worth: grass is the point of the run */
+#define DART_ROOM_MOST 14.0f
 #define DART_UP 0.08f               /* what a metre nearer goal is worth */
 #define DART_SPOTS 7
 static void make_runs(GameState *game, int att, const GamePlayer *c, const int *chasers, float delta_time)
@@ -4197,7 +4199,7 @@ static void make_runs(GameState *game, int att, const GamePlayer *c, const int *
                 }
                 if (i < GAME_TEAM_SIZE) continue;
                 room = nearest_defender_distance(game, att, x, z);
-                score = fminf(room, 9.0f) + 0.5f * fminf(pass_lane(game, att, c->x, c->z, x, z), 4.0f) - fabsf(d - 24.0f) * 0.10f + up[k] * DART_UP;
+                score = DART_ROOM * fminf(room, DART_ROOM_MOST) + 0.5f * fminf(pass_lane(game, att, c->x, c->z, x, z), 4.0f) - fabsf(d - 24.0f) * 0.10f + up[k] * DART_UP;
                 if (score > best) { best = score; who = player; bx = x; bz = z; }
             }
         }

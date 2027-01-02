@@ -19,6 +19,6 @@ tool, model = sys.argv[1:3]
 with tempfile.TemporaryDirectory() as tmp:
     bind = Path(tmp) / "bind"
     bind.write_text(bind_rotations(*load_glb(model)), encoding="utf-8")
-    code = subprocess.run([tool, "--ground-hands", model, str(bind), "20"]).returncode
+    code = subprocess.run([tool, "--ground-hands", model, str(bind), "24"]).returncode
 print("ground ball hands: " + ("ok" if code == 0 else "FAILED"))
 sys.exit(code)
