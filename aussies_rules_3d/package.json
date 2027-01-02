@@ -1,7 +1,7 @@
 {
   "name": "aussie-rules-3d",
   "version": "1.0.0",
-  "description": "Aussie Rules 3D \u2014 a full 3D Australian rules football game (AFL 2026 laws) that runs on any device in the browser. Rigged, animated players and a Melbourne arena generated with Blender.",
+  "description": "Aussie Rules 3D — a full 3D Australian rules football game (AFL 2026 laws) that runs on any device in the browser. Rigged, animated players and a Melbourne arena generated with Blender.",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -20,6 +20,11 @@
     "verify": "node scripts/check.mjs",
     "desktop": "npm run build && electron .",
     "desktop:start": "electron .",
+    "desktop:build": "npm run build && electron-builder --dir --x64",
+    "desktop:package:win": "npm run build && electron-builder --win nsis --x64",
+    "desktop:package:linux": "npm run build && electron-builder --linux AppImage --x64",
+    "desktop:smoke": "node scripts/desktop-smoke.mjs",
+    "desktop:manifest": "node scripts/desktop-manifest.mjs",
     "scenarios": "node --import tsx --import ./tools/scenario_register.mjs tools/scenario_runner.ts --manifest tools/scenarios/manifest.json --out scenario-artifacts"
   },
   "dependencies": {
@@ -28,10 +33,57 @@
   "devDependencies": {
     "@types/three": "^0.187.0",
     "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
     "tsx": "^4.23.16",
     "typescript": "^5.6.3",
     "vite": "^7.1.9",
     "vitest": "^5.1.2"
   },
-  "main": "electron/main.cjs"
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "com.pronane.aussierules3d",
+    "productName": "Aussie Rules 3D",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "dist/**/*",
+      "public/icon-512.png",
+      "LICENSE",
+      "package.json"
+    ],
+    "artifactName": "Aussie-Rules-3D-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Aussie Rules 3D",
+      "uninstallDisplayName": "Aussie Rules 3D"
+    },
+    "linux": {
+      "category": "Game",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  }
 }

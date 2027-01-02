@@ -6,6 +6,7 @@ A playable 3D hurling prototype built with C and raylib. The game uses a 15-play
 
 - Windows/MSYS2 UCRT64: install `mingw-w64-ucrt-x86_64-gcc`, `mingw-w64-ucrt-x86_64-raylib`, and `mingw-w64-ucrt-x86_64-glfw`, then run `build_release.bat`. Use `build_release.bat build` or set `BUILD_ONLY=1` to link without opening a window.
 - Other platforms: `make`, or `make test` for the rules-engine tests. Set `RAYLIB_DIR` if raylib is not in the compiler's default paths.
+- Desktop release archives: on Windows run `package_windows.bat`; on Linux x86_64 run `sh package_linux.sh`. The scripts build, stage runtime content, resolve/package non-system libraries, write source/version metadata and SHA-256 files, then run the extracted-package headless smoke check. See [`docs/DESKTOP_RELEASE.md`](docs/DESKTOP_RELEASE.md) for runtime requirements, install/run/uninstall guidance, asset footprint and limitations.
 - `--sim-hash [ticks]` (default 180, cap 3600) runs that many 60 Hz steps from seed `0x827` and prints `game_state_hash` lines. It does not open a window.
 - `--bench [frames]` runs an AI-vs-AI timing pass and needs a display.
 
@@ -160,6 +161,7 @@ profile's choice.
 ## Controls
 
 Move with WASD or the left stick. Sprint with Shift/right trigger. Aim and strike with the strike button; use the pass button for a hand-pass, the lift button to pick the sliotar, and the tackle button to challenge. Press `H` to show the in-game controls.
+The resizable desktop window starts windowed at 1280x720; press `F11` to toggle fullscreen and use normal desktop controls to resize it.
 
 ## Controller calibration, remapping and haptics (#826)
 

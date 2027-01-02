@@ -3,7 +3,7 @@ import { note } from "./analysis";
 import { captureError } from "./audioInputs";
 import { instruments, resolveInstrument, type InstrumentSettings } from "./instruments";
 import { LiveListen } from "./liveListen";
-import { liveFeedback } from "./playAlong";
+import { liveFeedback } from "./playAlongLogic";
 import { tunerStatus, tuningReading } from "./tuner";
 
 const NOTE_NAMES = ["Chromatic (nearest note)", "Open strings of this tuning"];

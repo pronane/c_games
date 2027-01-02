@@ -140,7 +140,37 @@ and 0.50. Adding those candidates when the onset, the frame, and a free pitch
 agree raised some of those files (item 101 amplifier 2, 0.456 to 0.534; item
 46 amplifier 5, 0.174 to 0.277) and lowered item 4 amplifiers 2 and 5
 (0.919 to 0.885, 0.920 to 0.915). `FRETWORK_RILEY_AMP_RECOVER=1` repeats that
-comparison. The app decoder does not.
+comparison.
+
+## Gated recovery, adopted
+
+The same candidate list is kept only when the effect guess is overdrive or
+heavy distortion, the file is at most 45 s, the decoded list is at most 2.4
+notes a second, and the candidate clears onset 0.46, frame 0.38 and a
+stronger envelope rise. Repeat piles stay collapsed and are not filled back
+in. Long song-path takes, including the locked user recordings, stay on the
+previous decoder.
+
+Train items 4, 5, 46, and 101, note F1, exact pitch, offsets ignored. No
+file's F1@50 or F1@100 fell. DI stayed 0.877. Held-out items were not scored.
+
+| | F1@50 before | after | F1@100 before | after |
+| --- | ---: | ---: | ---: | ---: |
+| DI (4) | 0.877 | 0.877 | 0.908 | 0.908 |
+| amplifiers (20) | 0.624 | 0.639 | 0.645 | 0.660 |
+| all 24 | 0.666 | 0.679 | 0.689 | 0.702 |
+
+| Item | Signal | F1@50 before | after | F1@100 before | after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 46 | amp 1 | 0.640 | 0.716 | 0.667 | 0.737 |
+| 46 | amp 2 | 0.448 | 0.462 | 0.448 | 0.462 |
+| 46 | amp 5 | 0.174 | 0.315 | 0.290 | 0.427 |
+| 101 | amp 2 | 0.456 | 0.540 | 0.480 | 0.568 |
+
+`FRETWORK_RILEY_AMP_RECOVER=0` turns the gated path off. A CPU adapter and a
+40-step head fine-tune on these train items dropped held-out folds and some
+train files, so those weights stay local and unloaded. See
+[training/GOAT_AMP.md](../../training/GOAT_AMP.md).
 
 A fine-tune on re-amped GuitarSet was not run here: the pickup recordings
 `training/build_data.py` expects are not on this machine, and an earlier

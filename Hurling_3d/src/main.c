@@ -7,6 +7,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "game.h"
+#include "audio_profile.h"
 #include "tactical_camera.h"   /* #1033 pure spectator map+camera (presentation only) */
 #include "gaa_kernel.h"
 #include "sports_contracts.h"
@@ -5625,6 +5626,11 @@ static void onGameEvent(GameEvent ev)
 {
     directorEvent(ev);
     if (!training) lowerThirdEvent(ev);
+    switch (hurling_audio_cue_for_event(ev)) {
+    case HURLING_AUDIO_LIFT: sfxPlay(SND_LIFT, 0.45f); break;
+    case HURLING_AUDIO_SOLO: sfxPlay(SND_SOLO, 0.35f); break;
+    default: break;
+    }
     if (training) {
         if (ev == GAME_EVENT_POINT) trainPoints++, trainShots++;
         else if (ev == GAME_EVENT_GOAL) trainGoals++, trainShots++;
@@ -8043,6 +8049,7 @@ int main(int argc, char **argv)
         if (ballShot) shotScriptBall(frame, &state, &stateT, &introDemo);
         int confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || padAnyConfirm();
         if (IsKeyPressed(KEY_F1) || padPressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) showControls = !showControls;
+        if (IsKeyPressed(KEY_F11)) ToggleFullscreen();
         if (showControls && (IsKeyPressed(KEY_ESCAPE) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) showControls = 0;
         if (IsKeyPressed(KEY_F2)) toggleRenderTier(1);
         if (IsKeyPressed(KEY_F3)) showPerf = !showPerf;

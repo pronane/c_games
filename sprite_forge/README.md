@@ -56,6 +56,59 @@ Limits: the starter is procedural keys, not motion capture. A video import needs
 Hitboxes are a silhouette estimate. Quick preview scales event frames down because it builds
 fewer frames. The starter has no Mixamo or Meshy clips (v11.41's owned Meshy clips are in motion_library_owned/). Do not commit a recording of a real person.
 
+## Live webcam motion capture (#1348)
+
+A performance in front of an ordinary USB webcam becomes a candidate clip on the shared
+skeleton. The same retarget, cleanup and `tools/check_motion.py` gate as the offline
+mocap path run on the take. Games do not see the clip until you promote it.
+
+Windows 10 (after `setup.bat`):
+
+```
+forge.bat mocap live --camera 0 --width 1280 --height 720 --fps 30 --rig mannequin --clip my_take
+forge.bat mocap promote my_take --pack soccer --move idle
+```
+
+Linux / CI:
+
+```
+python3 forge.py mocap live --camera 0 --width 1280 --height 720 --fps 30 --rig mannequin --clip my_take
+python3 forge.py mocap live --source clip.mp4 --clip my_take --tracker markers
+python3 forge.py mocap promote my_take --pack soccer --move idle
+```
+
+Studio: **Live capture** tab — camera picker, Calibrate, Record, Stop, live preview, clip
+name, Promote to pack. Preview keys: `c` calibrate, `r` record/stop, `m` mirror, `q` quit.
+
+The take is stored under `motion_candidates/<clip>/` as a candidate (`not_for_game`).
+Promote copies it into the motion library and, if you name a pack and a move, puts it
+first on that move's `prefer` list. Nothing is wired into a game automatically.
+
+Privacy: skeleton motion only. Webcam video and images are not saved. `--debug-video PATH`
+is off by default; PATH must sit outside the repository.
+
+A single RGB webcam estimates depth, so this is not as exact as a mocap suit or a
+multi-camera volume. Measured on this machine, same live loop, no personal footage:
+
+Licensed mannequin clip `examples_video/walk_static.mp4` with MediaPipe Pose (full):
+
+| | before filter / lock | after |
+|---|---|---|
+| tracking | 64 fps | 64 fps |
+| end-to-end latency | 15.6 ms mean, 17.1 ms p95 | same loop |
+| bone-length RMS | 2.37 cm | 0.38 cm |
+| jitter (m/s²) | 66.7 | 11.3 |
+| planted-foot slide | 9.22 cm | 0.00 cm |
+
+Synthetic marker clip used by `tools/test_live_mocap.py` (CI, no MediaPipe required):
+126 fps, 8.0 ms latency, bone RMS 0.22 → 0.08 cm, jitter 2.37 → 0.99. The unit test
+for foot lock cuts planted-foot slide from 0.33 cm to 0.04 cm.
+
+A real USB webcam of a person is noisier than the mannequin clip: depth is a
+network guess, fast limbs blur, and a side-on view can swap left and right. What
+improves a real capture: good light, full body in frame, a plain background, and a
+second camera (`--camera2` plus `--stereo-calib` after `--calibrate-stereo`).
+
 ## New in v11.56: hurling fed back (moves, swing, helmet, hurley and nine more men)
 
 * **Moves:** `hg_strike`, `hg_strike_run`, `hg_puckout`, `hg_free`, `hg_ground_strike`, `hg_lift`, `hg_hand_pass` and `hg_solo` are

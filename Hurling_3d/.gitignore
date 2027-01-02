@@ -9,3 +9,12 @@
 /ai_match_ab.exe
 /ai_outcome_collect
 /ai_outcome_collect.exe
+/build/
+/dist/
+/hurling_3d
+/hurling_3d.exe
+/glfw3.dll
+/libwinpthread-1.dll
+/libraylib.dll
+__pycache__/
+*.py[cod]

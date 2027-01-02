@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-GUITAR_NAMES = ('guitar', 'guitar_left', 'guitar_centre', 'guitar_right')
+GUITAR_NAMES = ('guitar', 'guitar_left', 'guitar_centre', 'guitar_right', 'guitar_one', 'guitar_two')
 
 
 def _stereo(audio):

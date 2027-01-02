@@ -17,6 +17,15 @@ brought over from `legacy/` and extended), with a raylib 3D frontend in `src/mai
 Works with raylib 5.5 and 6.x. Run the game from this folder, because `assets/` is loaded
 relative to the exe.
 
+## Desktop release packages
+
+See [`DESKTOP_RELEASE.md`](DESKTOP_RELEASE.md) for native Windows x64 and Linux x64
+package builds, extraction/run/uninstall steps, bundled runtime libraries, and
+the packaged headless smoke check. The package launch scripts work from any
+current directory; game assets are resolved from the executable directory and
+settings, controller profiles, and season progress are stored in the user's
+data directory rather than the installation folder.
+
 `--sim-hash [ticks]` (default 180, cap 3600) runs a seeded 60 Hz headless simulation
 from seed `0x827` and prints `game_state_hash` lines without opening a window.
 
