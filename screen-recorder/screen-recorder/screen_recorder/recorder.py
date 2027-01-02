@@ -41,7 +41,9 @@ class MSSFrameSource:
             import mss
             import numpy as np
         except ImportError as exc:
-            raise RuntimeError("Install screen-recorder/requirements.txt (mss, numpy).") from exc
+            raise RuntimeError(
+                f"Install screen-recorder/requirements.txt (mss, numpy): {exc}"
+            ) from exc
         self._np = np
         self._capture = mss.mss()
         monitors = self._capture.monitors

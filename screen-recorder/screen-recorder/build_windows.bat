@@ -7,6 +7,10 @@ if errorlevel 1 exit /b 1
 
 py -m PyInstaller --clean --noconfirm --onefile --windowed ^
   --name c-games-screen-recorder ^
+  --hidden-import=mss ^
+  --hidden-import=numpy ^
+  --collect-all=mss ^
+  --collect-all=numpy ^
   --add-data "screen_recorder\web\capture.html;screen_recorder\web" ^
   launcher.py
 if errorlevel 1 exit /b 1
