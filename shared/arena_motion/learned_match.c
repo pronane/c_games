@@ -104,9 +104,10 @@ int64_t am_match_cost(const ALMModel *model, const float query[ALM_DIMS],
         long q;
         if (!isfinite(diff)) return ALM_COST_CAP;
         scaled = diff * ((double)model->in_scale_q16[k] / 65536.0);
-        q = lround(scaled);
-        if (q > ALM_D_CLAMP) q = ALM_D_CLAMP;
-        if (q < -ALM_D_CLAMP) q = -ALM_D_CLAMP;
+        if (!isfinite(scaled)) return ALM_COST_CAP;
+        if (scaled >= ALM_D_CLAMP) q = ALM_D_CLAMP;
+        else if (scaled <= -ALM_D_CLAMP) q = -ALM_D_CLAMP;
+        else q = lround(scaled);
         d[k] = (int32_t)q;
     }
     for (i = 0; i < ALM_DIMS; ++i) {

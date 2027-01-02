@@ -35,7 +35,7 @@ import { decodePhoneTake } from "./phoneTake";
 import type { CompanionCommand, IncomingTake } from "./companion";
 import PlayAlong, { type PlayAlongAudio } from "./PlayAlong";
 import Progress from "./Progress";
-import { addEntry, clearProgress, loadProgress, saveProgress, songKey, type ProgressEntry } from "./progress";
+import { addEntry, clearProgress, loadProgress, saveProgress, songKey, type ProgressEntry } from "./progressModel";
 import type { BoardNote } from "./Fretboard";
 import BarStrip from "./BarStrip";
 import SmartLoopControls from "./SmartLoopControls";

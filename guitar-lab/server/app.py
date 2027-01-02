@@ -21,7 +21,7 @@ from . import models
 from .transcribers import transcription_label
 from .analysis import align, observations, score_informed
 from .refine import refine_transcription, refinement_gate, skipped_refinement
-from .model_store import install_stream, InvalidCheckpoint
+from .model_store import install_stream, InvalidCheckpoint, download_status, start_download
 from .instruments import resolve_profile, CATALOGUE
 from .devices import policy_for
 
@@ -253,6 +253,23 @@ async def save_audio(upload, path):
             raise HTTPException(422, str(exc)) from exc
     finally:
         await upload.close()
+
+
+def _model_download_allowed():
+    return os.getenv('FRETWORK_ALLOW_MODEL_DOWNLOAD') == '1' or os.getenv('FRETWORK_ALLOW_MODEL_INSTALL') == '1'
+
+
+@app.get('/api/models/separation/progress')
+def separation_download_progress():
+    return download_status()
+
+
+@app.post('/api/models/separation/download', status_code=202)
+def download_separation_model(x_fretwork_client: str | None = Header(None)):
+    client(x_fretwork_client)
+    if not _model_download_allowed():
+        raise HTTPException(403, 'Model download is disabled. Use the operator CLI or the packaged desktop app.')
+    return start_download()
 
 
 @app.post('/api/models/separation')

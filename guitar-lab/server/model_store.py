@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 
@@ -18,6 +19,23 @@ EXPECTED_SHA256 = '34c22ccb381c6f9fdbf324f04e1e2fe21aaaf293f5ded163a162697ff9a02
 DOWNLOAD_URL = ('https://github.com/nomadkaraoke/python-audio-separator/releases/'
                 'download/model-configs/' + CHECKPOINT)
 BAG_CONTENT = "models: ['5c90dfd2']\n"
+# Author of Demucs: weights are not MIT and are provided only for scientific purposes.
+# https://github.com/facebookresearch/demucs/issues/327
+LICENCE_NOTE = (
+    'The Demucs htdemucs_6s weights are not covered by the MIT licence of the Demucs code. '
+    'The author states they are provided only for scientific purposes. Guitar Lab does not '
+    'bundle these weights; they download on first run after you accept this note. Isolated-guitar, '
+    'tab, tuner, play-along and recording still work if you skip the download.'
+)
+LICENCE_URL = 'https://github.com/facebookresearch/demucs/issues/327'
+
+_download_lock = threading.Lock()
+_download = {
+    'status': 'idle',
+    'bytes': 0,
+    'total': EXPECTED_SIZE,
+    'error': None,
+}
 
 
 class InvalidCheckpoint(ValueError):
@@ -98,6 +116,67 @@ def install_stream(stream, repo=None):
         return {'model': MODEL_NAME, 'sha256': EXPECTED_SHA256, 'bytes': total}
     finally:
         temp.unlink(missing_ok=True)
+
+
+def download_status():
+    with _download_lock:
+        return dict(_download)
+
+
+def _set_download(**fields):
+    with _download_lock:
+        _download.update(fields)
+
+
+class _ProgressStream:
+    def __init__(self, stream):
+        self.stream = stream
+        self.got = 0
+
+    def read(self, n):
+        block = self.stream.read(n)
+        self.got += len(block)
+        _set_download(bytes=self.got, status='downloading')
+        return block
+
+
+def download_checkpoint(repo=None, opener=None):
+    """Download the pinned checkpoint with byte progress, then verify it."""
+    repo = repo or model_repo()
+    _set_download(status='downloading', bytes=0, total=EXPECTED_SIZE, error=None)
+    request = urllib.request.Request(DOWNLOAD_URL, headers={'User-Agent': 'Fretwork-model-installer/0.2'})
+    open_url = opener or urllib.request.urlopen
+    try:
+        with open_url(request, timeout=60) as stream:
+            length = stream.headers.get('Content-Length') if hasattr(stream, 'headers') else None
+            if length:
+                try:
+                    _set_download(total=int(length))
+                except ValueError:
+                    pass
+            result = install_stream(_ProgressStream(stream), repo)
+        _set_download(status='done', bytes=result['bytes'], error=None)
+        return result
+    except (OSError, urllib.error.URLError, InvalidCheckpoint) as exc:
+        _set_download(status='error', error=str(exc))
+        raise
+
+
+def start_download(repo=None):
+    """Start a background download if one is not already running."""
+    with _download_lock:
+        if _download['status'] == 'downloading':
+            return dict(_download)
+        _download.update(status='downloading', bytes=0, total=EXPECTED_SIZE, error=None)
+
+    def run():
+        try:
+            download_checkpoint(repo)
+        except (OSError, urllib.error.URLError, InvalidCheckpoint):
+            pass
+
+    threading.Thread(target=run, name='demucs-download', daemon=True).start()
+    return download_status()
 
 
 def atomic_text(path, content):

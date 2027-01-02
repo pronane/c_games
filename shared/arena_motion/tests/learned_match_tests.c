@@ -7,6 +7,7 @@
  */
 #include "learned_match.h"
 
+#include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -145,7 +146,34 @@ int main(void)
               "extreme inputs clamp deterministically");
     }
 
-    /* 5. licence gate: non-cleared training data is refused */
+    /* 5. Saturate before rounding so out-of-range lround inputs cannot
+     * change the sign of a quantized dimension across C libraries. */
+    {
+        int L2[ALM_DIMS * ALM_DIMS] = {0};
+        int scales2[ALM_DIMS];
+        float q2[ALM_DIMS] = {0}, r2[ALM_DIMS] = {0};
+        int64_t d0 = INT64_C(1) << 22;
+        int64_t d1 = INT64_C(1) << 22;
+        int64_t y0, y1, expected;
+        for (i = 0; i < ALM_DIMS; ++i) scales2[i] = 65536;
+        scales2[0] = 1 << 30;
+        L2[0] = 32767;
+        L2[ALM_DIMS] = 16384;
+        L2[ALM_DIMS + 1] = 1;
+        write_model("learned_match_extreme.amlm", L2, scales2, "CLEARED: self-test");
+        check(am_match_load("learned_match_extreme.amlm", &model), "load extreme-input model");
+        q2[0] = FLT_MAX;
+        r2[0] = -FLT_MAX;
+        q2[1] = (float)d1;
+        y0 = ((int64_t)L2[0] * d0) >> 16;
+        y1 = ((int64_t)L2[ALM_DIMS] * d0 + (int64_t)L2[ALM_DIMS + 1] * d1) >> 16;
+        expected = y0 * y0 + y1 * y1;
+        check(am_match_cost(&model, q2, r2) == expected,
+              "large finite inputs saturate before rounding");
+        remove("learned_match_extreme.amlm");
+    }
+
+    /* 6. licence gate: non-cleared training data is refused */
     write_model("learned_match_bad.amlm", L, scales, "PROPRIETARY: not cleared");
     check(!am_match_load("learned_match_bad.amlm", &model), "licence gate refuses model");
     check(!model.valid && !am_match_using_model(&model), "refused model stays invalid");
@@ -153,7 +181,7 @@ int main(void)
     check(idx_ex == am_search_if(&db, &q, NULL, NULL), "refused model -> database fallback");
     remove("learned_match_bad.amlm");
 
-    /* 6. filters + predicates hold in every mode */
+    /* 7. filters + predicates hold in every mode */
     {
         int got;
         AMQuery q2;
@@ -170,7 +198,7 @@ int main(void)
         check(got == 1, "HYBRID respects clip filter");
     }
 
-    /* 7. learned ranking can diverge from database ranking (the mode matters).
+    /* 8. learned ranking can diverge from database ranking (the mode matters).
      * L weighs only dim 0 (pose); the database weight dominates dim 23 (ttc).
      * Row 0 matches the query's pose but not its ttc; row 1 the opposite. */
     {
@@ -205,7 +233,7 @@ int main(void)
         }
     }
 
-    /* 8. corrupt file rejected */
+    /* 9. corrupt file rejected */
     {
         FILE *f = fopen("learned_match_junk.amlm", "wb");
         fputs("not a model at all", f);

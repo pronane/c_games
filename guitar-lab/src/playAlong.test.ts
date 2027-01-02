@@ -12,7 +12,7 @@ import {
   HIT_WINDOW,
   LATE_WINDOW,
   CLARITY_SURE,
-} from "./playAlong";
+} from "./playAlongLogic";
 import { padEdges, readPad, EMPTY_PAD } from "./gamepad";
 import { tunerStatus } from "./tuner";
 
