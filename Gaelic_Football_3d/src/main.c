@@ -446,6 +446,9 @@ typedef struct {
     float localVx, localVz;        /* facing-space planar velocity, m/s */
     float desiredVx, desiredVz;    /* facing-space desired planar velocity, m/s */
     float turnBank;                /* smoothed lateral torso/pelvis bank angle, rad */
+    int apartOn, apartSeen;
+    float apartWant;                /* how far he had to be last frame, to see it coming */
+    float apartX, apartZ;           /* drawn this far from where the game has him, so that two bodies touch and do not share the same space */
     float shoulderOn, shoulderSide; /* shoulder to shoulder: how far into it, and +1 when the other man is on his left */
     float contactWeight;           /* smoothed shoulder-barge / stumble brace blend */
     float leanX, leanZ;            /* GAA-1102: lean into or away from a contest, radians in the body's frame */
@@ -598,6 +601,35 @@ static int skinnedThisFrame = 0;
 static Camera3D cam;
 
 static Vector3 W(float x, float y, float z) { return (Vector3){ x - HL, y, z - HW }; }
+
+/* Two men shoulder to shoulder, as the solid things they are: trunk, shoulders, upper arms, hips and head, each a rounded bar
+ * between two joints. From the last frame's poses, how far apart they have to stand for sleeve to meet sleeve. */
+typedef struct { Vector3 a, b; float r; } BodyBar;
+#define BODY_BARS 8
+static int bodyBars(const AnimState *s, float x, float z, BodyBar *out)
+{
+    const int ends[BODY_BARS][2] = { { bonePelvis, boneSpine }, { boneArmUL, boneArmUR }, { boneArmUL, boneArmLL }, { boneArmUR, boneArmLR },
+                                     { boneHead, boneHead }, { boneThighL, boneThighR }, { boneThighL, boneCalfL }, { boneThighR, boneCalfR } };
+    static const float thick[BODY_BARS] = { 0.150f, 0.070f, 0.055f, 0.055f, 0.100f, 0.090f, 0.080f, 0.080f };
+    for (int i = 0; i < BODY_BARS; i++) {
+        Vector3 *to[2] = { &out[i].a, &out[i].b };
+        for (int k = 0; k < 2; k++) {
+            if (ends[i][k] < 0) return 0;
+            *to[k] = Vector3Add(Vector3RotateByAxisAngle(s->pose[ends[i][k]].translation, (Vector3){ 0, 1, 0 }, s->bodyYaw), (Vector3){ x, 0, z });
+        }
+        if (i == 4) out[i].b.y += 0.10f;        /* the head goes on up from its joint */
+        out[i].r = thick[i] * bodySize(s);
+    }
+    return BODY_BARS;
+}
+static float barsApart(const BodyBar *p, const BodyBar *q)
+{
+    Vector3 u = Vector3Subtract(p->b, p->a), v = Vector3Subtract(q->b, q->a), w = Vector3Subtract(p->a, q->a);
+    float a = Vector3DotProduct(u, u), b = Vector3DotProduct(u, v), c = Vector3DotProduct(v, v), d = Vector3DotProduct(u, w), e = Vector3DotProduct(v, w);
+    float den = a * c - b * b, k = den > 1e-6f ? Clamp((b * e - c * d) / den, 0.0f, 1.0f) : 0.0f, t = c > 1e-6f ? Clamp((b * k + e) / c, 0.0f, 1.0f) : 0.0f;
+    if (a > 1e-6f) k = Clamp((b * t - d) / a, 0.0f, 1.0f);
+    return Vector3Distance(Vector3Add(p->a, Vector3Scale(u, k)), Vector3Add(q->a, Vector3Scale(v, t))) - p->r - q->r;
+}
 
 /* ---- #828 frame-time governor (presentation only; never touches the sim) -- */
 static FrameGovernor fgov;
@@ -3570,7 +3602,7 @@ static void contestLean(AnimState *s, const GamePlayer *p, int team, float dt)
     if (in > 0.0f && p->stumble_time <= 0.0f) {        /* he goes in as they come together, and stays on him; the one who is beaten is thrown off by the shove */
         const GamePlayer *q = &game.players[1 - team][p->shoulder_with - 1];
         float dx = q->x - p->x, dz = q->z - p->z, d = fmaxf(hypotf(dx, dz), 0.05f);
-        float lean = (p->shoulder_due || p->tackle_due || p->action == GAME_ACT_TACKLE ? 0.25f : 0.22f) * in;
+        float lean = (p->shoulder_due || p->tackle_due || p->action == GAME_ACT_TACKLE ? 0.19f : 0.16f) * in;
         wx = dx / d * lean;
         wz = dz / d * lean;
     } else {
@@ -5870,6 +5902,7 @@ static Vector3 carriedBall(int team, int idx)
     Vector3 base = carriedBallRaw(team, idx), lifted;
     const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
     const GamePlayer *p = &game.players[team][idx];
+    base.x += s->apartX; base.z += s->apartZ;
     if (s->liftHands > 0.0f && liftedBall(s, &lifted)) {
         base.x += s->freeX; base.z += s->freeZ;
         return Vector3Lerp(base, lifted, s->liftHands);
@@ -8434,6 +8467,57 @@ static void interpPlayerPos(int team, int i, float *ox, float *oz)
             *oz = Lerp(pp->z, p->z, simRenderAlpha);
         }
     }
+    *ox += as[team * GAME_TEAM_SIZE + i].apartX;
+    *oz += as[team * GAME_TEAM_SIZE + i].apartZ;
+}
+
+#define SLEEVES 0.0f        /* metres of cloth that may give */
+static void keepBodiesApart(float dt)
+{
+    for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+        AnimState *s = &as[i];
+        const GamePlayer *p = &game.players[0][i], *q;
+        AnimState *o;
+        BodyBar mine[BODY_BARS], his[BODY_BARS];
+        float px, pz, qx, qz, nx, nz, d, want = 0.0f, was;
+        int with = p->shoulder_with - 1;
+        if (with < 0 || p->shoulder_time <= 0.0f || p->off || !s->poseValid || !haveModel) continue;
+        q = &game.players[1][with];
+        o = &as[GAME_TEAM_SIZE + with];
+        if (q->off || !o->poseValid) continue;
+        interpPlayerPos(0, i, &px, &pz); interpPlayerPos(1, with, &qx, &qz);
+        px -= s->apartX; pz -= s->apartZ; qx -= o->apartX; qz -= o->apartZ;
+        nx = qx - px; nz = qz - pz;
+        d = hypotf(nx, nz);
+        if (d > 1.2f || d < 0.05f) continue;
+        nx /= d; nz /= d;
+        if (bodyBars(s, px, pz, mine) && bodyBars(o, qx, qz, his)) {
+            float low = -0.20f, high = 0.36f;
+            for (int step = 0; step < 8; step++) {      /* slide him away until the nearest two bars just meet */
+                float mid = 0.5f * (low + high), least = 9.0f;
+                for (int a = 0; a < BODY_BARS; a++) for (int b = 0; b < BODY_BARS; b++) {
+                    BodyBar h = his[b];
+                    h.a.x += nx * mid; h.b.x += nx * mid; h.a.z += nz * mid; h.b.z += nz * mid;
+                    least = fminf(least, barsApart(&mine[a], &h));
+                }
+                if (least < -SLEEVES) low = mid; else high = mid;
+            }
+            /* the poses are a frame old: allow for how fast the two are coming together */
+            want = high + (s->apartSeen ? Clamp(high - s->apartWant, 0.0f, 0.10f) : 0.0f);
+            s->apartWant = high;
+            want = fmaxf(want, p->shoulder_end || q->shoulder_end ? -0.05f : 0.0f);      /* only while they push are they drawn together */
+        }
+        was = (o->apartX - s->apartX) * nx + (o->apartZ - s->apartZ) * nz;
+        want = was + (want - was) * (1.0f - expf(-dt / (want > was ? 0.014f : 0.040f)));       /* quick to part, slower to close */
+        s->apartX = -0.5f * want * nx; s->apartZ = -0.5f * want * nz;
+        o->apartX = 0.5f * want * nx; o->apartZ = 0.5f * want * nz;
+        s->apartOn = o->apartOn = 1;
+    }
+    for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
+        if (!as[i].apartOn) { float k = expf(-dt / 0.16f); as[i].apartX *= k; as[i].apartZ *= k; }
+        as[i].apartSeen = as[i].apartOn;
+        as[i].apartOn = 0;
+    }
 }
 
 static void interpBallPos(float *ox, float *oh, float *oz)
@@ -8530,6 +8614,7 @@ static void drawWorld(float dt)
     }
 
     reactions(dt);
+    keepBodiesApart(dt);
     for (int team = 0; team < 2; team++)
         for (int i = 0; i < GAME_TEAM_SIZE; i++) {
             GamePlayer *p = &game.players[team][i];
