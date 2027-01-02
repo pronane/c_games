@@ -91,6 +91,9 @@ like the CPU is glued to your back. It does not change the renderer to another e
   line out. The kicking side keeps about two in three.
 - **Space and near men.** A man who gets to the arc with grass in front of him goes on or shoots, and does not
   stop to give it back. A free man inside seven metres is given it by hand; kick-passes are for further away.
+- **Patient play:** a man stopped at the arc can send the ball back out to a team-mate standing on his own about 50 m from goal. He takes
+  it slowly and looks up for two or three seconds while the others walk, then sends it across. When you are on the ball there is a man out
+  behind you too: point the left stick back at him (the ring shows who) and pass as usual, A by hand or a kick if he is further off.
 - **The hand-pass is a strike.** The ball sits on one palm while the other hand swings back past the hip and
   comes through it from underneath with the fist (`strikeHandpass`).
 - **Kicks from the hands**, in play and from frees, follow the GAA skill card: the ball out in front in both hands,
