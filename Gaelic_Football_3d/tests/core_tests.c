@@ -2606,6 +2606,98 @@ static void test_shoulder_to_shoulder_for_a_loose_ball(void)
     }
 }
 
+/* Owner, 2 Jan 2027: the free hand to a man running beside him, stopping dead to lose him, and a hand to a high ball in a
+ * crowd. Each of them by the button a person has for it. */
+static void lone_runner(GameState *g, unsigned seed)
+{
+    int t, i;
+    game_init(g);
+    g->tactical_ai = g->ai_support = g->shoulder_barge = 1;
+    game_start_half(g, 1);
+    g->human_team[0] = 1; g->human_team[1] = 0;
+    g->selected_player = g->team_selected[0] = 9;
+    g->rng = seed;
+    for (t = 0; t < 2; ++t) for (i = 0; i < GAME_TEAM_SIZE; ++i) {
+        GamePlayer *p = &g->players[t][i];
+        p->x = t ? 128.0f : 12.0f; p->z = 4.0f + 5.0f * (float)i; p->last_x = p->x; p->last_z = p->z; p->vel_x = p->vel_z = 0.0f; p->tackle_cooldown = 5.0f;
+    }
+    g->restart_pending = g->throw_in_active = 0; g->restart_type = GAME_RESTART_NONE; g->protect_time = 0.0f;
+}
+static void side_by_side(GameState *g, float apart)
+{
+    GamePlayer *c = &g->players[0][9], *d = &g->players[1][5];
+    c->x = 60.0f; c->z = 42.5f; d->x = 59.9f; d->z = 42.5f + apart;
+    c->facing_x = d->facing_x = 1.0f; c->facing_z = d->facing_z = 0.0f; c->vel_x = d->vel_x = 6.5f; c->vel_z = d->vel_z = 0.0f;
+    c->last_x = c->x - 6.5f / 60.0f; d->last_x = d->x - 6.5f / 60.0f; c->last_z = c->z; d->last_z = d->z;
+    g->ball_team = 0; g->ball_player = 9; g->has_ball = 1; g->ball.in_flight = 0; g->steps_carried = 0;
+}
+static void test_push_off_stop_and_punch(void)
+{
+    static GameState g;
+    int seed, t, off = 0, frees = 0, past = 0, kept = 0, hit = 0, right_way = 0, down = 0, k;
+    for (seed = 0; seed < 40; ++seed) {
+        GameInput in = { 0 };
+        GamePlayer *c = &g.players[0][9], *d = &g.players[1][5];
+        float wide = 0.0f;
+        lone_runner(&g, 500u + (unsigned)seed * 7919u);
+        side_by_side(&g, 0.9f);
+        for (t = 0; t < 25; ++t) {
+            wide = fmaxf(wide, t ? d->z - c->z : 0.0f);
+            in.move_x = 1.0f; in.push_off = t == 2;
+            game_update_two(&g, &in, NULL, 1.0f / 60.0f);
+            if (t == 2) assert(c->push_time > 0.0f && c->push_with == 6);
+            if (g.restart_pending) break;
+        }
+        frees += g.event == GAME_EVENT_PUSHED && g.restart_pending;
+        off += !g.restart_pending && g.ball_team == 0 && wide > 1.15f;
+    }
+    for (seed = 0; seed < 40; ++seed) {
+        GameInput in = { 0 };
+        GamePlayer *c = &g.players[0][9], *d = &g.players[1][5];
+        float fastest = 0.0f, slowest = 99.0f;
+        lone_runner(&g, 900u + (unsigned)seed * 7919u);
+        side_by_side(&g, 1.2f);
+        for (t = 0; t < 70; ++t) {
+            float v;
+            in.move_x = 1.0f; in.stop_turn = t == 2;
+            game_update_two(&g, &in, NULL, 1.0f / 60.0f);
+            v = hypotf(c->vel_x, c->vel_z);
+            if (t == 2) { assert(c->stop_time > 0.0f); fastest = v; }
+            if (t > 2 && c->stop_time > 0.0f) slowest = fminf(slowest, v);
+            if (t > 2 && c->stop_time <= 0.0f) break;
+        }
+        assert(fastest > 5.0f && slowest < 1.0f && t < 69);     /* dead, and out the other side in about a second */
+        assert(c->z < 42.5f);                                   /* away from him */
+        kept += g.ball_team == 0 && g.ball_player == 9;
+        past += hypotf(d->x - c->x, d->z - c->z) > 3.0f;
+    }
+    for (k = 1; k <= 2; ++k) for (seed = 0; seed < 20; ++seed) {
+        GameInput in = { 0 };
+        GamePlayer *c = &g.players[0][9], *m = &g.players[0][11];
+        lone_runner(&g, 1300u + (unsigned)seed * 7919u);
+        c->x = 70.0f; c->z = 42.5f; c->last_x = c->x; c->last_z = c->z;
+        m->x = 76.0f; m->z = 46.0f; m->last_x = m->x; m->last_z = m->z;
+        g.ball_team = g.ball_player = -1; g.has_ball = 0; g.last_release_team = 0; g.last_release_player = 2; g.ball.in_flight = 1;
+        g.ball.velocity_x = 12.0f; g.ball.velocity_z = 0.0f; g.ball.velocity_y = -2.0f; g.ball.x = 70.0f - 12.0f * 0.45f; g.ball.z = 42.5f; g.ball.height = 4.4f;
+        for (t = 0; t < 45; ++t) {
+            in = (GameInput){ 0 };
+            in.high_field = k == 2 && t == 10; in.punch = t == (k == 1 ? 3 : 12) ? k : 0;      /* the fist is one button; the palm is a jump and then A */
+            if (k == 1 && t == 3) in.move_z = -1.0f;
+            game_update_two(&g, &in, NULL, 1.0f / 60.0f);
+            if (c->punch_time <= 0.0f) continue;
+            hit++;
+            if (k == 1) right_way += g.event == GAME_EVENT_PUNCHED && g.ball.velocity_z < -6.0f && fabsf(g.ball.velocity_x) < 4.0f && g.ball.velocity_y > 1.0f;
+            else down += g.event == GAME_EVENT_PALMED_DOWN && g.ball.velocity_x > 4.0f && g.ball.velocity_z > 1.0f;
+            break;
+        }
+    }
+    printf("push off %d of 40 (%d frees); stopped and lost his man %d of 40, kept it %d; hand to a high ball %d of 40, %d punched where he said, %d palmed down to the man\n", off, frees, past, kept, hit, right_way, down);
+    fflush(stdout);
+    assert(off >= 28 && frees <= 6);
+    assert(past >= 18 && kept >= 36);
+    assert(hit >= 30 && right_way >= 14 && down >= 14);
+}
+
 static void test_tackle_and_barge_body_separation(void)
 {
     GameState game;
@@ -3448,6 +3540,7 @@ int main(void)
     test_shielding_shoulder_barge_and_stumble();
     test_tackle_and_barge_body_separation();
     test_shoulder_to_shoulder_for_a_loose_ball();
+    test_push_off_stop_and_punch();
     test_two_v_two_throw_in_and_keeper_sweeper();
     test_county_profile_differences();
     test_advantage_play_on_and_callback();
