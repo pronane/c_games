@@ -2990,7 +2990,13 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     cradleBall(s, clip);
     wholeArm(s, 1);
     holdLeftOnHurley(s, dt);
-    wholeArm(s, 0);
+    {       /* putting the arm right can move the hand a few centimetres: what is in it goes too */
+        Vector3 hand = boneHandL >= 0 ? s->pose[boneHandL].translation : (Vector3){ 0 }, moved;
+        wholeArm(s, 0);
+        moved = boneHandL >= 0 ? Vector3Subtract(s->pose[boneHandL].translation, hand) : (Vector3){ 0 };
+        s->inPalm = Vector3Add(s->inPalm, moved);
+        if (s->cradleValid) s->cradleCenter = Vector3Add(s->cradleCenter, moved);
+    }
     lengthenStride(s);
     plantFeet(s, dt);
     weightOntoStance(s);
