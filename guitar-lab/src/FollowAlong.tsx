@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import Fretboard, { ChordDiagram, type BoardNote } from "./Fretboard";
-import { chordAt, songChords, takeOnSong, type ChordSpan, type TakeMark } from "./followAlong";
+import { chordAt, songChords, takeOnSong, type ChordSpan, type TakeMark } from "./followAlongLogic";
 
 export type NoteSource = { id: string; label: string; notes: BoardNote[] };
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addEntry, DEFAULT_TRAINER, nextSpeed, songKey, summarise, trainerDone, type ProgressEntry } from "./progress";
+import { addEntry, DEFAULT_TRAINER, nextSpeed, songKey, summarise, trainerDone, type ProgressEntry } from "./progressModel";
 
 const e = (at: number, from: number, to: number, speed: number, score: number | null): ProgressEntry => ({
   at,

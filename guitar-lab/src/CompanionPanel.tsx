@@ -168,6 +168,12 @@ export default function CompanionPanel() {
                 This session is only on this computer until you start Guitar Lab in LAN mode. See the Windows LAN notes.
               </p>
             )}
+            {lanMode && (
+              <p className="helper">
+                Windows Firewall may ask to allow Guitar Lab (or Python) on private networks. Allow it so a phone on
+                the same Wi-Fi can connect.
+              </p>
+            )}
             {lanMode && !https && (
               <p className="helper">
                 LAN HTTP is enough for the remote. The phone microphone needs HTTPS: start with LAN HTTPS and open the
