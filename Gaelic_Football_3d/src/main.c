@@ -446,6 +446,10 @@ typedef struct {
     float localVx, localVz;        /* facing-space planar velocity, m/s */
     float desiredVx, desiredVz;    /* facing-space desired planar velocity, m/s */
     float turnBank;                /* smoothed lateral torso/pelvis bank angle, rad */
+    int apartOn, apartSeen;
+    float apartWant;                /* how far he had to be last frame, to see it coming */
+    float apartX, apartZ;           /* drawn this far from where the game has him, so that two bodies touch and do not share the same space */
+    float shoulderOn, shoulderSide; /* shoulder to shoulder: how far into it, and +1 when the other man is on his left */
     float contactWeight;           /* smoothed shoulder-barge / stumble brace blend */
     float leanX, leanZ;            /* GAA-1102: lean into or away from a contest, radians in the body's frame */
     float shieldWeight;            /* smoothed ball-shielding stance blend */
@@ -598,6 +602,35 @@ static Camera3D cam;
 
 static Vector3 W(float x, float y, float z) { return (Vector3){ x - HL, y, z - HW }; }
 
+/* Two men shoulder to shoulder, as the solid things they are: trunk, shoulders, upper arms, hips and head, each a rounded bar
+ * between two joints. From the last frame's poses, how far apart they have to stand for sleeve to meet sleeve. */
+typedef struct { Vector3 a, b; float r; } BodyBar;
+#define BODY_BARS 8
+static int bodyBars(const AnimState *s, float x, float z, BodyBar *out)
+{
+    const int ends[BODY_BARS][2] = { { bonePelvis, boneSpine }, { boneArmUL, boneArmUR }, { boneArmUL, boneArmLL }, { boneArmUR, boneArmLR },
+                                     { boneHead, boneHead }, { boneThighL, boneThighR }, { boneThighL, boneCalfL }, { boneThighR, boneCalfR } };
+    static const float thick[BODY_BARS] = { 0.150f, 0.070f, 0.055f, 0.055f, 0.100f, 0.090f, 0.080f, 0.080f };
+    for (int i = 0; i < BODY_BARS; i++) {
+        Vector3 *to[2] = { &out[i].a, &out[i].b };
+        for (int k = 0; k < 2; k++) {
+            if (ends[i][k] < 0) return 0;
+            *to[k] = Vector3Add(Vector3RotateByAxisAngle(s->pose[ends[i][k]].translation, (Vector3){ 0, 1, 0 }, s->bodyYaw), (Vector3){ x, 0, z });
+        }
+        if (i == 4) out[i].b.y += 0.10f;        /* the head goes on up from its joint */
+        out[i].r = thick[i] * bodySize(s);
+    }
+    return BODY_BARS;
+}
+static float barsApart(const BodyBar *p, const BodyBar *q)
+{
+    Vector3 u = Vector3Subtract(p->b, p->a), v = Vector3Subtract(q->b, q->a), w = Vector3Subtract(p->a, q->a);
+    float a = Vector3DotProduct(u, u), b = Vector3DotProduct(u, v), c = Vector3DotProduct(v, v), d = Vector3DotProduct(u, w), e = Vector3DotProduct(v, w);
+    float den = a * c - b * b, k = den > 1e-6f ? Clamp((b * e - c * d) / den, 0.0f, 1.0f) : 0.0f, t = c > 1e-6f ? Clamp((b * k + e) / c, 0.0f, 1.0f) : 0.0f;
+    if (a > 1e-6f) k = Clamp((b * t - d) / a, 0.0f, 1.0f);
+    return Vector3Distance(Vector3Add(p->a, Vector3Scale(u, k)), Vector3Add(q->a, Vector3Scale(v, t))) - p->r - q->r;
+}
+
 /* ---- #828 frame-time governor (presentation only; never touches the sim) -- */
 static FrameGovernor fgov;
 static GaaRenderConfig govBaseCfg;      /* tier config before the ladder overlay */
@@ -723,11 +756,42 @@ static int motionLocomotion(int clip)
     return clip == C_IDLE || clip == C_JOG || clip == C_RUN || clip == C_SIDESTEP || clip == C_RUN_BALL ||
            (clip == C_MZ_BACKPEDAL && C_MZ_BACKPEDAL < C_COUNT);
 }
+/* The standing clip has one foot turned out to the side, and everything that stands or runs him takes its feet from it: bring
+ * them round to where a man's feet point, a little outwards. */
+#define STAND_TOE_OUT 0.38f
+#define RUN_TOE_OUT 0.09f
+static int boneUnder(int b, int anc);
+static float footHeading(const Transform *pose, int foot, int toe)
+{
+    return atan2f(pose[toe].translation.x - pose[foot].translation.x, pose[toe].translation.z - pose[foot].translation.z);
+}
+static void standFeetForward(void)
+{
+    int side, b, nb = MODEL_BONECOUNT(model);
+    if (clipIdx[C_IDLE] < 0) return;
+    for (side = 0; side < 2; side++) {
+        int foot = findBone(side ? "foot_r" : "foot_l"), toe = findBone(side ? "ball_r" : "ball_l");
+        ModelAnimation *a = &anims[clipIdx[C_IDLE]];
+        if (foot < 0 || toe < 0) continue;
+        for (int f = 0; f < ANIM_FRAMES(*a); f++) {
+            Transform *pose = ANIM_POSES(*a)[f];
+            float is = footHeading(pose, foot, toe), want = side ? Clamp(is, -STAND_TOE_OUT, 0.0f) : Clamp(is, 0.0f, STAND_TOE_OUT);
+            Quaternion turn = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, want - is);
+            Vector3 at = pose[foot].translation;
+            for (b = 0; b < nb; b++) {
+                if (!boneUnder(b, foot)) continue;
+                pose[b].translation = Vector3Add(at, Vector3RotateByQuaternion(Vector3Subtract(pose[b].translation, at), turn));
+                pose[b].rotation = QuaternionNormalize(QuaternionMultiply(turn, pose[b].rotation));
+            }
+        }
+    }
+}
 
 /* Detect direction only for the forward-jog slot, not for idle, sidestepping,
  * actions or arbitrary backwards clips. Ambiguous data is left untouched. */
 static void detectJogDirection(void)
 {
+    standFeetForward();
     ModelAnimation *a; float *left, *right; int n, direction;
     reverseJog = 0;
     if (clipIdx[C_JOG] < 0 || boneFootL < 0 || boneFootR < 0) return;
@@ -2500,6 +2564,7 @@ static float carrierFendTarget(const AnimState *s, float *outSide)
     pi = idx % GAME_TEAM_SIZE;
     if (game.ball_team != team || game.ball_player != pi) return 0.0f;
     p = &game.players[team][pi];
+    if (p->shoulder_time > 0.0f) return 0.0f;       /* shoulder to shoulder: the arm is in, not out */
     target = fmaxf(s->shieldWeight, s->contactWeight);
     if (p->shielding) target = fmaxf(target, 1.0f);
     yaw = s->yawInit ? s->bodyYaw : ((p->facing_x * p->facing_x + p->facing_z * p->facing_z > 1e-4f)
@@ -3513,20 +3578,33 @@ static void shapeRunningTorso(AnimState *s, int clip, float dt)
         }
     }
 }
+/* Shoulder to shoulder: how far into it he is, by how near they are, and which side of him the other man is on. */
+static float shoulderIn(const AnimState *s, const GamePlayer *p, int team, float *side)
+{
+    const GamePlayer *q;
+    float dx, dz, d;
+    if (p->shoulder_time <= 0.0f || p->shoulder_with < 1 || p->jump_time > 0.0f || (p->action != GAME_ACT_NONE && p->action != GAME_ACT_TACKLE &&
+        p->action != GAME_ACT_SOLO && p->action != GAME_ACT_BOUNCE)) return 0.0f;
+    q = &game.players[1 - team][p->shoulder_with - 1];
+    dx = q->x - p->x;
+    dz = q->z - p->z;
+    d = hypotf(dx, dz);
+    if (side) *side = dx * cosf(s->bodyYaw) - dz * sinf(s->bodyYaw) >= 0.0f ? 1.0f : -1.0f;
+    return (1.0f - am_smoothstep((d - 0.66f) / 0.42f)) * am_smoothstep(p->shoulder_time / 0.14f);
+}
 /* GAA-1102: a man going in with the shoulder leans on his opponent, and a man who is hit rocks away. */
 static void contestLean(AnimState *s, const GamePlayer *p, int team, float dt)
 {
-    float wx = 0.0f, wz = 0.0f, c = cosf(s->bodyYaw), sn = sinf(s->bodyYaw), lx, lz;
-    if (p->action == GAME_ACT_TACKLE && p->tackle_style == GAME_TACKLE_CHARGE) {
-        float best = 2.4f * 2.4f, in = am_smoothstep(p->action_time / 0.16f) * (1.0f - am_smoothstep((p->action_time - 0.32f) / 0.22f));
-        for (int k = 0; k < GAME_TEAM_SIZE; k++) {
-            const GamePlayer *q = &game.players[1 - team][k];
-            float dx = q->x - p->x, dz = q->z - p->z, d2 = dx * dx + dz * dz;
-            if (q->off || d2 >= best || d2 < 1e-4f) continue;
-            best = d2;
-            wx = dx / sqrtf(d2) * 0.30f * in;
-            wz = dz / sqrtf(d2) * 0.30f * in;
-        }
+    float wx = 0.0f, wz = 0.0f, c = cosf(s->bodyYaw), sn = sinf(s->bodyYaw), lx, lz, side = 0.0f;
+    float in = shoulderIn(s, p, team, &side);
+    s->shoulderOn = am_smooth(s->shoulderOn, in, dt, in > s->shoulderOn ? 0.045f : 0.10f);
+    if (side != 0.0f) s->shoulderSide = side;
+    if (in > 0.0f && p->stumble_time <= 0.0f) {        /* he goes in as they come together, and stays on him; the one who is beaten is thrown off by the shove */
+        const GamePlayer *q = &game.players[1 - team][p->shoulder_with - 1];
+        float dx = q->x - p->x, dz = q->z - p->z, d = fmaxf(hypotf(dx, dz), 0.05f);
+        float lean = (p->shoulder_due || p->tackle_due || p->action == GAME_ACT_TACKLE ? 0.19f : 0.16f) * in;
+        wx = dx / d * lean;
+        wz = dz / d * lean;
     } else {
         wx = Clamp(p->shove_x * 0.15f, -0.34f, 0.34f);
         wz = Clamp(p->shove_z * 0.15f, -0.34f, 0.34f);
@@ -3772,7 +3850,7 @@ static void runGait(AnimState *s, int clip)
     for (side = 0; side < 2; side++) {
         ArenaGaitFoot f = arena_gait_foot(&g, s->gait + (side ? 0.5f : 0.0f));
         Vector3 hip = s->pose[thigh[side]].translation, target, old = s->pose[foot[side]].translation;
-        Quaternion turn, footWant, toeWant;
+        Quaternion turn, footWant, toeWant, on = QuaternionIdentity();       /* running, his feet point where he is going */
         float pitch = f.pitch, tuck = 0.25f + 0.35f * g.drive;
         if (soloU > 0.0f && s->soloFoot == foot[side] + 1) {    /* a short straight swing, toe up */
             f.along += (0.52f - f.along) * soloU;
@@ -3796,13 +3874,14 @@ static void runGait(AnimState *s, int clip)
             float loose = arena_gait_loose_pitch(&g, s->gait + (side ? 0.5f : 0.0f), atan2f(-shin.z, -shin.y), target.y / length);
             pitch += fmaxf(loose - f.pitch, 0.0f) * am_smoothstep((s->gaitDirZ - 0.3f) / 0.4f) * (s->soloFoot == foot[side] + 1 ? 1.0f - soloU : 1.0f);
         }
-        turn = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, pitch * (s->gaitDirZ >= -0.2f ? 1.0f : 0.4f));
+        if (toe[side] >= 0) on = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, (side ? -RUN_TOE_OUT : RUN_TOE_OUT) - footHeading(flat, foot[side], toe[side]));
+        turn = QuaternionMultiply(QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, pitch * (s->gaitDirZ >= -0.2f ? 1.0f : 0.4f)), on);
         footWant = QuaternionNormalize(QuaternionMultiply(turn, flat[foot[side]].rotation));
         s->pose[foot[side]].rotation = QuaternionSlerp(s->pose[foot[side]].rotation, footWant, w);
         if (toe[side] >= 0) {
             Vector3 along = Vector3Subtract(flat[toe[side]].translation, flat[foot[side]].translation);
             /* toes bend at push-off: the ball of the foot stays on the grass */
-            toeWant = f.down ? flat[toe[side]].rotation :
+            toeWant = f.down ? QuaternionNormalize(QuaternionMultiply(on, flat[toe[side]].rotation)) :
                       QuaternionNormalize(QuaternionMultiply(turn, flat[toe[side]].rotation));
             s->pose[toe[side]].translation = Vector3Lerp(Vector3Add(s->pose[toe[side]].translation, Vector3Subtract(target, old)),
                                                          Vector3Add(target, Vector3RotateByQuaternion(along, turn)), w);
@@ -5155,6 +5234,27 @@ static int liftedBall(const AnimState *s, Vector3 *at)
     else *at = Vector3Add(W(s->lastX, 0, s->lastZ), Vector3RotateByAxisAngle(s->liftBall, (Vector3){ 0, 1, 0 }, s->bodyYaw));
     return 1;
 }
+/* The arm on that side is in against his ribs, elbow down and bent, never out: with the elbow out it is a foul. */
+static void shoulderArm(AnimState *s)
+{
+    int idx = (int)(s - as), side = s->shoulderSide > 0.0f ? 0 : 1;
+    const int upper = side ? boneArmUR : boneArmUL, lower = side ? boneArmLR : boneArmLL, hand = side ? boneHandR : boneHandL;
+    float w = am_smoothstep(s->shoulderOn), sx = side ? -1.0f : 1.0f;
+    Vector3 hips, chest;
+    if (w <= 0.01f || !useMeshy || idx < 0 || idx >= 2 * GAME_TEAM_SIZE || bonePelvis < 0 || boneSpine < 0 || upper < 0 || lower < 0 || hand < 0) return;
+    if (game.ball_team == idx / GAME_TEAM_SIZE && game.ball_player == idx % GAME_TEAM_SIZE) {      /* the hand with the ball in it stays with the ball */
+        Vector3 ball = Vector3Subtract(ballDrawPos, W(s->lastX, 0, s->lastZ));
+        ball = Vector3Scale(Vector3RotateByAxisAngle(ball, (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / bodySize(s));
+        if (Vector3Distance(ball, s->pose[hand].translation) < 0.30f) return;
+    }
+    hips = s->pose[bonePelvis].translation;
+    chest = s->pose[boneSpine].translation;
+    putHand(s, side, Vector3Add(Vector3Lerp(hips, chest, 0.35f), (Vector3){ sx * 0.10f, 0.0f, 0.24f }), (Vector3){ -sx * 0.55f, 0.35f, 0.75f }, (Vector3){ sx * 0.70f, 0.30f, 0.60f },
+            (Vector3){ sx * 0.25f, -0.90f, -0.35f }, w);
+    if (game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].stumble_time > 0.0f && !(game.ball_team == idx / GAME_TEAM_SIZE && game.ball_player == idx % GAME_TEAM_SIZE))
+        putHand(s, 1 - side, Vector3Add(hips, (Vector3){ -sx * 0.60f, 0.40f, 0.10f }), (Vector3){ -sx * 0.80f, 0.10f, 0.45f }, (Vector3){ 0.0f, 0.95f, -0.10f },      /* and the other goes out to keep him up */
+                (Vector3){ -sx * 0.30f, -0.70f, -0.60f }, w * Clamp(s->contactWeight, 0.0f, 1.0f));
+}
 /* Closing on the man with the ball: low, on bent knees, his near hand half out and in at the ball when he goes for it, with the
  * elbow never locked, and the other out for balance. The clip held a stiff arm out in front of him for a second. */
 #define HOUND_FROM 2.4f             /* metres */
@@ -5292,6 +5392,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     keeperSet(s, dt);
     armsUp(s, dt);
     nearHand(s, dt);
+    shoulderArm(s);
     reactBody(s, dt);
     if (s->saveOn) keeperSave(s);
     else {
@@ -5801,6 +5902,7 @@ static Vector3 carriedBall(int team, int idx)
     Vector3 base = carriedBallRaw(team, idx), lifted;
     const AnimState *s = &as[team * GAME_TEAM_SIZE + idx];
     const GamePlayer *p = &game.players[team][idx];
+    base.x += s->apartX; base.z += s->apartZ;
     if (s->liftHands > 0.0f && liftedBall(s, &lifted)) {
         base.x += s->freeX; base.z += s->freeZ;
         return Vector3Lerp(base, lifted, s->liftHands);
@@ -8365,6 +8467,57 @@ static void interpPlayerPos(int team, int i, float *ox, float *oz)
             *oz = Lerp(pp->z, p->z, simRenderAlpha);
         }
     }
+    *ox += as[team * GAME_TEAM_SIZE + i].apartX;
+    *oz += as[team * GAME_TEAM_SIZE + i].apartZ;
+}
+
+#define SLEEVES 0.0f        /* metres of cloth that may give */
+static void keepBodiesApart(float dt)
+{
+    for (int i = 0; i < GAME_TEAM_SIZE; i++) {
+        AnimState *s = &as[i];
+        const GamePlayer *p = &game.players[0][i], *q;
+        AnimState *o;
+        BodyBar mine[BODY_BARS], his[BODY_BARS];
+        float px, pz, qx, qz, nx, nz, d, want = 0.0f, was;
+        int with = p->shoulder_with - 1;
+        if (with < 0 || p->shoulder_time <= 0.0f || p->off || !s->poseValid || !haveModel) continue;
+        q = &game.players[1][with];
+        o = &as[GAME_TEAM_SIZE + with];
+        if (q->off || !o->poseValid) continue;
+        interpPlayerPos(0, i, &px, &pz); interpPlayerPos(1, with, &qx, &qz);
+        px -= s->apartX; pz -= s->apartZ; qx -= o->apartX; qz -= o->apartZ;
+        nx = qx - px; nz = qz - pz;
+        d = hypotf(nx, nz);
+        if (d > 1.2f || d < 0.05f) continue;
+        nx /= d; nz /= d;
+        if (bodyBars(s, px, pz, mine) && bodyBars(o, qx, qz, his)) {
+            float low = -0.20f, high = 0.36f;
+            for (int step = 0; step < 8; step++) {      /* slide him away until the nearest two bars just meet */
+                float mid = 0.5f * (low + high), least = 9.0f;
+                for (int a = 0; a < BODY_BARS; a++) for (int b = 0; b < BODY_BARS; b++) {
+                    BodyBar h = his[b];
+                    h.a.x += nx * mid; h.b.x += nx * mid; h.a.z += nz * mid; h.b.z += nz * mid;
+                    least = fminf(least, barsApart(&mine[a], &h));
+                }
+                if (least < -SLEEVES) low = mid; else high = mid;
+            }
+            /* the poses are a frame old: allow for how fast the two are coming together */
+            want = high + (s->apartSeen ? Clamp(high - s->apartWant, 0.0f, 0.10f) : 0.0f);
+            s->apartWant = high;
+            want = fmaxf(want, p->shoulder_end || q->shoulder_end ? -0.05f : 0.0f);      /* only while they push are they drawn together */
+        }
+        was = (o->apartX - s->apartX) * nx + (o->apartZ - s->apartZ) * nz;
+        want = was + (want - was) * (1.0f - expf(-dt / (want > was ? 0.014f : 0.040f)));       /* quick to part, slower to close */
+        s->apartX = -0.5f * want * nx; s->apartZ = -0.5f * want * nz;
+        o->apartX = 0.5f * want * nx; o->apartZ = 0.5f * want * nz;
+        s->apartOn = o->apartOn = 1;
+    }
+    for (int i = 0; i < 2 * GAME_TEAM_SIZE; i++) {
+        if (!as[i].apartOn) { float k = expf(-dt / 0.16f); as[i].apartX *= k; as[i].apartZ *= k; }
+        as[i].apartSeen = as[i].apartOn;
+        as[i].apartOn = 0;
+    }
 }
 
 static void interpBallPos(float *ox, float *oh, float *oz)
@@ -8417,7 +8570,7 @@ static void syncPairedContact(AnimState *s, int team, int i, float *px, float *p
                                 &phase, &in_contact) &&
             in_contact &&
             am_paired_participant_pose(&s->pairSync, rel, 0.0f, outPos, &outYaw)) {
-            *yaw = Lerp(*yaw, outYaw, 0.25f);
+            if (p->shoulder_time <= 0.0f) *yaw = Lerp(*yaw, outYaw, 0.25f);        /* a shoulder is side on: he does not turn his chest to him */
         }
     }
 }
@@ -8461,6 +8614,7 @@ static void drawWorld(float dt)
     }
 
     reactions(dt);
+    keepBodiesApart(dt);
     for (int team = 0; team < 2; team++)
         for (int i = 0; i < GAME_TEAM_SIZE; i++) {
             GamePlayer *p = &game.players[team][i];

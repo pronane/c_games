@@ -2548,6 +2548,64 @@ static void test_shielding_shoulder_barge_and_stumble(void)
     assert(saw_stumble);
 }
 
+/* Rule 1.7: two men running for the same ball may go shoulder to shoulder. They meet, and one, both or neither bounces off; nobody is
+ * whistled, and a goalkeeper in his small rectangle is left alone. */
+static void test_shoulder_to_shoulder_for_a_loose_ball(void)
+{
+    static GameState g;
+    int seed, went = 0, met = 0, pressed = 0, gave[3] = { 0 }, t, i;
+    for (seed = 0; seed < 60; ++seed) {
+        GamePlayer *a = &g.players[0][9], *b = &g.players[1][5];
+        int by_hand = seed >= 40, on = 0;
+        game_init(&g);
+        g.tactical_ai = g.ai_support = g.shoulder_barge = 1;
+        g.human_team[0] = by_hand; g.human_team[1] = 0;
+        game_start_half(&g, 1);
+        g.selected_player = g.team_selected[0] = 9;
+        g.rng = 1000u + (unsigned)seed * 7919u;
+        for (t = 0; t < 2; ++t) for (i = 0; i < GAME_TEAM_SIZE; ++i) { g.players[t][i].x = t ? 130.0f : 10.0f; g.players[t][i].z = 4.0f + (float)i; }
+        a->x = 60.0f; a->z = 42.5f; b->x = 59.95f; b->z = 43.55f;
+        a->facing_x = b->facing_x = 1.0f; a->facing_z = b->facing_z = 0.0f;
+        a->vel_x = b->vel_x = 6.5f; a->last_x = a->x - 6.5f / 60.0f; a->last_z = a->z; b->last_x = b->x - 6.5f / 60.0f; b->last_z = b->z;
+        g.restart_pending = g.throw_in_active = 0; g.restart_type = GAME_RESTART_NONE;
+        g.ball_team = g.ball_player = -1; g.ball.in_flight = 0;
+        g.ball.x = 71.0f; g.ball.z = 43.0f; g.ball.height = 0.12f; g.ball.velocity_x = 2.0f; g.ball.velocity_y = g.ball.velocity_z = 0.0f;
+        for (t = 0; t < 70 && g.ball_team < 0; ++t) {
+            GameInput in = { 0 };
+            int fouls = g.fouls, due = a->shoulder_due || b->shoulder_due, pushing = a->shoulder_end || b->shoulder_end;
+            in.move_x = 1.0f; in.tackle = by_hand && t == 0;
+            game_update_two(&g, by_hand ? &in : NULL, NULL, 1.0f / 60.0f);
+            assert(g.fouls == fouls && !g.restart_pending);
+            if (!on && a->shoulder_time > 0.0f) { on = 1; went++; pressed += by_hand && a->shoulder_due; assert(a->shoulder_with == 6 && b->shoulder_with == 10); }
+            if (due && !a->shoulder_due && !b->shoulder_due && a->shoulder_time > 0.0f) {
+                float gap = hypotf(a->x - b->x, a->z - b->z);
+                met++;
+                assert(gap > 0.45f && gap < 0.80f);
+            }
+            if (pushing && (a->shoulder_end || b->shoulder_end)) assert(hypotf(a->x - b->x, a->z - b->z) < 0.70f);      /* they stay on each other */
+            if (pushing && !a->shoulder_end && !b->shoulder_end) gave[(a->stumble_time > 0.0f) + (b->stumble_time > 0.0f)]++;
+        }
+    }
+    printf("shoulders for a loose ball: %d went in, %d met, %d on the button; nobody gave %d, one %d, both %d\n", went, met, pressed, gave[0], gave[1], gave[2]);
+    fflush(stdout);
+    assert(went >= 40 && met * 5 >= went * 3 && pressed >= 15);
+    assert(gave[0] >= 5 && gave[1] > gave[0] && gave[1] > gave[2] && gave[2] >= 5);     /* one of them, both, or neither */
+    /* the goalkeeper, on his own line */
+    game_init(&g);
+    g.tactical_ai = g.shoulder_barge = 1; g.human_team[0] = g.human_team[1] = 0;
+    game_start_half(&g, 1);
+    for (t = 0; t < 2; ++t) for (i = 0; i < GAME_TEAM_SIZE; ++i) { g.players[t][i].x = 80.0f; g.players[t][i].z = 4.0f + (float)i; }
+    for (seed = 0; seed < 30; ++seed) {
+        GamePlayer *k = &g.players[0][0], *f = &g.players[1][13];
+        g.restart_pending = g.throw_in_active = 0; g.restart_type = GAME_RESTART_NONE; g.ball_team = g.ball_player = -1; g.ball.in_flight = 0;
+        g.ball.x = 2.5f; g.ball.z = 45.0f; g.ball.height = 0.12f; g.ball.velocity_x = g.ball.velocity_y = g.ball.velocity_z = 0.0f;
+        k->x = 2.4f; k->z = 41.0f; f->x = 3.4f; f->z = 41.0f; k->shoulder_time = f->shoulder_time = 0.0f;
+        k->vel_x = f->vel_x = 0.0f; k->vel_z = f->vel_z = 6.0f; k->last_x = k->x; f->last_x = f->x; k->last_z = f->last_z = 41.0f - 0.1f;
+        game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+        assert(k->shoulder_time <= 0.0f && f->shoulder_time <= 0.0f);
+    }
+}
+
 static void test_tackle_and_barge_body_separation(void)
 {
     GameState game;
@@ -3389,6 +3447,7 @@ int main(void)
     test_pass_assist_modes_and_kick_types();
     test_shielding_shoulder_barge_and_stumble();
     test_tackle_and_barge_body_separation();
+    test_shoulder_to_shoulder_for_a_loose_ball();
     test_two_v_two_throw_in_and_keeper_sweeper();
     test_county_profile_differences();
     test_advantage_play_on_and_callback();

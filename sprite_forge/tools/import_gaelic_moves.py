@@ -53,6 +53,8 @@ MOVES = {
     "chip_up_run": ("Ground, standing", "At a run, upright and never breaking stride: a short sharp dig of the toe under a ball on the grass and it pops up to his waist, into both hands."),
     "sideline_right": ("Set piece", "Sideline kick or a short free, right foot: stands with it, then a step or two and a punt out of the hands. No run-up."),
     "sideline_left": ("Set piece", "Sideline kick or a short free from standing, left foot."),
+    "shoulder_in": ("Defending", "Shoulder to shoulder on the run: he leans in to the man on his left, that arm tucked in against his ribs, then runs on upright."),
+    "shoulder_taken": ("Defending", "The man who comes off worse: met on his right shoulder at a run, he is knocked off his line to the left, throws that arm out and rights himself."),
     "arms_up": ("Defending", "In the line of a free, the full distance back: on his feet with both arms straight up and apart, swaying a little. Goes round."),
 }
 LICENCE = {
