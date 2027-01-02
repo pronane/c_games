@@ -160,7 +160,29 @@ def verify_x64(binary: Path, target: str, objdump: str | None) -> None:
         raise RuntimeError("expected an x86_64 Linux ELF executable")
 
 
-def write_readme(stage: Path, target: str, system_libs: list[str]) -> None:
+def write_speed_test(stage: Path, target: str) -> str:
+    """A double-click test: the same match in both graphics settings, as fast as the computer can draw it."""
+    runs = [f"--tier={tier} --bench 1800 --bench-report" for tier in ("laptop", "broadcast")]
+    if target == "windows-x64":
+        name = "SpeedTest.bat"
+        text = ('@echo off\r\nsetlocal\r\npushd "%~dp0"\r\n'
+                'echo Testing both graphics settings. This takes a minute or two. Please leave the window alone.\r\n'
+                'echo Hurling 3D speed test > speed_test.txt\r\n'
+                + "".join(f'hurling_3d.exe {run} 2>&1 | findstr /B /C:"BENCH" /C:"  " >> speed_test.txt\r\n' for run in runs)
+                + 'echo Done. The results are in speed_test.txt.\r\nstart "" notepad speed_test.txt\r\npopd\r\n')
+    else:
+        name = "SpeedTest.sh"
+        text = ('#!/bin/sh\nROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\ncd "$ROOT"\n'
+                'echo "Hurling 3D speed test" > speed_test.txt\n'
+                + "".join(f'./Hurling3D.sh {run} 2>&1 | grep -E "^(BENCH|  )" >> speed_test.txt\n' for run in runs)
+                + 'cat speed_test.txt\n')
+    (stage / name).write_text(text, encoding="utf-8", newline="")
+    if target != "windows-x64":
+        (stage / name).chmod(0o755)
+    return name
+
+
+def write_readme(stage: Path, target: str, system_libs: list[str], speed: str) -> None:
     if target == "windows-x64":
         launch = "Run Hurling3D.bat."
         install = "Extract the complete folder to a user-writable location; uninstall by closing the game and deleting that folder."
@@ -183,8 +205,15 @@ to the executable.
 
 The game starts in its regular automatic quality tier in a 1280x720 resizable
 window. Resize it with normal desktop controls; F11 toggles fullscreen and F2
-cycles quality tiers. Keyboard and supported gamepads are available; connect a
-controller before launch for automatic detection. Use H or F1 for controls.
+switches between the Laptop and Broadcast graphics settings. Keyboard and
+supported gamepads are available; connect a controller before launch for
+automatic detection. F1 shows the controls.
+
+To see how fast it runs here, run {speed}. It plays the same match in
+both graphics settings and writes the results to speed_test.txt.
+
+If Windows warns about an unknown publisher, that is because the game is not
+signed: choose "More info", then "Run anyway".
 
 Host operating-system graphics/runtime libraries: {required}
 
@@ -256,7 +285,7 @@ def package(args: argparse.Namespace) -> Path:
         (stage / launcher).chmod(0o755)
         exe_path.chmod(exe_path.stat().st_mode | 0o111)
 
-    write_readme(stage, target, system)
+    write_readme(stage, target, system, write_speed_test(stage, target))
     smoke_script = Path(__file__).with_name("package_smoke.py")
     shutil.copy2(smoke_script, stage / "smoke_test.py")
     runtime_asset_bytes = sum(

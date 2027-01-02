@@ -256,6 +256,21 @@ jobs:
           SIZE=$(wc -c < "dist/$Z")
           echo "$G raylib ${{ matrix.raylib }} artifact size: $SIZE bytes"
           echo "artifact $G raylib ${{ matrix.raylib }}: $SIZE bytes" >> "$GITHUB_STEP_SUMMARY"
+      - name: Hurling, ready to play (only what the game needs, a launcher, a speed test and a readme)
+        if: matrix.game == 'hurling' && matrix.raylib == '6.2'
+        run: |
+          cd Hurling_3d
+          python3 tools/package_desktop.py --platform windows-x64 --binary hurling_3d.exe \
+            --dll-dir "$(cygpath -m /ucrt64/bin)" --objdump "$(cygpath -m /ucrt64/bin/objdump.exe)" \
+            --output dist --compiler "MSYS2 UCRT64 gcc" --raylib-version 6.2 --smoke
+      - uses: actions/upload-artifact@v4
+        if: matrix.game == 'hurling' && matrix.raylib == '6.2'
+        with:
+          name: hurling-3d-windows-play
+          path: |
+            Hurling_3d/dist/*.zip
+            Hurling_3d/dist/*.zip.sha256
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: win-${{ matrix.game }}-raylib${{ matrix.raylib }}-release

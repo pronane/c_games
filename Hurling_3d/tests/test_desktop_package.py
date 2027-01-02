@@ -1,6 +1,8 @@
+import tempfile
 import unittest
+from pathlib import Path
 
-from tools.package_desktop import REQUIRED_ASSETS, ROOT, runtime_asset_files
+from tools.package_desktop import REQUIRED_ASSETS, ROOT, runtime_asset_files, write_speed_test
 
 
 class DesktopPackageTests(unittest.TestCase):
@@ -23,6 +25,14 @@ class DesktopPackageTests(unittest.TestCase):
         self.assertTrue(all(path.relative_to(ROOT).as_posix() not in relative for path in excluded))
         self.assertIn("assets/textures/kit_home.png", relative)
         self.assertIn("assets/hurler_squad.motion.json", relative)
+
+    def test_speed_test_runs_both_graphics_settings(self):
+        for target in ("windows-x64", "linux-x64"):
+            with tempfile.TemporaryDirectory() as folder:
+                text = (Path(folder) / write_speed_test(Path(folder), target)).read_text(encoding="utf-8")
+            self.assertIn("--tier=laptop", text)
+            self.assertIn("--tier=broadcast", text)
+            self.assertEqual(text.count("--bench-report"), 2)
 
 
 if __name__ == "__main__":
