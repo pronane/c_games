@@ -208,6 +208,11 @@ export interface PlayView {
   widen?: number;
   /** Where his kick would go: with the ball in hand the picture leans that way. */
   target?: { x: number; z: number } | null;
+  /**
+   * Goal celebration: ease toward the scorer without rewriting the ball.
+   * Rewriting the ball looked like a restart and cut the camera up to 19 m.
+   */
+  celebrate?: { x: number; y: number; z: number } | null;
 }
 /** Furthest the picture leans towards the man he would kick to, metres. */
 const TARGET_LEAN = 14;
@@ -260,6 +265,10 @@ export function stepSpectatorCamera(
     const lean = Math.min(TARGET_LEAN, far * 0.45);
     aheadX = (tx / far) * lean;
     aheadZ = (tz / far) * lean;
+  } else if (play.celebrate) {
+    // Stay on the real ball for cut detection; lean toward the scorer.
+    aheadX = (play.celebrate.x - b.x) * 0.55;
+    aheadZ = (play.celebrate.z - b.z) * 0.55;
   } else if (play.controlled) {
     // Without it, he needs to see the ball and himself: settle between the two.
     const mx = play.controlled.x - b.x;
@@ -274,7 +283,7 @@ export function stepSpectatorCamera(
   s.lean.z += (aheadZ - s.lean.z) * ease;
   if (play.strict) { aheadX = s.lean.x; aheadZ = s.lean.z; }
   const ahead = Math.hypot(aheadX, aheadZ);
-  const most = play.strict ? TARGET_LEAN : MAX_LOOK_AHEAD;
+  const most = play.celebrate ? 28 : play.strict ? TARGET_LEAN : MAX_LOOK_AHEAD;
   if (ahead > most) { aheadX *= most / ahead; aheadZ *= most / ahead; }
   const tgt2 = clampInside(clamp(b.x + aheadX, -84, 84), clamp(b.z + aheadZ, -68, 68), 2);
   // Near the camera-side wing, aim a little infield: more ground, less dugout roof.
@@ -344,6 +353,7 @@ export function stepSpectatorCamera(
   if (coming) pts.push({ x: coming.x, y: 0.5, z: coming.z });
   if (play.strict) for (const p of arriving(state, anchor)) pts.push({ x: p.x, y: 1, z: p.z });
   if (play.strict && b.y < 6) pts.push({ x: b.x, y: 0.15, z: b.z }); // the ground under a high ball
+  if (play.celebrate) pts.push({ x: play.celebrate.x, y: play.celebrate.y, z: play.celebrate.z });
   const mine = play.controlled;
   if (mine && Math.hypot(mine.x - b.x, mine.z - b.z) < CONTROLLED_REACH) pts.push({ x: mine.x, y: mine.y, z: mine.z });
   // Ease out early, towards a looser fit, so the hard limit below rarely bites.

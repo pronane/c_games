@@ -1,5 +1,9 @@
 # Guitar Lab on Windows
 
+The normal install is the standalone **GuitarLab-Setup** executable: see
+[Installing on Windows](../README.md#installing-on-windows). The scripts in this folder are the
+developer path that uses a local Python and Node.js.
+
 Runs everything on your own PC. Nothing is uploaded anywhere: the "engine" is a program on this
 computer that the studio page talks to.
 

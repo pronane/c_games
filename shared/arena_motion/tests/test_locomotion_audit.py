@@ -68,6 +68,28 @@ class LocomotionAuditTests(unittest.TestCase):
         # if a future faster clip lands, update locoCycleDist + this band together.
         self.assertGreater(self.slip("gaelic", 9.0), 3.0)
 
+    def test_gaelic_referee_replay_uses_shared_cadence(self):
+        source = (Path(__file__).resolve().parents[3] /
+                  "Gaelic_Football_3d" / "src" / "main.c").read_text(encoding="utf-8")
+        referee = source[source.index("rs->speed > 0.6f"):
+                         source.index("t = fmodf(rs->runPhase, clipLen(clip));",
+                                      source.index("rs->speed > 0.6f"))]
+        self.assertIn("locomotionRate(rs, clip)", referee)
+        self.assertNotIn("1.02f", referee)
+        self.assertNotIn("1.58f", referee)
+
+    def test_gaelic_authored_backpedal_is_explicit(self):
+        source = (Path(__file__).resolve().parents[3] /
+                  "Gaelic_Football_3d" / "src" / "main.c").read_text(encoding="utf-8")
+        self.assertIn('CLIP_NAMES[k] = "mz_backpedal"', source)
+        self.assertIn("C_MZ_BACKPEDAL", source)
+        self.assertIn("s->localVz < -1.0f", source)
+
+    def test_hurling_does_not_fabricate_backpedal(self):
+        source = (Path(__file__).resolve().parents[3] /
+                  "Hurling_3d" / "src" / "main.c").read_text(encoding="utf-8")
+        self.assertNotIn("mz_backpedal", source)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

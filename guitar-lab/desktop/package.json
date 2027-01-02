@@ -1,0 +1,61 @@
+{
+  "name": "guitar-lab-desktop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Guitar Lab Windows desktop shell",
+  "author": "Guitar Lab",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.3.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.guitarlab.desktop",
+    "productName": "Guitar Lab",
+    "copyright": "Guitar Lab",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "splash.html",
+      "icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "stage/python",
+        "to": "python"
+      },
+      {
+        "from": "stage/app",
+        "to": "app"
+      }
+    ],
+    "win": {
+      "icon": "icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "GuitarLab-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Guitar Lab",
+      "uninstallDisplayName": "Guitar Lab",
+      "deleteAppDataOnUninstall": true,
+      "runAfterFinish": true
+    }
+  }
+}

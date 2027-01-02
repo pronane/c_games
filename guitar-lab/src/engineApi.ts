@@ -93,7 +93,10 @@ export type Health = {
       runtime_installed?: boolean;
       weights_verified?: boolean;
       installation_supported?: boolean;
+      download_supported?: boolean;
       download_url?: string;
+      licence?: string;
+      licence_url?: string;
       detail?: string;
     };
     transcription: { configured: boolean; model: string };

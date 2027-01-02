@@ -32,6 +32,7 @@ import CompanionPanel from "./CompanionPanel";
 import PhoneCompanion from "./PhoneCompanion";
 import { registerPwa } from "./pwa";
 import TodaysPractice from "./TodaysPractice";
+import FirstRunModels from "./FirstRunModels";
 import ProcessingToggle, { type Processing } from "./ProcessingToggle";
 import TranscriberSelect from "./TranscriberSelect";
 import type { BarMark } from "./feedback";
@@ -327,6 +328,7 @@ function App() {
         <ProcessingToggle value={processing} onChange={setProcessing} disabled={recording || busy} />
         <TranscriberSelect disabled={recording || busy} />
         <LiveTuner settings={settings} />
+        <FirstRunModels />
         <CompanionPanel />
         <TodaysPractice />
         <SongLab

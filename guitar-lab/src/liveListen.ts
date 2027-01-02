@@ -3,7 +3,7 @@ import { inputConstraints } from "./audioInputs";
 import { buildToneChain, type ToneChain } from "./liveTone";
 import type { GuitarSound } from "./guitarTone";
 import { detectPitch } from "./tuner";
-import { detectOnset, rmsOf } from "./playAlong";
+import { detectOnset, rmsOf } from "./playAlongLogic";
 
 export type LiveReading = {
   rms: number;

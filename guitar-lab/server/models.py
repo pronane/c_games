@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import numpy as np
 from .devices import run_with_fallback, default_policy, gpu_info
-from .model_store import model_repo, checkpoint_status, EXPECTED_SHA256, DOWNLOAD_URL
+from .model_store import model_repo, checkpoint_status, EXPECTED_SHA256, DOWNLOAD_URL, LICENCE_NOTE, LICENCE_URL
 
 
 class ModelUnavailable(RuntimeError):
@@ -33,7 +33,11 @@ def capabilities():
                        'runtime_installed': runtime, 'weights_verified': weights_valid,
                        'detail': weight_detail if runtime else 'Install Demucs, torch and torchaudio. '+weight_detail,
                        'download_url': DOWNLOAD_URL,
-                       'installation_supported': os.getenv('FRETWORK_ALLOW_MODEL_INSTALL') == '1'},
+                       'installation_supported': os.getenv('FRETWORK_ALLOW_MODEL_INSTALL') == '1',
+                       'download_supported': os.getenv('FRETWORK_ALLOW_MODEL_DOWNLOAD') == '1'
+                       or os.getenv('FRETWORK_ALLOW_MODEL_INSTALL') == '1',
+                       'licence': LICENCE_NOTE,
+                       'licence_url': LICENCE_URL},
         'transcription': {'configured': basic and importlib.util.find_spec('onnxruntime') is not None and transcription.is_file(), 'model': 'Basic Pitch ONNX',
                           'backend': _selected_backend_name(),
                           'alternatives': _transcription_alternatives(),
