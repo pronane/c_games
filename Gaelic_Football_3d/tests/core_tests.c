@@ -2700,6 +2700,36 @@ static void test_push_off_stop_and_punch(void)
 
 /* Owner's clip, 2 Jan 2027: a man bent over the ball is met from the side by one running through. The ball goes with the
  * man who hit him, there is no free, and nobody goes in from straight behind. */
+static void test_one_lands_on_his_back(void)
+{
+    static GameState g;
+    int seed, t, i, k, turned = 0, fell = 0, up = 0, two = 0;
+    for (seed = 0; seed < 60; ++seed) {
+        int men = seed < 40 ? 3 : 2, marked = 0;
+        lone_runner(&g, 1700u + (unsigned)seed * 7919u);
+        g.human_team[0] = 0;
+        for (i = 0; i < men; ++i) {
+            GamePlayer *p = &g.players[i & 1][6 + i];
+            p->x = 70.0f + 0.5f * (float)i; p->z = 42.5f + 0.7f * (float)(i - 1); p->last_x = p->x; p->last_z = p->z; p->jump_time = 0.45f; p->up_for = i == 0;
+            p->punch_x = 1.0f;
+        }
+        g.ball_team = g.ball_player = -1; g.has_ball = 0; g.last_release_team = 1; g.last_release_player = 2; g.ball.in_flight = 1;
+        g.pickup_delay = 0.0f; g.ball.x = 69.9f; g.ball.z = 41.8f; g.ball.height = 2.5f; g.ball.velocity_x = 2.0f; g.ball.velocity_y = -1.0f; g.ball.velocity_z = 0.0f;
+        for (t = 0; t < 300; ++t) {
+            int down = 0;
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            for (k = 0; k < 2; ++k) for (i = 0; i < GAME_TEAM_SIZE; ++i) { marked |= g.players[k][i].comes_down; down += g.players[k][i].action == GAME_ACT_FALL; }
+            if (marked && down) { assert(down == 1); marked = 2; }
+            if (marked == 2 && !down) { marked = 3; break; }
+        }
+        if (men == 2) { two += marked > 0; continue; }
+        turned += marked > 0; fell += marked >= 2; up += marked == 3;
+    }
+    printf("three up for it: %d of 40 turned in the air, %d landed on his back, %d up again; two up: %d\n", turned, fell, up, two);
+    fflush(stdout);
+    assert(turned >= 4 && turned <= 20 && fell == turned && up == fell && two == 0);
+}
+
 static void test_hit_as_he_picks_it_up(void)
 {
     static GameState g;
@@ -3573,6 +3603,7 @@ int main(void)
     test_shoulder_to_shoulder_for_a_loose_ball();
     test_push_off_stop_and_punch();
     test_hit_as_he_picks_it_up();
+    test_one_lands_on_his_back();
     test_two_v_two_throw_in_and_keeper_sweeper();
     test_county_profile_differences();
     test_advantage_play_on_and_callback();

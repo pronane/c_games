@@ -450,6 +450,8 @@ typedef struct {
     int apartOn, apartSeen;
     float apartWant;                /* how far he had to be last frame, to see it coming */
     float apartX, apartZ;           /* drawn this far from where the game has him, so that two bodies touch and do not share the same space */
+    int turnedOn;                   /* turned in the air: he comes down on his back */
+    float turnedT, turnedY;         /* s since, and how high his hips were */
     float bowled;                   /* hit as he bent for the ball */
     float shoulderOn, shoulderSide; /* shoulder to shoulder: how far into it, and +1 when the other man is on his left */
     float contactWeight;           /* smoothed shoulder-barge / stumble brace blend */
@@ -1862,6 +1864,10 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
         *clip = ac->clip;
         if (p->action == GAME_ACT_PICKUP && keeper && game_hand_on_ground_ball_allowed(&game, team, 0)) {      /* only there may he use his hands: anywhere else it is his boot, like the rest */ *clip = C_KEEPER_SCOOP; *t = fminf(0.20f + p->action_time * 1.3f, 1.6f); return; }
         if (p->action == GAME_ACT_CATCH && keeper && !useMeshy) { *clip = C_KEEPER_HIGH_CATCH; *t = fminf(0.55f + p->action_time * 1.05f, 1.7f); return; }
+        if (p->action == GAME_ACT_FALL && s->turnedOn && clipIdx[C_RISE] >= 0) {       /* landOnBack() has him until he gets up */
+            *clip = C_RISE; *t = 0.95f + (2.55f - 0.95f) * Clamp((p->action_time / simDur - 0.50f) / 0.50f, 0.0f, 1.0f);
+            return;
+        }
         if (p->action == GAME_ACT_FALL && clipIdx[C_RISE] >= 0 && ac->clip != C_KNOCKED_DOWN) {
             /* down, flat on the grass, and up again */
             float u = p->action_time / simDur;
@@ -3328,7 +3334,7 @@ static void smallSteps(AnimState *s, float dt)
     const GamePlayer *p = own ? &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE] : NULL;
     const int foot[2] = { boneFootL, boneFootR };
     float w = 1.0f - am_smoothstep((s->gaitWeight - 0.10f) / 0.45f), x[2], z[2];
-    int busy = s->leapOn || s->bowled > 0.0f || s->liftKind != LIFT_NONE || legBusy(s) || s->clip == C_STUMBLE || (p && (p->jump_time > 0.0f || p->stumble_time > 0.0f));
+    int busy = s->leapOn || s->turnedOn || s->bowled > 0.0f || s->liftKind != LIFT_NONE || legBusy(s) || s->clip == C_STUMBLE || (p && (p->jump_time > 0.0f || p->stumble_time > 0.0f));
     if (busy) plantFeet(s, dt);         /* the move has his legs: hold only what it puts down */
     else s->plantOn[0] = s->plantOn[1] = 0, s->plantWeight[0] = s->plantWeight[1] = 0.0f;
     if (boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 || foot[0] < 0 || foot[1] < 0) return;
@@ -5433,6 +5439,45 @@ static void bowledOver(AnimState *s, float dt)
         putHand(s, side, Vector3Add(hips, (Vector3){ sx * 0.26f, 0.10f - 0.42f * low, 0.50f }), (Vector3){ -sx * 0.10f, -0.55f * low, 0.85f }, (Vector3){ sx * 0.55f, 0.75f, 0.25f }, (Vector3){ sx * 0.75f, -0.10f, -0.45f }, w);
     }
 }
+/* Three up for the ball and he is turned over in the air: his feet go out from under him, he comes down flat on his back with
+ * his arms out to break it, lies there a moment with his knees up, and then rolls over and gets up. */
+#define TURNED_LANDS 0.30f
+static void landOnBack(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), side;
+    const GamePlayer *p;
+    float w, a, t, fall, down, high, up;
+    Vector3 hips;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || !useMeshy || bonePelvis < 0 || boneSpine1 < 0 || boneThighL < 0 || boneThighR < 0 || boneFootL < 0 || boneFootR < 0 || boneHandL < 0 || boneHandR < 0) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (!s->turnedOn && p->comes_down) { s->turnedOn = 1; s->turnedT = 0.0f; s->turnedY = s->pose[bonePelvis].translation.y; }
+    if (!s->turnedOn) return;
+    if (!p->comes_down && p->action != GAME_ACT_FALL) { s->turnedOn = 0; return; }
+    t = s->turnedT += dt;
+    up = p->action == GAME_ACT_FALL ? p->action_time / game_action_duration(GAME_ACT_FALL) : 0.0f;
+    w = am_smoothstep(t / 0.09f) * (1.0f - am_smoothstep((up - 0.44f) / 0.18f));
+    if (w <= 0.0f) return;
+    fall = Clamp(t / TURNED_LANDS, 0.0f, 1.0f);
+    down = am_smoothstep((t - TURNED_LANDS + 0.04f) / 0.14f);
+    a = 1.52f * am_smoothstep(t / (TURNED_LANDS + 0.03f));
+    high = Lerp(s->turnedY, 0.14f, fall * fall) + 0.035f * sinf(PI * Clamp((t - TURNED_LANDS) / 0.16f, 0.0f, 1.0f));
+    squareUp(s, high, w);
+    uprightBody(s, 0.0f, 0.0f, 0.0f, 0.0f, w);
+    rotateSubtreeAboutBone(s->pose, bonePelvis, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, -a * w));
+    if (boneNeck >= 0) rotateSubtreeAboutBone(s->pose, boneNeck, QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, (0.55f - 0.35f * down) * w));       /* chin tucked in */
+    hips = s->pose[bonePelvis].translation;
+    for (side = 0; side < 2; side++) {
+        float sx = side ? -1.0f : 1.0f, late = side ? 0.06f : 0.0f, set = am_smoothstep((t - TURNED_LANDS - 0.02f - late) / 0.26f);
+        Vector3 air = { sx * 0.15f, hips.y + 0.10f + 0.30f * am_smoothstep(t / 0.24f), 0.74f - 0.10f * (float)side }, grass = { sx * (0.17f + 0.05f * (float)side), 0.095f, 0.46f + 0.16f * (float)side };
+        moveFoot(s, side == 0, Vector3Lerp(air, grass, set), -0.75f * (1.0f - set), sx * 0.15f, sx * 0.18f, 0.0f, NULL, w);
+    }
+    for (side = 0; side < 2; side++) {
+        float sx = side ? -1.0f : 1.0f;
+        Vector3 S = s->pose[side ? boneArmUR : boneArmUL].translation;
+        Vector3 flung = Vector3Add(S, (Vector3){ sx * 0.34f, 0.12f, 0.24f }), flat = { S.x + sx * 0.40f, 0.06f, S.z + 0.14f };
+        putHand(s, side, Vector3Lerp(flung, flat, down), (Vector3){ sx * 0.75f, 0.0f, 0.60f }, (Vector3){ 0.0f, 0.95f, 0.0f }, (Vector3){ sx * 0.5f, 0.10f, 0.70f }, w);
+    }
+}
 static void poseCharacter(AnimState *s, int clip, float t, float dt)
 {
 #if RAYLIB_VERSION_MAJOR >= 6
@@ -5525,7 +5570,8 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
         fightBody(s);
         liftBody(s);
     }
-    watchPlay(s, dt);
+    landOnBack(s, dt);
+    if (!s->turnedOn) watchPlay(s, dt);
     shouldersFollow(s);
     if (bodySize(s) != 1.0f) {      /* last of all: everything above is in the model's own size */
         float size = bodySize(s);

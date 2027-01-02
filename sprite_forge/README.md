@@ -152,6 +152,7 @@ player and foot, frame by frame.
   Start them together, 0.60 m apart when they meet, 0.45 s in. Mirror both for the other side.
 * `gf_stop_turn` (brakes, sits down into it and turns back to his left), `gf_push_off` (the free left hand to a man beside him), `gf_punch_high` and
   `gf_palm_down` (a fist or an open palm to a high ball in a crowd). `gf_bowled_over`: bent for the ball and hit from his left.
+  `gf_lands_on_back`: turned over in the air under a high ball, flat on his back, then up again.
 * `sforge/squadfit.py` `shoulders()` decides what a raised arm takes with it on a fitted player: the chest and neck stay with the spine, the top of
   the shoulder goes with the collar bone and the sleeve with the arm. `tools/fit_squad52.py` uses it for every player it fits.
 * Importing a clip slides the man back over the middle; the ball's track now goes with him. In the dives it ends on his
