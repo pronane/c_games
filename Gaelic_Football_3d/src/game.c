@@ -6545,6 +6545,7 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
     int who = -1, by_hand = 0, inside = 0, player, near = -1, beside = 0;
     float nx = 0.0f, nz = 0.0f, nd = HAND_NEAR;
     int move_it = pressure < 2.4f || t > fminf(game->carry_budget, ARC_GIVE);
+    int looked = game->arc_looked >= 0.0f && game->arc_time - game->arc_looked < ARC_LOOK_LEAST + ARC_LOOK_MORE + 2.0f && goal > ARC_LOOK_FROM - 2.0f;
     release_point(carrier, GAME_ACT_HANDPASS, &hx, &hz);
     release_point(carrier, GAME_ACT_KICK, &kx, &kz);
     for (player = 1; player < GAME_TEAM_SIZE; player++) {      /* a free man beside him: no call to kick it */
@@ -6573,6 +6574,7 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
         if (space < (in ? 5.0f - 1.8f * eager : 2.6f) || lane < (in ? 2.8f - 0.6f * eager : hand ? 1.3f + d * 0.05f : 2.2f)) continue;
         if (!hand && kick_missed_by(game, team, kx, kz, x, z, d) <= KICK_SAFE) continue;
         score = fminf(space, 7.0f) + fminf(lane, 4.0f) - d * 0.08f + (d <= HAND_NEAR ? 3.0f : 0.0f) + (hand ? 0.0f : beside ? -3.0f : ARC_KICK_LIKED);
+        if (looked && d < 10.0f && pressure > ARC_STOPPED) score -= 5.0f;        /* he had time to look: across to somebody, not to the man beside him */
         if (in) score += 6.0f;
         else {
             if (!move_it) continue;
@@ -6585,7 +6587,7 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
             bd = sqrtf(distance_squared(hand ? hx : kx, hand ? hz : kz, x, z));
         }
     }
-    if (who >= 0 && !by_hand && near >= 0) {        /* not a kick over the head of a free man */
+    if (who >= 0 && !by_hand && near >= 0 && !looked) {        /* not a kick over the head of a free man */
         who = near; by_hand = 1; inside = 0; bx = nx; bz = nz;
         bd = sqrtf(distance_squared(hx, hz, nx, nz));
     }
