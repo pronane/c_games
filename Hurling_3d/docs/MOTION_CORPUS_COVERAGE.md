@@ -132,7 +132,7 @@ owner decides which is authoritative — nothing was changed):
    (#702 AC2 — needs rendering + human acceptance of the footage).
 6. headless validation extension: plant quality, knee inversion and
    hurley–sliotar distance bounds. `make test-motion-model` now measures
-   two-hand grip, contact timing against the sim release, presentation plant
+   two-hand grip, arm length, elbow clearance and bend, contact timing against the sim release, presentation plant
    slip versus the authored clip, and newly introduced knee inversions on
    ground strike, overhead strike, puck-out, free, lift, solo, hook and
    block. Missing sidecar contacts stay missing.

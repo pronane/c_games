@@ -248,6 +248,7 @@ typedef struct {
     float duelW;
     int markSide;               /* he stands side-on to it (a sideline cut), not behind it */
     float markShift;            /* how far he has moved over to stand beside a dead ball */
+    float grip;                 /* how much of his free hand is round the hurley */
     float saveW, saveHold;      /* a goalkeeper going for a shot: how far into it, and s to stay there */
     float turnSide;             /* which way round he last turned to the ball */
     float lookYaw, lookPitch;   /* how far his head is turned to the ball */
@@ -2645,9 +2646,8 @@ static int leftHandBusyWithBall(const AnimState *s, const GamePlayer *p, int tea
     if (p->action == GAME_ACT_CATCH || p->action == GAME_ACT_HANDPASS) return 1;
     if (s->leapOn && !upWithHurley(p)) return 1;
     if (s->leapHandW > 0.05f) return 1;
-    /* The free hand places the sliotar. Once it has landed, both hands hold the hurley. */
-    if (p->action == GAME_ACT_SOLO &&
-        p->action_time < game_action_contact(GAME_ACT_SOLO)) return 1;
+    /* The free hand puts the sliotar down, and then he runs on with the hurley in one hand and the ball bobbing on it. */
+    if (p->action == GAME_ACT_SOLO || (game.ball_team == team && game.ball_player == pi && game.ball_on_hurley && p->action == GAME_ACT_NONE)) return 1;
     if (lifting(p) && p->action == GAME_ACT_PICKUP && liftShare(p) >= LIFT_FLICK) return 1;
     if (strikeFromHand(p->action) ||
         (p->action == GAME_ACT_FREE_KICK && p->action_time >= FREE_LIFT)) {
@@ -2665,113 +2665,158 @@ static int leftHandBusyWithBall(const AnimState *s, const GamePlayer *p, int tea
     if (handOver.kind == PASS_CATCH && handOver.holder == idx) return 1;
     return 0;
 }
-static void holdLeftOnHurley(AnimState *s)
+/* How much of the grip he wants: all of it in any hurley action, none while the hand has the ball or he is running
+ * free, when the hurley goes in one hand as it does in a match. */
+static float gripWanted(const AnimState *s, const GamePlayer *p, int team, int pi)
 {
-    int idx = (int)(s - as), team, pi;
-    const GamePlayer *p;
-    Vector3 target, pole;
-    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return;
-    if (boneHurley < 0 || boneArmUL < 0 || boneArmLL < 0 || boneHandL < 0) return;
-    team = idx / GAME_TEAM_SIZE;
-    pi = idx % GAME_TEAM_SIZE;
-    p = &game.players[team][pi];
-    if (p->off || p->action == GAME_ACT_FALL || p->action == GAME_ACT_DIVE) return;
-    if (leftHandBusyWithBall(s, p, team, pi)) return;
-    {
-        /* Prefer the standard lower-hand socket. If the swing has taken that
-         * point out of reach, slide up the handle to the nearest reachable
-         * grip rather than leaving the hand in the air. */
-        Vector3 sh = s->pose[boneArmUL].translation;
-        float L1 = Vector3Distance(sh, s->pose[boneArmLL].translation);
-        float L2 = Vector3Distance(s->pose[boneArmLL].translation, s->pose[boneHandL].translation);
-        float reach = (L1 + L2) * 0.98f, best = 1.0e9f, along;
-        target = hurleyShaftPoint(s, HURLEY_GRIP_L_M);
-        /* Keep the lower hand on the named socket whenever the arm can reach it.
-         * Sliding along the handle is only for a swing that takes that socket
-         * out of reach; otherwise the grip stays put through wind-up and strike. */
-        if (Vector3Distance(sh, target) > reach) {
-            for (along = 0.04f; along <= HURLEY_GRIP_SHAFT_M + 1e-4f; along += 0.02f) {
-                Vector3 cand = hurleyShaftPoint(s, along);
-                float d = Vector3Distance(sh, cand);
-                float score = fabsf(along - HURLEY_GRIP_L_M) + (d > reach ? 4.0f + (d - reach) : 0.0f);
-                if (score < best) { best = score; target = cand; }
-            }
-        }
-        if (Vector3Distance(sh, target) > reach) {
-            float closest = 1.0e9f;
-            for (along = 0.00f; along <= HURLEY_GRIP_SHAFT_M + 1e-4f; along += 0.02f) {
-                Vector3 cand = hurleyShaftPoint(s, along);
-                float d = Vector3Distance(sh, cand);
-                if (d < closest) { closest = d; target = cand; }
-            }
-        }
+    if (p->off || p->action == GAME_ACT_FALL || p->action == GAME_ACT_DIVE || leftHandBusyWithBall(s, p, team, pi)) return 0.0f;
+    if (p->action == GAME_ACT_NONE) return 1.0f - am_smoothstep((s->speed - 1.6f) / 1.8f);
+    return 1.0f;
+}
+/* His arms are as long as they are in the clip. Cross-fading bone positions shortens them, and moving a wrist on its
+ * own stretches them, which pulled the sleeve apart. Every arm solve ends here: the bones get their own length back,
+ * the elbow bends neither shut nor past straight, and it goes round the chest and not into it. The right hand takes the
+ * hurley along with it and the stick keeps pointing at the same spot. */
+#define ARM_SHUT 46.0f              /* degrees at the elbow */
+#define ARM_STRAIGHT 165.0f
+#define ELBOW_CLEAR 0.185f          /* metres from the middle of the chest */
+static void wholeArm(AnimState *s, int right)
+{
+    int upper = right ? boneArmUR : boneArmUL, lower = right ? boneArmLR : boneArmLL, hand = right ? boneHandR : boneHandL;
+    const Transform *flat;
+    Transform *q = s->pose;
+    Vector3 upOff, loOff, S, E, W0, to, dir, side, across, elbow = { 0 }, wrist = { 0 }, chest, bas = { 0 }, shift;
+    float L1, L2, d, lo, hi, best;
+    int k, push, most = 12;
+    if ((int)(s - as) >= 2 * GAME_TEAM_SIZE || upper < 0 || lower < 0 || hand < 0 || boneSpine1 < 0 || clipIdx[C_IDLE] < 0) return;
+    flat = clipPose(C_IDLE, 0.0f);
+    upOff = Vector3RotateByQuaternion(Vector3Subtract(flat[lower].translation, flat[upper].translation), QuaternionInvert(flat[upper].rotation));
+    loOff = Vector3RotateByQuaternion(Vector3Subtract(flat[hand].translation, flat[lower].translation), QuaternionInvert(flat[lower].rotation));
+    L1 = Vector3Length(upOff); L2 = Vector3Length(loOff);
+    if (L1 < 0.04f || L2 < 0.04f) return;
+    S = q[upper].translation; E = q[lower].translation; W0 = q[hand].translation;
+    chest = q[boneSpine1].translation;
+    lo = sqrtf(L1 * L1 + L2 * L2 - 2.0f * L1 * L2 * cosf(ARM_SHUT * DEG2RAD));
+    hi = sqrtf(L1 * L1 + L2 * L2 - 2.0f * L1 * L2 * cosf(ARM_STRAIGHT * DEG2RAD));
+    if (!right && s->grip <= 0.0f && !strikeFromHand(game.players[(int)(s - as) / GAME_TEAM_SIZE][(int)(s - as) % GAME_TEAM_SIZE].action)) {    /* that hand is at the ball: it stays at the ball */
+        if (s->blend >= 1.0f) lo = fabsf(L1 - L2) + 0.01f;
+        hi = L1 + L2 - 0.004f;
+        most = 1;
     }
-    pole = (Vector3){ 0.85f, -0.25f, -0.15f };
-    solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, target, pole, target);
-    /* If the left hand still cannot reach, pivot the hurley about the bas so
-     * the handle comes back into the left arm. The striking face stays put. */
-    if (Vector3Distance(s->pose[boneHandL].translation, target) > 0.04f && boneArmUR >= 0 && boneHandR >= 0) {
-        Vector3 bas = hurleyBasLocal(s);
-        Vector3 handle = s->pose[boneHurley].translation;
-        Vector3 shL = s->pose[boneArmUL].translation;
-        Vector3 fromBas = Vector3Subtract(handle, bas);
-        float stick = Vector3Length(fromBas);
-        Vector3 toward = Vector3Subtract(shL, bas);
-        Vector3 newDir, newHandle, wristShift;
-        float reachL = (Vector3Distance(shL, s->pose[boneArmLL].translation) +
-                        Vector3Distance(s->pose[boneArmLL].translation, s->pose[boneHandL].translation)) * 0.96f;
-        if (stick > 0.2f && Vector3Length(toward) > 0.05f) {
-            Vector3 curDir = Vector3Scale(fromBas, 1.0f / stick);
-            Vector3 wantDir = Vector3Normalize(toward);
-            float pull = Clamp((Vector3Distance(shL, target) - reachL) / 0.25f, 0.0f, 0.65f);
-            {
-                Vector3 blended = Vector3Lerp(curDir, wantDir, pull);
-                if (Vector3Length(blended) < 1e-4f) blended = curDir;
-                newDir = Vector3Normalize(blended);
-            }
-            newHandle = Vector3Add(bas, Vector3Scale(newDir, stick));
-            wristShift = Vector3Subtract(newHandle, handle);
-            s->pose[boneHurley].translation = newHandle;
-            aimBone(&s->pose[boneHurley], Vector3Subtract(bas, handle), Vector3Subtract(bas, newHandle));
-            /* Keep the right-arm bone lengths: translate elbow and wrist with the
-             * handle rather than re-solving, which collapsed the home-model forearm. */
-            {
-                Vector3 oldEl = s->pose[boneArmLR].translation;
-                Vector3 oldWr = s->pose[boneHandR].translation;
-                Vector3 shR = s->pose[boneArmUR].translation;
-                s->pose[boneArmLR].translation = Vector3Add(oldEl, wristShift);
-                s->pose[boneHandR].translation = Vector3Add(oldWr, wristShift);
-                aimBone(&s->pose[boneArmUR], Vector3Subtract(oldEl, shR),
-                        Vector3Subtract(s->pose[boneArmLR].translation, shR));
-                aimBone(&s->pose[boneArmLR], Vector3Subtract(oldWr, oldEl),
-                        Vector3Subtract(s->pose[boneHandR].translation, s->pose[boneArmLR].translation));
-            }
-            target = hurleyShaftPoint(s, 0.10f);
-            solveArm(s->pose, boneArmUL, boneArmLL, boneHandL, boneMidL, target, pole, target);
+    else if (!right && handShape <= 0) most = 12;       /* the old stand-in is thicker in the chest */
+    best = -1.0f;
+    for (push = 0; push < most && best < ELBOW_CLEAR; push++) {    /* hand too near him for any elbow: hold it out in front (the thicker stand-in: out to the side) */
+        float clear = 0.0f, a, h;
+        Vector3 pick = E;
+        to = Vector3Subtract(Vector3Add(W0, Vector3Scale(!right && handShape <= 0 ? (Vector3){ 0.02f, 0, 0 } : (Vector3){ 0, 0, 0.02f }, (float)push)), S);
+        d = Vector3Length(to);
+        if (d < 0.02f) continue;
+        dir = Vector3Scale(to, 1.0f / d);
+        d = Clamp(d, lo, hi);
+        side = Vector3Subtract(E, S);
+        side = Vector3Subtract(side, Vector3Scale(dir, Vector3DotProduct(side, dir)));
+        if (Vector3Length(side) < 0.01f) {
+            side = (Vector3){ right ? -0.7f : 0.7f, -0.7f, -0.2f };
+            side = Vector3Subtract(side, Vector3Scale(dir, Vector3DotProduct(side, dir)));
         }
+        side = Vector3Normalize(side);
+        across = Vector3CrossProduct(dir, side);
+        a = (L1 * L1 - L2 * L2 + d * d) / (2.0f * d);
+        h = sqrtf(fmaxf(L1 * L1 - a * a, 0.0f));
+        for (k = 0; k <= 72; k++) {         /* the least turn either way that keeps the elbow off his chest */
+            float turn = (float)((k + 1) / 2) * (k & 1 ? 1.0f : -1.0f) * 5.0f * DEG2RAD, c;
+            Vector3 e = Vector3Add(Vector3Add(S, Vector3Scale(dir, a)), Vector3Scale(Vector3Add(Vector3Scale(side, cosf(turn)), Vector3Scale(across, sinf(turn))), h));
+            c = Vector3Distance(e, chest);
+            if (c > clear) { clear = c; pick = e; }
+            if (c >= ELBOW_CLEAR) break;
+        }
+        if (clear > best) { best = clear; elbow = pick; wrist = Vector3Add(S, Vector3Scale(dir, d)); }
     }
-    /* Wrist on the socket is not a grip if the palm faces away and the fingers
-     * stay open. Turn the hand onto the shaft so the close-up reads as a hold. */
+    if (best < 0.0f) return;
+    if (right && boneHurley >= 0) bas = hurleyBasLocal(s);
+    to = wrist;
+    shift = Vector3Subtract(to, W0);
+    aimBone(&q[upper], Vector3RotateByQuaternion(upOff, q[upper].rotation), Vector3Subtract(elbow, S));
+    aimBone(&q[lower], Vector3RotateByQuaternion(loOff, q[lower].rotation), Vector3Subtract(to, elbow));
+    q[lower].translation = elbow;
+    q[hand].translation = to;
+    if (right && boneHurley >= 0 && Vector3Length(shift) > 1e-5f) {
+        Vector3 was;
+        q[boneHurley].translation = Vector3Add(q[boneHurley].translation, shift);
+        was = Vector3Subtract(hurleyBasLocal(s), q[boneHurley].translation);
+        aimBone(&q[boneHurley], was, Vector3Subtract(bas, q[boneHurley].translation));
+    }
+}
+/* The free hand closes on the handle below the other one: the stick lies across the palm, thumb towards the bas, and the
+ * hand comes at it the way the forearm does. Where a clip already has the hand by the handle it holds it there. */
+#define HURLEY_STICK_M 0.74f        /* handle to bas, as in hurleyBasLocal */
+#define GRIP_ALONG 0.058f           /* wrist joint to where a stick lies across the palm */
+#define GRIP_DEEP 0.030f
+#define GRIP_TAKES 0.10f            /* s for the hand to go to the handle */
+#define GRIP_LEAVES 0.035f         /* and to leave it */
+static void holdLeftOnHurley(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), k;
+    Transform *q = s->pose;
+    Vector3 top, along, at, palm, fingers, S, wrist, now, spot;
+    float want, w, on, best = 1.0e9f, reach, near = 0.10f;
+    Quaternion held;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneHurley < 0 || boneArmUL < 0 || boneArmLL < 0 || boneHandL < 0) return;
+    want = gripWanted(s, &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE], idx / GAME_TEAM_SIZE, idx % GAME_TEAM_SIZE);
+    if (!s->poseValid || (want <= 0.0f && game.ball_team == idx / GAME_TEAM_SIZE && game.ball_player == idx % GAME_TEAM_SIZE)) s->grip = want;      /* the ball will not wait */
+    else s->grip += Clamp(want - s->grip, -dt / GRIP_LEAVES, dt / GRIP_TAKES);
+    w = am_smoothstep(s->grip);
+    if (w < 0.01f) return;
     if (!handShape) learnHandShape();
-    if (handShape > 0 && boneHandL >= 0 && boneHurley >= 0) {
-        Vector3 along = Vector3Normalize(Vector3Subtract(hurleyBasLocal(s), s->pose[boneHurley].translation));
-        Vector3 palm = Vector3Subtract(hurleyShaftPoint(s, HURLEY_GRIP_L_M), s->pose[boneHandL].translation);
-        Vector3 across, turned;
-        Quaternion q;
-        if (Vector3Length(palm) < 0.012f) {
-            palm = Vector3CrossProduct(along, (Vector3){ 0, 1, 0 });
-            if (Vector3Length(palm) < 0.05f) palm = (Vector3){ 1, 0, 0 };
-        }
-        palm = Vector3Normalize(palm);
-        across = Vector3Normalize(Vector3CrossProduct(palm, along));
-        if (Vector3Length(across) > 0.2f) {
-            q = quatFromTo(handAlong, across);
-            turned = Vector3RotateByQuaternion(handOut, q);
-            q = QuaternionMultiply(QuaternionFromAxisAngle(across,
-                atan2f(Vector3DotProduct(Vector3CrossProduct(turned, palm), across),
-                       Vector3DotProduct(turned, palm))), q);
-            s->pose[boneHandL].rotation = QuaternionNormalize(q);
-        }
+    if (handShape <= 0) near = 0.02f;       /* the old stand-in cannot get that far down the handle */
+    S = q[boneArmUL].translation;
+    now = q[boneHandL].translation;
+    top = q[boneHurley].translation;
+    along = Vector3Normalize(Vector3Subtract(hurleyBasLocal(s), top));
+    reach = (Vector3Distance(S, q[boneArmLL].translation) + Vector3Distance(q[boneArmLL].translation, now)) * (handShape > 0 ? 0.96f : 0.86f);
+    /* as near the usual place as his arm gets to, without taking the hand further than it has to go */
+    at = hurleyShaftPoint(s, HURLEY_GRIP_L_M);
+    for (k = 0; k <= 22; k++) {
+        float m = near + 0.01f * (float)k;
+        Vector3 c = hurleyShaftPoint(s, m);
+        float cost = fabsf(m - (handShape > 0 ? HURLEY_GRIP_L_M : near + 0.06f)) * 0.6f + 0.4f * Vector3Distance(c, now) + 6.0f * fmaxf(Vector3Distance(c, S) - reach, 0.0f);
+        if (cost < best) { best = cost; at = c; }
+    }
+    fingers = Vector3Normalize(Vector3Subtract(at, S));
+    if (handShape > 0) fingers = Vector3Add(fingers, Vector3Scale(Vector3RotateByQuaternion(handAlong, q[boneHandL].rotation), 0.5f));
+    fingers = Vector3Subtract(fingers, Vector3Scale(along, Vector3DotProduct(fingers, along)));
+    on = Vector3Length(fingers);
+    if (on < 0.05f) { fingers = Vector3CrossProduct(along, (Vector3){ 1, 0, 0 }); on = fmaxf(Vector3Length(fingers), 0.05f); }
+    fingers = Vector3Scale(fingers, 1.0f / on);
+    palm = Vector3CrossProduct(fingers, along);
+    wrist = Vector3Subtract(Vector3Subtract(at, Vector3Scale(fingers, handShape > 0 ? GRIP_ALONG : 0.03f)), Vector3Scale(palm, handShape > 0 ? GRIP_DEEP : 0.02f));
+    spot = hurleyBasLocal(s);
+    for (k = 0; k < 6 && boneHandR >= 0; k++) {     /* out of his reach: both hands come in together, and the bas stays where it is */
+        Vector3 bas = spot, pull = Vector3Subtract(S, wrist), to;
+        float over = Vector3Length(pull) - reach;
+        if (over < 0.004f) break;
+        pull = Vector3Scale(Vector3Normalize(pull), over * w);
+        top = q[boneHurley].translation;
+        to = Vector3Add(top, Vector3Scale(pull, 1.5f));
+        to = Vector3Add(bas, Vector3Scale(Vector3Normalize(Vector3Subtract(to, bas)), HURLEY_STICK_M));
+        pull = Vector3Subtract(to, top);
+        q[boneHandR].translation = Vector3Add(q[boneHandR].translation, pull);
+        q[boneHurley].translation = to;
+        aimBone(&q[boneHurley], along, Vector3Subtract(bas, to));
+        along = Vector3Normalize(Vector3Subtract(bas, to));
+        wholeArm(s, 1);
+        along = Vector3Normalize(Vector3Subtract(hurleyBasLocal(s), q[boneHurley].translation));
+        wrist = Vector3Add(wrist, Vector3Scale(Vector3Subtract(q[boneHurley].translation, top), 0.8f));
+    }
+    wrist = Vector3Lerp(now, wrist, w);
+    solveArm(q, boneArmUL, boneArmLL, boneHandL, boneMidL, wrist,
+             Vector3Add(Vector3Subtract(q[boneArmLL].translation, S), (Vector3){ 0.12f, -0.10f, 0.0f }), wrist);
+    if (handShape > 0) {
+        Vector3 turned;
+        held = quatFromTo(handAlong, fingers);
+        turned = Vector3RotateByQuaternion(handOut, held);
+        held = QuaternionMultiply(QuaternionFromAxisAngle(fingers, atan2f(Vector3DotProduct(Vector3CrossProduct(turned, palm), fingers), Vector3DotProduct(turned, palm))), held);
+        q[boneHandL].rotation = QuaternionNormalize(QuaternionSlerp(q[boneHandL].rotation, held, w));
     }
 }
 
@@ -2814,16 +2859,12 @@ static void driveRigHelpers(AnimState *s)
     AMRigDrive d;
     int k, idx = (int)(s - as), official = idx >= 2 * GAME_TEAM_SIZE;
     float hold = cradleWeight(s), run = Clamp(s->speed / 7.0f, 0.0f, 1.0f);
-    int gripping = 0;
+    float gripping = official ? 0.0f : am_smoothstep(s->grip);
     if (playerRig.count <= 0) return;
     am_rig_drive_default(&d);
-    if (!official && idx >= 0 && idx < 2 * GAME_TEAM_SIZE) {
-        const GamePlayer *gp = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
-        gripping = !leftHandBusyWithBall(s, gp, idx / GAME_TEAM_SIZE, idx % GAME_TEAM_SIZE);
-    }
     for (k = 0; k < 5; k++) {
         float rest = Lerp(d.curl[0][k], 0.42f, run);          /* running hands half close */
-        d.curl[0][k] = gripping ? GRIP[k] : Lerp(rest, 0.36f, hold); /* shut on the hurley, or open round the sliotar */
+        d.curl[0][k] = Lerp(Lerp(rest, 0.36f, hold), GRIP[k], gripping); /* shut on the hurley, or open round the sliotar */
         d.curl[1][k] = official ? rest : GRIP[k];             /* right hand stays shut on the hurley */
     }
     am_rig_apply(&playerRig, (float *)s->pose, (int)(sizeof(Transform)/sizeof(float)), &d);
@@ -2910,26 +2951,9 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     soloArm(s);
     catchHand(s, dt);
     cradleBall(s, clip);
-    if (getenv("GF_ARM_DUMP") && (int)(s - as) == 9 && boneArmUL >= 0 && boneArmLL >= 0 && boneHandL >= 0) {
-        static int armSeq;
-        Vector3 sh = s->pose[boneArmUL].translation, el = s->pose[boneArmLL].translation, hd = s->pose[boneHandL].translation;
-        Vector3 chest = boneSpine1 >= 0 ? s->pose[boneSpine1].translation : (Vector3){ 0 };
-        fprintf(stderr, "ARMDUMP before seq=%d act=%d t=%.3f busy=%d sh=%.3f,%.3f,%.3f el=%.3f,%.3f,%.3f hd=%.3f,%.3f,%.3f chest=%.3f,%.3f,%.3f\n",
-                armSeq, game.players[0][9].action, game.players[0][9].action_time,
-                leftHandBusyWithBall(s, &game.players[0][9], 0, 9),
-                sh.x, sh.y, sh.z, el.x, el.y, el.z, hd.x, hd.y, hd.z, chest.x, chest.y, chest.z);
-        holdLeftOnHurley(s);
-        sh = s->pose[boneArmUL].translation; el = s->pose[boneArmLL].translation; hd = s->pose[boneHandL].translation;
-        chest = boneSpine1 >= 0 ? s->pose[boneSpine1].translation : (Vector3){ 0 };
-        {
-            Vector3 grip = boneHurley >= 0 ? hurleyShaftPoint(s, HURLEY_GRIP_L_M) : hd;
-            fprintf(stderr, "ARMDUMP after  seq=%d act=%d t=%.3f sh=%.3f,%.3f,%.3f el=%.3f,%.3f,%.3f hd=%.3f,%.3f,%.3f chest=%.3f,%.3f,%.3f grip=%.3f,%.3f,%.3f handgrip=%.3f\n",
-                    armSeq, game.players[0][9].action, game.players[0][9].action_time,
-                    sh.x, sh.y, sh.z, el.x, el.y, el.z, hd.x, hd.y, hd.z, chest.x, chest.y, chest.z,
-                    grip.x, grip.y, grip.z, Vector3Distance(hd, grip));
-        }
-        armSeq++;
-    } else holdLeftOnHurley(s);
+    wholeArm(s, 1);
+    holdLeftOnHurley(s, dt);
+    wholeArm(s, 0);
     lengthenStride(s);
     plantFeet(s, dt);
     weightOntoStance(s);

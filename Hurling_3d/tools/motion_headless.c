@@ -1550,7 +1550,7 @@ static int validate_action_fidelity(void)
         { "puckout", GAME_ACT_KICKOUT, 0, 1, 0.0f },
         { "free", GAME_ACT_FREE_KICK, 0, 1, 0.0f },
         { "lift", GAME_ACT_PICKUP, 0, 1, 2.5f },
-        { "solo", GAME_ACT_SOLO, 1, 1, 6.0f },
+        { "solo", GAME_ACT_SOLO, 1, 0, 6.0f },
         { "hook", GAME_ACT_HOOK, 0, 1, 2.0f },
         { "block", GAME_ACT_BLOCK, 0, 1, 2.0f }
     };
@@ -1705,6 +1705,7 @@ static int validate_action_fidelity(void)
             if (boneSpine1 >= 0 && boneArmUL >= 0 && boneArmLL >= 0 && boneHandL >= 0 &&
                 boneArmUR >= 0 && boneArmLR >= 0 && boneHandR >= 0) {
                 Transform raw[MAX_BONES];
+                const Transform *own = clipPose(C_IDLE, 0.0f);      /* bones have one length: a clip read between two keys is a little short */
                 int side;
                 sampleClip(clip, t, raw);
                 for (side = 0; side < 2; side++) {
@@ -1718,8 +1719,8 @@ static int validate_action_fidelity(void)
                     float rawAng = arm_angle_deg(raw, upper, lower, hand);
                     float upLen = Vector3Distance(s->pose[upper].translation, s->pose[lower].translation);
                     float loLen = Vector3Distance(s->pose[lower].translation, s->pose[hand].translation);
-                    float rawUp = Vector3Distance(raw[upper].translation, raw[lower].translation);
-                    float rawLo = Vector3Distance(raw[lower].translation, raw[hand].translation);
+                    float rawUp = Vector3Distance(own[upper].translation, own[lower].translation);
+                    float rawLo = Vector3Distance(own[lower].translation, own[hand].translation);
                     float lenErr = fmaxf(fabsf(upLen - rawUp), fabsf(loLen - rawLo));
                     if (clear < minElbowClear) minElbowClear = clear;
                     if (ang < minElbowAng) minElbowAng = ang;
