@@ -5148,7 +5148,7 @@ static int shoulder_for_the_ball(GameState *game, int team, int index)
 #define HIT_REACH 1.30f
 #define HIT_PACE 3.6f
 #define HIT_BENT 0.42f          /* s into picking it up after which he is upright again */
-#define HIT_KEEN 3.0f           /* chances a second that a computer player does not pull up */
+#define HIT_KEEN 1.2f           /* chances a second that a computer player does not pull up */
 #define HIT_SEEN 0.90f          /* of them the referee gives */
 #define HIT_LEAVES 0.95f        /* s before he has his feet back */
 static int can_hit_him_bent(const GameState *game, int team, int index, float reach)
