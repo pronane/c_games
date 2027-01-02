@@ -30,6 +30,7 @@ if not exist build mkdir build
 set "RSP=%~dp0build\hurling_3d_sources.rsp"
 > "%RSP%" (
 echo src/main.c
+echo src/audio_profile.c
 echo src/game.c
 echo src/shared_adapter.c
 echo src/motion_bridge.c
