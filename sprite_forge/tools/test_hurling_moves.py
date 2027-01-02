@@ -84,6 +84,10 @@ for name, c in spec["strikes"].items():
     check(f"recipe {name}: in order, and the ground strike's contact lands on this one's",
           bool((np.diff(keys[:, 0]) > 0).all()) and abs(np.interp(c["contact_s"], keys[:, 0], keys[:, 1]) - spec["ground_strike"]["contact_s"]) < 1e-6)
 
+    late = keys[keys[:, 0] > c["contact_s"]]
+    check(f"recipe {name}: he does not hold the finish, the hurley comes back down", late[:, 1].max() - late[-1, 1] > 0.05,
+          f"{late[:, 1].max() - late[-1, 1]:.3f} s of the downswing")
+
 tb = HF.Tubes()
 HG.hurley(tb, (0, 1, 0), (0, -1, 0), (0.8, 0.64, 0.39), (0.1, 0.1, 0.1))
 V = tb.arrays()[0]

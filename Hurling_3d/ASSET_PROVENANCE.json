@@ -185,7 +185,7 @@
     },
     {
       "path": "assets/hurler_squad.glb",
-      "sha256": "11f84c786615779b1a91b380df56475b91b52959aa1f3679ea49cb0ae5c753a5",
+      "sha256": "6f14e57757d72ffb49e97706cfc24995ed199cba74e489d1a3bf8a260b5fcd11",
       "asset_role": "hurler squad model (generated players) with authored animation data",
       "provenance_status": "generated_in_repo",
       "source": "Fifteen fictional men (twelve outfield players, a goalkeeper, a referee and an umpire) generated with Meshy on the project owner's paid plan, stored with prompts, task IDs and licence records in sprite_forge/library_owned/src/meshy/hero/hurling/v0..v14; helmet, faceguard and hurley are built in code. Skeleton and part of the clips come from tools/gen_hurler_squad.py, others from owned Meshy takes. The ground strike, strike from the hand, puck-out, lift, jog, sprint and solo run are fitted from Carnegie Mellon motion capture takes 64_03, 124_07, 35_17, 102_10 and 69_74 (the strike from the hand and the puck-out combine 124_07 and 64_03) (mocap.cs.cmu.edu; free for research and commercial use). The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. The takes themselves are not in this repository.",

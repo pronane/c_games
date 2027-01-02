@@ -42,6 +42,8 @@ BUILTIN = os.path.join(HERE, "motion_library")
 # v11.41: clips the project owner holds the rights to (Meshy Text to Motion on a paid plan). Shipped in git, not CC0.
 # Searched after your own library and before the CC0 starter; names are prefixed (mz_<pack>_<move>) so nothing is shadowed.
 OWNED = os.path.join(HERE, "motion_library_owned")
+# Unpromoted baker / review clips. Never searched by open_library, never packed.
+CANDIDATES = os.path.join(HERE, "motion_candidates")
 
 CC0 = dict(spdx="CC0-1.0", custom_text="", author="Sprite Forge Studio",
            source_url="", redistribution="yes", attribution="",
@@ -70,7 +72,8 @@ STARTER = [
     ("aim", "aim"), ("pickup", "pickup"),
 ]
 
-_SKIP = {"licence.json", "index.json", "set.json", "session_report.json"}
+_SKIP = {"licence.json", "index.json", "set.json", "session_report.json",
+         "bake_report.json", "_candidate.json"}
 
 
 def builtin_dir():
@@ -119,6 +122,9 @@ class MotionLibrary:
         for b in (os.path.abspath(OWNED), os.path.abspath(BUILTIN)):
             if b not in dirs and (b != os.path.abspath(OWNED) or os.path.isdir(b)):
                 dirs.append(b)
+        # motion_candidates/ is never added here. Packs and builds search
+        # write_dir, owned, then starter. Point --library / $SFS_MOTIONS at a
+        # candidate folder only when retargeting that clip on purpose.
         self.dirs = dirs
         self.prefer = pref
 

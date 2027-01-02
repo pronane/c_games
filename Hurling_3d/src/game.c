@@ -23,6 +23,9 @@
 #define RUN_ARRIVE_BRAKE 5.0f   /* m/s^2: easing into a position */
 #define ALL_OUT_WITHIN 12.0f    /* m from the ball: everyone here runs as hard as he can */
 #define LOOSE_BALL_WIDER 8.0f   /* m added to both when nobody has it: more of them can get there */
+#define LOOSE_BALL_GO 2         /* of each side run flat out for a loose ball: the two nearest where it comes down */
+#define LOOSE_BALL_REST 2.2f    /* m/s: the others ease back into their places */
+#define LOOSE_BALL_EASE 4.0f    /* m further off than they are before he is one of the others */
 #define EASY_BEYOND 35.0f       /* m from the ball: from here out he only jogs */
 #define EASY_PACE 2.8f          /* m/s: a man whose side has the ball keeps on the move */
 #define EASY_PACE_WITHOUT 1.7f  /* m/s: walking and jogging, when it is the other side's or nobody's */
@@ -2428,17 +2431,31 @@ float game_arrive_speed(const GameState *game, float speed, float distance)
 
 /* How fast a man off the ball needs to run. Real hurlers cover 98 to 125 m a minute, only about one metre in six of
  * it above 17 km/h (REAL_MATCH_STATS.md): the men by the ball, or where it is coming down, go flat out and the rest
- * of the field jogs. */
+ * of the field jogs. A third of a midfielder's running used to be for loose balls that two others were nearer to. */
 static float off_ball_pace(const GameState *game, const GamePlayer *m)
 {
     float easy = game->ball_team == (m >= game->players[1]) ? EASY_PACE : EASY_PACE_WITHOUT;
-    float land_x = game->ball.x, land_z = game->ball.z, away, loose = game->ball_team < 0 ? LOOSE_BALL_WIDER : 0.0f;
+    float land_x = game->ball.x, land_z = game->ball.z, away, loose = game->ball_team < 0 ? LOOSE_BALL_WIDER : 0.0f, most = RUN_MOST;
     /* Both sides run for a puck-out, from the swing until it is won. */
     if (game->kickout_in_progress || (game->ball_team >= 0 && game->players[game->ball_team][game->ball_player].action == GAME_ACT_KICKOUT))
         return RUN_MOST;
     if (game->ball_team < 0 && game->ball.height > 2.0f) ball_landing_position(game, &land_x, &land_z);
+    if (game->ball_team < 0) {
+        const GamePlayer *side = game->players[m >= game->players[1]];
+        float near[LOOSE_BALL_GO], mine = am_hypotf(m->last_x - land_x, m->last_z - land_z);
+        int i, k;
+        for (k = 0; k < LOOSE_BALL_GO; k++) near[k] = 1000.0f;
+        for (i = 1; i < GAME_TEAM_SIZE; i++) {          /* how far off the nearest few of his own side are,
+                                                         * as the tick began: some have moved by now and some have not */
+            float d = am_hypotf(side[i].last_x - land_x, side[i].last_z - land_z);
+            if (side[i].off) continue;
+            for (k = 0; k < LOOSE_BALL_GO; k++) if (d < near[k]) { float was = near[k]; near[k] = d; d = was; }
+        }
+        /* eased in, so two men as good as level are treated as good as alike */
+        most = RUN_MOST - (RUN_MOST - LOOSE_BALL_REST) * clampf((mine - near[LOOSE_BALL_GO - 1]) / LOOSE_BALL_EASE, 0.0f, 1.0f);
+    }
     away = fminf(am_hypotf(m->x - game->ball.x, m->z - game->ball.z), am_hypotf(m->x - land_x, m->z - land_z));
-    return RUN_MOST - (RUN_MOST - easy) * clampf((away - loose - ALL_OUT_WITHIN) / (EASY_BEYOND - ALL_OUT_WITHIN), 0.0f, 1.0f);
+    return fminf(most, RUN_MOST - (RUN_MOST - easy) * clampf((away - loose - ALL_OUT_WITHIN) / (EASY_BEYOND - ALL_OUT_WITHIN), 0.0f, 1.0f));
 }
 
 /* #1045: nobody goes from standing to a sprint, or turns about, between two frames. The planners say
@@ -2477,7 +2494,8 @@ static void apply_running_inertia(GameState *game, float delta_time)
             dvx = want_x - vx;
             dvz = want_z - vz;
             dv = sqrtf(dvx * dvx + dvz * dvz);
-            most = (want > v ? RUN_ACCEL : RUN_BRAKE) / cpu_tune(game, team)->reaction * delta_time;   /* sharper sides are quicker off the mark */
+            /* the margin: at the very pace he wants, rounding must not choose which of the two he turns by */
+            most = (want > v + 0.05f ? RUN_ACCEL : RUN_BRAKE) / cpu_tune(game, team)->reaction * delta_time;   /* sharper sides are quicker off the mark */
             if (dv <= most && !capped) continue;       /* a change he can make */
             if (dv > most) { dvx *= most / dv; dvz *= most / dv; }
             vx += dvx;
@@ -3937,8 +3955,9 @@ static void update_formation(GameState *game, float delta_time, const int *chase
                 } else if (player == 12 || player == 14) {
                     /* Two-man inside line: wide, and working back towards the play. (#11 holds his place: when he dropped into
                      * midfield nobody went with him, and once passes were struck the shape won 264-111.) Standing on a fixed
-                     * 21 m spot left them free whatever the ball did, and the shape won two games to one. */
-                    tx -= dir * 14.0f;
+                     * 21 m spot left them free whatever the ball did, and the shape won two games to one. Once fewer men chased
+                     * every loose ball, working back 14 m was worth 58 games in 100; 10 m is worth 51. */
+                    tx -= dir * 10.0f;
                     tz = team == 0
                         ? (player == 12 ? 25.0f : GAME_PITCH_WIDTH - 25.0f)
                         : (player == 12 ? GAME_PITCH_WIDTH - 25.0f : 25.0f);

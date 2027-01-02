@@ -59,7 +59,7 @@ GAMES = {
         "dir": "Hurling_3d",
         "sim_lib": "build/libhurling_sim.a",
         "bin_name": "hurling_3d",
-        "extra_srcs": [],
+        "extra_srcs": ["src/audio_profile.c"],
     },
 }
 

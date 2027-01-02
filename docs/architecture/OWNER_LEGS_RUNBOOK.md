@@ -115,10 +115,13 @@ repeat the identity check on the other platforms:
 1. Bake the reference transition (carry → high-catch) and read the
    comparison report:
 
-   `python3 sprite_forge/forge.py bake-pose --out motion_library_owned/`
+   `python3 sprite_forge/forge.py bake-pose --out sprite_forge/motion_candidates/carry_to_high_catch --report sprite_forge/motion_candidates/carry_to_high_catch/bake_report.json`
 
-   (writes the baked clip record + `bake_report.json` comparing it to the
-   plain crossfade "original": per-channel deltas + hand-path error).
+   (writes the baked clip record as a **candidate** under
+   `motion_candidates/`, plus `bake_report.json` comparing it to the
+   plain crossfade "original": per-channel deltas + hand-path error.
+   Games and packs do not consume that folder. Owner visual review on
+   2026-12-30 did not pass; do not promote the clip.)
 
 2. **Owner visual review** of the baked transition (GLB via
    `python3 sprite_forge/forge.py anim-export …`, or the Studio preview):
