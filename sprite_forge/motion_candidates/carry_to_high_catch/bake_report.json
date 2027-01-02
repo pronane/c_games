@@ -1,0 +1,333 @@
+{
+ "baked_clip": "baked_carry_to_high_catch",
+ "contract": "95-mesh / 52-joint shared skeleton (unchanged)",
+ "reach_errors": [
+  {
+   "t": 0.0,
+   "hand": "L",
+   "error_m": 0.0
+  },
+  {
+   "t": 0.0,
+   "hand": "R",
+   "error_m": 0.0003
+  },
+  {
+   "t": 0.031,
+   "hand": "L",
+   "error_m": 0.0002
+  },
+  {
+   "t": 0.031,
+   "hand": "R",
+   "error_m": 0.0
+  },
+  {
+   "t": 0.062,
+   "hand": "L",
+   "error_m": 0.0002
+  },
+  {
+   "t": 0.062,
+   "hand": "R",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.094,
+   "hand": "L",
+   "error_m": 0.0009
+  },
+  {
+   "t": 0.094,
+   "hand": "R",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.125,
+   "hand": "L",
+   "error_m": 0.0002
+  },
+  {
+   "t": 0.125,
+   "hand": "R",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.156,
+   "hand": "L",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.156,
+   "hand": "R",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.188,
+   "hand": "L",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.188,
+   "hand": "R",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.219,
+   "hand": "L",
+   "error_m": 0.0002
+  },
+  {
+   "t": 0.219,
+   "hand": "R",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.25,
+   "hand": "L",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.25,
+   "hand": "R",
+   "error_m": 0.0003
+  },
+  {
+   "t": 0.281,
+   "hand": "L",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.281,
+   "hand": "R",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.312,
+   "hand": "L",
+   "error_m": 0.0002
+  },
+  {
+   "t": 0.312,
+   "hand": "R",
+   "error_m": 0.0002
+  },
+  {
+   "t": 0.344,
+   "hand": "L",
+   "error_m": 0.0004
+  },
+  {
+   "t": 0.344,
+   "hand": "R",
+   "error_m": 0.0002
+  },
+  {
+   "t": 0.375,
+   "hand": "L",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.375,
+   "hand": "R",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.406,
+   "hand": "L",
+   "error_m": 0.0002
+  },
+  {
+   "t": 0.406,
+   "hand": "R",
+   "error_m": 0.0003
+  },
+  {
+   "t": 0.438,
+   "hand": "L",
+   "error_m": 0.0002
+  },
+  {
+   "t": 0.438,
+   "hand": "R",
+   "error_m": 0.0002
+  },
+  {
+   "t": 0.469,
+   "hand": "L",
+   "error_m": 0.0002
+  },
+  {
+   "t": 0.469,
+   "hand": "R",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.5,
+   "hand": "L",
+   "error_m": 0.0004
+  },
+  {
+   "t": 0.5,
+   "hand": "R",
+   "error_m": 0.0003
+  },
+  {
+   "t": 0.562,
+   "hand": "L",
+   "error_m": 0.0003
+  },
+  {
+   "t": 0.562,
+   "hand": "R",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.625,
+   "hand": "L",
+   "error_m": 0.0003
+  },
+  {
+   "t": 0.625,
+   "hand": "R",
+   "error_m": 0.0005
+  },
+  {
+   "t": 0.688,
+   "hand": "L",
+   "error_m": 0.0001
+  },
+  {
+   "t": 0.688,
+   "hand": "R",
+   "error_m": 0.0003
+  },
+  {
+   "t": 0.75,
+   "hand": "L",
+   "error_m": 0.0005
+  },
+  {
+   "t": 0.75,
+   "hand": "R",
+   "error_m": 0.0008
+  },
+  {
+   "t": 0.812,
+   "hand": "L",
+   "error_m": 0.0008
+  },
+  {
+   "t": 0.812,
+   "hand": "R",
+   "error_m": 0.0008
+  },
+  {
+   "t": 0.875,
+   "hand": "L",
+   "error_m": 0.0007
+  },
+  {
+   "t": 0.875,
+   "hand": "R",
+   "error_m": 0.0008
+  },
+  {
+   "t": 0.938,
+   "hand": "L",
+   "error_m": 0.0011
+  },
+  {
+   "t": 0.938,
+   "hand": "R",
+   "error_m": 0.0012
+  },
+  {
+   "t": 1.0,
+   "hand": "L",
+   "error_m": 0.0018
+  },
+  {
+   "t": 1.0,
+   "hand": "R",
+   "error_m": 0.002
+  }
+ ],
+ "channel_delta_vs_plain": {
+  "elbow_L": {
+   "mean": 34.687,
+   "max": 55.195
+  },
+  "leg_R": {
+   "mean": 0.639,
+   "max": 1.312
+  },
+  "leg_L": {
+   "mean": 0.753,
+   "max": 1.688
+  },
+  "spine": {
+   "mean": 0.321,
+   "max": 0.571
+  },
+  "arm_L": {
+   "mean": 43.07,
+   "max": 169.188
+  },
+  "arm_R": {
+   "mean": 44.173,
+   "max": 264.219
+  },
+  "knee_L": {
+   "mean": 0.983,
+   "max": 2.25
+  },
+  "neck": {
+   "mean": 0.639,
+   "max": 1.5
+  },
+  "chest": {
+   "mean": 0.233,
+   "max": 0.562
+  },
+  "hips": {
+   "mean": 0.526,
+   "max": 0.952
+  },
+  "knee_R": {
+   "mean": 0.866,
+   "max": 2.062
+  },
+  "elbow_R": {
+   "mean": 36.558,
+   "max": 57.07
+  }
+ },
+ "hand_path_error": {
+  "baked": {
+   "mean_m": 0.2944,
+   "max_m": 0.6791
+  },
+  "plain": {
+   "mean_m": 0.4301,
+   "max_m": 0.8388
+  }
+ },
+ "ball_head_clearance_m": {
+  "min_m": 0.0208,
+  "mean_m": 0.1769,
+  "samples": 33
+ },
+ "palm_ball_clearance_m": {
+  "target_m": 0.012,
+  "min_m": 0.0075,
+  "max_m": 0.0123
+ },
+ "hand_clearance_path": {
+  "pass": true,
+  "samples": 33,
+  "failures": [],
+  "targets_file": "pose_targets_example.json"
+ },
+ "note": "comparison only - not a quality claim; owner visual review gates acceptance"
+}
