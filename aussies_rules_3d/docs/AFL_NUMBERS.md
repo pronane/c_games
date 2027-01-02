@@ -166,3 +166,23 @@ at least 48.
 
 These replace the "Now" column above where they differ. The game's gap ends at a stoppage or a set shot, so it is close to the
 published measure but not the same.
+
+## Marks inside 50 and free kicks, 2 January 2027
+
+96 computer-v-computer matches of 10 minutes on seeds 201 to 296, none of them used for tuning.
+
+| | Real | Before | Now |
+|---|---|---|---|
+| Marks inside 50 per inside 50 | 0.23 | 0.362 | 0.290 |
+| Frees per disposal | 0.050 to 0.055 | 0.0581 | 0.0581 |
+| Goals per disposal | 0.035 | 0.0379 | 0.0368 |
+| Goals per inside 50 | 0.24 | 0.250 | 0.237 |
+| Contested marks, share of marks | 0.10 to 0.11 | 0.090 | 0.103 |
+| Tackles per disposal | 0.156 to 0.170 | 0.183 | 0.181 |
+| Kicks per handball | 1.37 to 1.49 | 1.37 | 1.37 |
+| Marks per kick | 0.43 | 0.421 | 0.410 |
+| Bounces per disposal | 0.017 to 0.022 | 0.025 | 0.032 |
+
+Nearly half the marks inside 50 were taken by forwards nobody had been given, most of them with 8 m of room as the ball was
+kicked. Now the two nearest of the others run back with them. Inside 50 a player passes only to a man who sees at least 1.4 times as much
+of the goals; otherwise he runs on, or shoots if he is caught. Free kicks have not moved over these matches.

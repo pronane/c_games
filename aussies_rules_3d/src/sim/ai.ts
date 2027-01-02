@@ -68,8 +68,8 @@ const GATHER_SETTLE_S = 1.35;
 /** Beyond this a pass is a hopeful bomb. */
 const MAX_PASS_METRES = 52;
 /** Goal chance worth a set or hurried shot, and worth stopping an open run for. */
-const SHOT_CHANCE_TAKE = 0.36;
-const SHOT_CHANCE_OPEN = 0.44;
+const SHOT_CHANCE_TAKE = 0.32;
+const SHOT_CHANCE_OPEN = 0.40;
 /** After this many metres with the ball a runner looks to get rid of it, more keenly with each step. */
 const LOOK_UP_METRES = 9.5;
 const LOOK_UP_RATE = 0.4;
@@ -287,7 +287,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    const handballRate = ctx.difficulty === 'afl' ? 0.07 : ctx.difficulty === 'club' ? 0.09 : 0.04;
+    const handballRate = ctx.difficulty === 'afl' ? 0.068 : ctx.difficulty === 'club' ? 0.09 : 0.04;
     if (pressured && ctx.rng() < handballRate * diff.reaction) {
       const mate = bestHandballTarget(p, ctx);
       if (mate) {
@@ -301,12 +301,41 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       }
     }
 
+    // run into open space (auto-bounce handled by the sim)
+    const carryOn = (): AiIntent => {
+      const gap = bestRunGap(p, ctx);
+      intent.moveX = gap.x;
+      intent.moveZ = gap.z;
+      // Flat out with someone after him or open grass ahead.
+      intent.sprint = isPressured(p, ctx, 12) || heldTime < 2.5;
+      return observeDecision(ctx, p, intent, {
+        intent: 'carrier_advance', reason: 'authoritative open-space run direction; no destination recorded',
+        owner: 'carrier', targetStatus: 'direction_only', aim: { x: gap.x, z: gap.z },
+        assignmentStatus: 'not_applicable',
+      });
+    };
+
     // In space he carries it; a man on him hurries the kick.
     // Few run far enough to have to bounce it: the further he goes, the more he looks for a man.
     const far = Math.min(1, Math.max(0, (ctx.runMetres ?? 0) - LOOK_UP_METRES) / 3);
     const kickRate = standing ? 1 : (pressured ? 0.031 : 0) + 0.003 * diff.reaction + LOOK_UP_RATE * far;
     if ((settled || pressured) && ctx.liveTime > 0.45 && ctx.rng() < kickRate) {
       const target = bestKickTarget(p, ctx);
+      // Inside 50 with nobody better placed: run on at goal while there is room, and have a shot when there is not.
+      const alone = !target && inFront && insideAttackArc(p.x, p.z, p.team, s.ends) && ctx.difficulty !== 'rookie';
+      if (alone && (standing || pressured)) {
+        const window = goalWindow(p.x, p.z, p.team, s.ends);
+        intent.wantKick = true;
+        intent.power = Math.min(1, 0.55 + distGoal / 70);
+        intent.shot = true;
+        intent.aimX = window.dirX;
+        intent.aimZ = window.dirZ;
+        return observeDecision(ctx, p, intent, {
+          intent: 'shot', reason: 'authoritative shot with nobody better placed', owner: 'carrier',
+          targetStatus: 'observed', target: { x: goalX, z: 0 }, assignmentStatus: 'not_applicable',
+        });
+      }
+      if (alone) return carryOn();
       intent.wantKick = true;
       const fallback = { x: p.x + dir * 40, z: p.z * 0.4 };
       const destination = target ? leadPoint(p, target.player) : fallback;
@@ -321,17 +350,7 @@ export function aiIntentFor(p: PlayerState, ctx: AiContext): AiIntent {
       });
     }
 
-    // run into open space (auto-bounce handled by the sim)
-    const gap = bestRunGap(p, ctx);
-    intent.moveX = gap.x;
-    intent.moveZ = gap.z;
-    // Flat out with someone after him or open grass ahead.
-    intent.sprint = isPressured(p, ctx, 12) || heldTime < 2.5;
-    return observeDecision(ctx, p, intent, {
-      intent: 'carrier_advance', reason: 'authoritative open-space run direction; no destination recorded',
-      owner: 'carrier', targetStatus: 'direction_only', aim: { x: gap.x, z: gap.z },
-      assignmentStatus: 'not_applicable',
-    });
+    return carryOn();
   }
 
   // --------------------------------------------------------- ball contest
@@ -570,8 +589,11 @@ export function kickPowerFor(metres: number): number {
 }
 
 /** He does not aim a pass closer to the boundary than this, metres: over the line is a free kick. */
-const BOUNDARY_SENSE = 8;
-const LINE_RISK_METRES = 16;
+const BOUNDARY_SENSE = 11;
+const LINE_RISK_METRES = 20;
+const LINE_RISK_WEIGHT = 0.5;
+/** Inside 50 he passes only to a man who sees this much more of the goals than he does. */
+const BETTER_SHOT = 1.4;
 
 /** Where a receiver will be when a kick from `p` comes down. */
 function leadPoint(p: PlayerState, q: PlayerState): { x: number; z: number } {
@@ -593,6 +615,7 @@ export function bestKickTarget(
   // (suitability = max(uSHORT, uLEAD) — receiver support quality); rule mode
   // (default, or no model registered) keeps the legacy scalar exactly.
   const scorerActive = aiMlActive();
+  const insideFifty = ctx.difficulty !== 'rookie' && insideAttackArc(p.x, p.z, p.team, ctx.state.ends);
   let best: { x: number; z: number; player: PlayerState; score: number } | null = null;
   for (const q of ctx.state.players) {
     if (q.team !== p.team || q.id === p.id || q.onBench || q.down) continue;
@@ -607,6 +630,7 @@ export function bestKickTarget(
       score = Math.max(u[2], u[4]); // SHORT, LEAD
     } else {
       const dGoal = Math.hypot(goalX - q.x, q.z * 0.7);
+      if (insideFifty && goalWindow(q.x, q.z, q.team, ctx.state.ends).half < goalWindow(p.x, p.z, p.team, ctx.state.ends).half * BETTER_SHOT) continue;
       let minOpp = 20;
       let pressure = 0;
       for (const o of ctx.state.players) {
@@ -635,7 +659,7 @@ export function bestKickTarget(
         laneBonus +
         switchPenalty -
         // Missed, a kick to a man on the boundary rolls out and is a free kick to the others.
-        Math.max(0, LINE_RISK_METRES - metresInside(q.x, q.z)) * 0.3 +
+        Math.max(0, LINE_RISK_METRES - metresInside(q.x, q.z)) * LINE_RISK_WEIGHT +
         ctx.rng() * (ctx.difficulty === 'rookie' ? 4.0 : 1.8);
     }
     if (!best || score > best.score) {
@@ -686,7 +710,7 @@ function bestRunGap(p: PlayerState, ctx: AiContext): { x: number; z: number } {
     }
     const forward = dx * dir * 3;
     // Hold the line he is running: changing his mind every tick costs him his pace.
-    const hold = speed > 1.5 ? ((dx * p.vx + dz * p.vz) / speed) * 4 : 0;
+    const hold = speed > 1.5 ? ((dx * p.vx + dz * p.vz) / speed) * 7 : 0;
     // Nor does he run himself over the boundary.
     const wide = Math.max(0, Math.abs(p.z + dz * 10) - 58) * 0.25;
     const score = forward + hold - wide - pressure * 1.35 + ctx.rng() * 0.6;

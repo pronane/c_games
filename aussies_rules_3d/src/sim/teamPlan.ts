@@ -67,7 +67,13 @@ function round2(n: number): number {
 /** A defender keeps the man he has unless another is this much better placed for him. */
 const KEEP_HIS_MAN_METRES = 12;
 /** How much each metre nearer goal makes a man worth picking up. */
-const DANGER_WEIGHT = 0.25;
+const DANGER_WEIGHT = 0.4;
+/** Midfielders and wingers who run back for a man nobody has: how many, how near goal he is, and how far they will come, metres. */
+const HELP_BACK = 2;
+const HELP_BACK_INSIDE = 50;
+const HELP_BACK_FROM = 20;
+/** A man this near the ball has company already. */
+const HELP_BACK_CLEAR = 15;
 
 /** A ball dropping this near his own goal brings a third defender across: the 50 m arc and a little over, metres. */
 const HELP_METRES = 60;
@@ -423,6 +429,46 @@ export class TeamPlan {
               role: 0.9,
               fatigue: round2(defender.stamina),
               total: round2(0.85 + defender.stamina * 0.15),
+            },
+          });
+        }
+      }
+
+      // Forwards inside 50 whom the back line has not got to: the nearest of the others runs back with them.
+      if (defending && difficulty !== 'rookie') {
+        const marked = new Set([...this.jobs.values()].map((job) => job.targetId));
+        const free = activePlayers
+          .filter((p) => p.team !== team && p.id !== carrier?.id && !marked.has(p.id) && Math.abs(p.x - defendGoal) < HELP_BACK_INSIDE
+            && Math.hypot(p.x - anchor.x, p.z - anchor.z) > HELP_BACK_CLEAR)
+          .sort((a, c) => Math.abs(a.x - defendGoal) - Math.abs(c.x - defendGoal) || a.id - c.id);
+        let left = HELP_BACK;
+        for (const target of free) {
+          if (left === 0) break;
+          const spot = markingSpot(target, difficulty, state.ends, b);
+          let helper: PlayerState | null = null;
+          let nearest = HELP_BACK_FROM;
+          for (const p of players) {
+            if (assigned.has(p.id)) continue;
+            // He stays with the man he ran back for, or goes back to his own job: he does not swap.
+            const had = previous.get(p.id)?.targetId;
+            if (had !== undefined && had !== target.id) continue;
+            const d = Math.hypot(spot.x - p.x, spot.z - p.z) - (had === target.id ? KEEP_HIS_MAN_METRES : 0);
+            if (d < nearest) { nearest = d; helper = p; }
+          }
+          if (!helper) continue;
+          left--;
+          assigned.add(helper.id);
+          this.jobs.set(helper.id, {
+            kind: 'mark',
+            x: spot.x,
+            z: spot.z,
+            targetId: target.id,
+            utility: {
+              space: round2(spaceAt(spot.x, spot.z, team) / 30),
+              pressure: 0.75,
+              role: 0.6,
+              fatigue: round2(helper.stamina),
+              total: round2(0.7 + helper.stamina * 0.15),
             },
           });
         }
