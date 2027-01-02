@@ -38,7 +38,7 @@ def record(move):
     return json.load(open(os.path.join(OWNED, f"gf_{move}.json"), encoding="utf-8"))
 
 
-check("forty-one moves", len(MOVES) == 41, ", ".join(MOVES))
+check("forty-two moves", len(MOVES) == 42, ", ".join(MOVES))
 for m in MOVES:
     bad = validate_licence(record(m)["licence"])
     check(f"gf_{m} has its licence", not bad, str(bad) if bad else "")
@@ -47,7 +47,7 @@ r = subprocess.run([sys.executable, os.path.join(HERE, "check_motion.py")] + [os
 check("all pass check_motion", r.returncode == 0, r.stdout.strip().splitlines()[-1])
 
 for m in MOVES:
-    if m in ("keeper_set", "arms_up") or m.startswith(("wrestle", "shield", "shoulder")) or m in ("stop_turn", "push_off", "bowled_over", "lands_on_back"):
+    if m in ("keeper_set", "arms_up") or m.startswith(("wrestle", "shield", "shoulder")) or m in ("stop_turn", "push_off", "bowled_over", "lands_on_back", "call_for_ball"):
         continue
     if m in ("toe_lift", "gather_bounce", "chip_up_run"):      # it ends in both his hands, and not before his toe or the bounce has it up
         from sforge import rig
@@ -158,6 +158,11 @@ bent = [float(w["head"][1, 3] - w["hips"][1, 3]) for w in ws]
 mid = len(ws) // 2
 check("gf_bowled_over: doubled over with both hands low in front of him, then up again", min(bent) < 0.42 and bent[-1] > 0.50 and
       all(float(ws[mid][h][1, 3] - ws[mid]["hips"][1, 3]) < 0.0 and float(ws[mid][h][2, 3] - ws[mid]["hips"][2, 3]) > 0.25 for h in ("hand_L", "hand_R")), f"head {min(bent):.2f}, then {bent[-1]:.2f} m over his hips")
+ws = [rig.evaluate(k[1]).world for k in record("call_for_ball")["keys"]]
+over = {h: [float(w[h][1, 3] - w["head"][1, 3]) for w in ws] for h in ("hand_L", "hand_R")}
+up = max(over, key=lambda h: max(over[h]))
+check("gf_call_for_ball: one hand up over his head as he runs, the other not, and down again", max(over[up]) > 0.15 and max(over["hand_L" if up == "hand_R" else "hand_R"]) < -0.10 and over[up][-1] < 0.0,
+      f"{up} {max(over[up]):.2f} m over his head, {over[up][-1]:.2f} at the end")
 rec = record("lands_on_back")
 ws = [rig.evaluate(k[1]).world for k in rec["keys"]]
 hips, head = ([float(w[b][1, 3]) for w in ws] for b in ("hips", "head"))

@@ -60,6 +60,7 @@ MOVES = {
     "punch_high": ("Contesting", "Up in a crowd with no room to catch it: one fist to a high ball from his right, and on ahead of him with it."),
     "palm_down": ("Contesting", "The same with an open palm: down to a man in front of him."),
     "bowled_over": ("Ground, standing", "Bent over the ball and hit from his left: driven a step to his right still doubled over, both hands out low after it, then up again."),
+    "call_for_ball": ("Attacking", "He has given it and gone: runs on with one open hand straight up for the return pass, then down again."),
     "lands_on_back": ("Contesting", "Up for a high ball in a crowd and turned over in the air: comes down flat on his back with his arms out to break it, lies with his knees up, then rolls over and gets up."),
     "arms_up": ("Defending", "In the line of a free, the full distance back: on his feet with both arms straight up and apart, swaying a little. Goes round."),
 }
