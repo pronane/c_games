@@ -96,6 +96,8 @@ typedef enum GameEvent {
     GAME_EVENT_GROUND_HAND,     /* Rule 4.5: a hand on the ball on the ground, free to the other side */
     GAME_EVENT_PUSHED,          /* Rules 5.5, 5.8: pushed, or held with the arms, as he bent over the ball: free to him */
     GAME_EVENT_OVERHELD,        /* Rule 4.1: hemmed in, and held it longer than four steps would take: free against him */
+    GAME_EVENT_PUNCHED,         /* a high ball in a crowd: a fist to it, on, back or to the side */
+    GAME_EVENT_PALMED_DOWN,     /* or the palm, down to a man in space */
     GAME_EVENT_COUNT
 } GameEvent;
 
@@ -192,6 +194,9 @@ typedef struct GameInput {
     int kick_type;          /* 0 default, 1 driven low pass, 2 lobbed chip pass */
     int one_two;            /* trigger give-and-go overlap run after releasing */
     int shield;             /* hold while carrying to shield the ball from frontal tackles */
+    int push_off;           /* with the ball: the free hand to a man running beside him */
+    int stop_turn;          /* with the ball: stop dead, let him go by, and turn back */
+    int punch;              /* a high ball: 1 punched the way the stick points, 2 palmed down to a man in space */
     int tactical_shape;     /* #601: 0 keep, 1 balanced, 2 zonal_12, 3 high_press */
 } GameInput;
 
@@ -222,6 +227,19 @@ typedef struct GamePlayer {
     int pass_up;            /* and it is put up for him to palm in at the far post, not into his chest */
     float palm_time;        /* s since he palmed it at goal, counted down from GAME_PALM_FOLLOWS */
     int hand_off;           /* GAME_ACT_KICK: the opponent, counted from 1, he is holding off with his free hand */
+    int comes_down;         /* knocked off balance in the air: he lands on his back */
+    float bowled_time;      /* s left of being bent over and off his feet: hit as he picked the ball up */
+    float push_time;        /* s into holding a man off with his free hand; <0 until he can again */
+    int push_with;          /* that man, counted from 1 */
+    int up_for;             /* a high ball: 0 to catch it, 1 to punch it, 2 to palm it down */
+    float punch_x, punch_z; /* the way he was told to punch it */
+    float punch_time;       /* s since he got his hand to it, counted down from GAME_PUNCH_FOLLOWS */
+    int punch_down;         /* it was the palm, down to a man */
+    float stop_time;        /* s into stopping dead and turning back to lose a man; <0 until he can try it again */
+    float stop_in_x, stop_in_z;     /* the way he was running, */
+    float stop_out_x, stop_out_z;   /* and the way he comes out of it */
+    float stop_at_x, stop_at_z;     /* where he pulls up */
+    float sold_time;        /* s left of running on past a man who has stopped */
     int shoulder_with;      /* shoulder to shoulder with this opponent, counted from 1 */
     int shoulder_due;       /* he is the one going in, and it has not landed */
     int shoulder_end;       /* ShoulderEnd, counted from 1: how it will finish, once they have pushed */
@@ -542,6 +560,9 @@ int game_stands_in(const GameState *game);
 int game_in_the_line(const GameState *game);
 /* A man in the air in front of the posts with the ball coming to him off one of his own: he palms it at goal rather than
  * catch it. The drawing asks too, so that one hand goes up for it and not two. */
+#define GAME_PUNCH_FOLLOWS 0.55f
+#define GAME_PUSH_LASTS 0.46f
+#define GAME_PUSH_LANDS 0.15f
 #define GAME_PALM_FOLLOWS 0.45f
 int game_palms(const GameState *game, int team, int player);
 /* Some men turn it in with an open palm and some punch it with a closed fist: each has his own way. */

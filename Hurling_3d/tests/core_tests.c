@@ -1,4 +1,5 @@
 #include "game.h"
+#include "pass_choice.h"
 #include "gaa_kernel.h"
 #include "shared_adapter.h"
 #include "motion_bridge.h"
@@ -2847,6 +2848,53 @@ static void test_only_the_nearest_men_chase_a_loose_ball(void)
     assert(60 * mid / mid_n < 190.0);
 }
 
+/* #831: passes chosen by what they were worth in our own matches have to be better than passes chosen by the rules. */
+static void test_learned_passing_beats_the_rules(void)
+{
+    static GameState g;
+    /* the average pass by hand and the average one struck, in our matches */
+    static const float AVERAGE[2][PASS_FEATURES] = { { 0.22f, 0.06f, 0.62f, 0.79f, 0.44f, 0.31f, 0.73f, 0.26f, 0.36f, 0.79f, 0.18f, 0.16f },
+                                                     { 0.76f, 0.53f, 0.62f, 0.63f, 0.34f, 0.39f, 0.69f, 0.18f, 0.44f, 0.72f, 0.43f, 0.14f } };
+    static const struct { int action; float contact, duration; } REAL[5] = {
+        { GAME_ACT_KICK, 0.5667f, 1.2f }, { GAME_ACT_KICKOUT, 1.2f, 1.7f }, { GAME_ACT_HANDPASS, 0.3f, 0.8f },
+        { GAME_ACT_PICKUP, 0.0f, 1.0f }, { GAME_ACT_CATCH, 0.0f, 1.1f } };
+    float was[5][2];
+    int m, t, won = 0, lost = 0, by = 0;
+    for (t = 0; t < 2; t++) {           /* what it learned makes sense: nearer goal is worth more, and so is a man with nobody in front of him */
+        PassOption good = { 0 }, poor;
+        memcpy(good.feature, AVERAGE[t], sizeof good.feature);
+        poor = good;
+        good.feature[4] = 0.20f; poor.feature[4] = 0.60f;
+        assert(hurling_pass_worth(t, &good) > hurling_pass_worth(t, &poor) + 0.1f);
+        memcpy(good.feature, AVERAGE[t], sizeof good.feature);
+        poor = good;
+        good.feature[9] = 1.0f; poor.feature[9] = 0.2f;
+        assert(hurling_pass_worth(t, &good) > hurling_pass_worth(t, &poor));
+    }
+    game_init(&g);
+    assert(g.learned_passing == 3);
+    /* It learned with the swings as they are in the game. With the quicker built-in ones a strike gets there sooner, and it loses. */
+    for (t = 0; t < 5; t++) {
+        was[t][0] = game_action_contact(REAL[t].action); was[t][1] = game_action_duration(REAL[t].action);
+        game_set_action_timing(REAL[t].action, REAL[t].contact, REAL[t].duration);
+    }
+    for (m = 0; m < 80; m++) {
+        int side = m & 1, lead;
+        game_init(&g);
+        g.rng = (unsigned)(m + 500) * 7919u;
+        g.tactical_ai = g.ai_support = g.use_role_profiles = g.advantage_enabled = 1;
+        g.learned_passing = 1 << side;
+        game_start_half(&g, 1);
+        for (t = 0; t < 60 * 600; t++) game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+        lead = 3 * (g.team_goals[side] - g.team_goals[1 - side]) + g.team_points[side] - g.team_points[1 - side];
+        won += lead > 0; lost += lead < 0; by += lead;
+    }
+    for (t = 0; t < 5; t++) game_set_action_timing(REAL[t].action, was[t][0], was[t][1]);
+    printf("learned passing against the rules: won %d, lost %d of 80, %d points better in all\n", won, lost, by);
+    fflush(stdout);
+    assert(won > lost && by > 0);
+}
+
 int main(void)
 {
     test_initial_state();
@@ -2930,6 +2978,7 @@ int main(void)
     test_the_side_without_the_ball_gets_behind_it();
     test_shooting_is_as_hard_as_a_real_match();
     test_only_the_nearest_men_chase_a_loose_ball();
+    test_learned_passing_beats_the_rules();
     test_own_shots_can_drift_wide();
     test_hurling_legal_hook_and_block_down();
     test_contests_settle_when_the_hurley_arrives();

@@ -400,15 +400,16 @@ alongside the pad.
 |---|---|---|
 | Left stick | move (camera-relative) | move |
 | Right stick | orbit / zoom the camera (R3 resets). While a kick is held, the stick curls it | same |
-| A | hand pass | toe-lift pick-up |
+| A | hand pass | toe-lift pick-up. **Up for a high ball: palm it down** to a team-mate in space |
 | X | kick: hold for power, release to kick | jump / high catch |
 | Y | shoot: faces the posts; a low drive when close and central | - |
 | R1 | sprint (about 9 m/s) | sprint |
 | R2 | power kick: full-power long kick, aimed at the posts within 52 m (a two-point attempt from outside the arc) | - |
 | L1 | - | switch to the player nearest the ball |
 | L2 hold | - | jockey: shadow the carrier, goal side |
-| L2 tap | - | tackle / shoulder (a quick press and release) |
-| B | solo or bounce (picks the legal one) | tackle |
+| L2 tap | **push off** a man running beside you, with your free hand | tackle / shoulder (a quick press and release) |
+| L2 + B | **stop and turn**: stop dead, let your man run past, and turn back | - |
+| B | solo or bounce (picks the legal one) | tackle / shoulder; on a man bent over the ball it puts him off it, but **it is nearly always a free against you**. **Under a high ball: punch it** the way the left stick points (stick idle: the best way is picked) |
 | L2 + Y | - | **hook / head-hit special move: always a RED card** |
 | Start | pause; skip the intro; menu select | |
 | Back | controller test screen (F1 on the keyboard) | |

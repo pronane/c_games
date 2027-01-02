@@ -55,6 +55,12 @@ MOVES = {
     "sideline_left": ("Set piece", "Sideline kick or a short free from standing, left foot."),
     "shoulder_in": ("Defending", "Shoulder to shoulder on the run: he leans in to the man on his left, that arm tucked in against his ribs, then runs on upright."),
     "shoulder_taken": ("Defending", "The man who comes off worse: met on his right shoulder at a run, he is knocked off his line to the left, throws that arm out and rights himself."),
+    "stop_turn": ("Attacking", "Loses a man at his shoulder: brakes hard off a planted foot, hips nearly to a squat, turns back to his left with the ball low in both hands and runs out of it."),
+    "push_off": ("Attacking", "On the run with the ball in his right arm, the open left hand out to the chest of a man beside him, and back in."),
+    "punch_high": ("Contesting", "Up in a crowd with no room to catch it: one fist to a high ball from his right, and on ahead of him with it."),
+    "palm_down": ("Contesting", "The same with an open palm: down to a man in front of him."),
+    "bowled_over": ("Ground, standing", "Bent over the ball and hit from his left: driven a step to his right still doubled over, both hands out low after it, then up again."),
+    "lands_on_back": ("Contesting", "Up for a high ball in a crowd and turned over in the air: comes down flat on his back with his arms out to break it, lies with his knees up, then rolls over and gets up."),
     "arms_up": ("Defending", "In the line of a free, the full distance back: on his feet with both arms straight up and apart, swaying a little. Goes round."),
 }
 LICENCE = {
@@ -101,7 +107,7 @@ def main():
     for move, (category, desc) in MOVES.items():
         name = "gf_" + move
         motionlib.import_file(os.path.join(SRC, move + ".bvh"), name=name, library=OWNED, licence=LICENCE,
-                              loop=move in ("keeper_set", "arms_up") or move.startswith(("wrestle", "shield")), category=category, cycle=False)
+                              loop=move in ("keeper_set", "arms_up") or move.startswith(("wrestle", "shield")), category=category, cycle=False, legs=move in ("lands_on_back",))
         path = os.path.join(OWNED, name + ".json")
         rec, note = json.load(open(path, encoding="utf-8")), notes[move]
         rec["desc"], rec["category"] = desc, category

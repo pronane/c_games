@@ -2665,6 +2665,8 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         { "sideline_right", 0, 10, GAME_ACT_FREE_KICK, GAME_RESTART_SIDELINE, 0 }, { "sideline_left", 0, 11, GAME_ACT_FREE_KICK, GAME_RESTART_SIDELINE, 0 },
         { "arms_up", 0, 5, GAME_ACT_NONE, 0, 0 },
         { "shoulder_in", 0, 5, GAME_ACT_NONE, 0, 6.5f }, { "shoulder_taken", 0, 5, GAME_ACT_NONE, 0, 6.5f },
+        { "stop_turn", 0, 9, GAME_ACT_NONE, 0, 6.5f }, { "push_off", 0, 9, GAME_ACT_NONE, 0, 6.5f }, { "punch_high", 0, 9, GAME_ACT_NONE, 0, 0 }, { "palm_down", 0, 9, GAME_ACT_NONE, 0, 0 },
+        { "bowled_over", 0, 9, GAME_ACT_NONE, 0, 0 }, { "lands_on_back", 0, 9, GAME_ACT_NONE, 0, 0 },
     };
     /* the shot each save is for: across the goal to his right (his left is the other way), how high, and whether he holds it */
     static const struct { const char *name; float across, high; int held; } shots[] = {
@@ -2696,6 +2698,10 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         int up = strstr(moves[m].name, "_goal") != NULL, down = !strncmp(moves[m].name, "wrestle", 7);     /* a hand to it at the posts; on the ground */
         int over = !strncmp(moves[m].name, "shield", 6) || !strcmp(moves[m].name, "toe_lift"), lifts = !strcmp(moves[m].name, "toe_lift"), gathers = !strcmp(moves[m].name, "gather_bounce"), chips = !strcmp(moves[m].name, "chip_up_run");
         int meets = !strncmp(moves[m].name, "shoulder", 8), taken = !strcmp(moves[m].name, "shoulder_taken");      /* shoulder to shoulder on the run: the man who goes in, to his left, and the one who comes off worse */
+        int stops = !strcmp(moves[m].name, "stop_turn"), pushes = !strcmp(moves[m].name, "push_off"), fist = !strcmp(moves[m].name, "punch_high"), crowd = fist || !strcmp(moves[m].name, "palm_down");
+        int bowls = !strcmp(moves[m].name, "bowled_over");        /* bent for the ball and met on his left: drives him to his right */
+        int turned = !strcmp(moves[m].name, "lands_on_back");     /* up for it with two more, and his feet go from under him */
+        float startx = 0.0f;
         for (int k = 0; k < (int)(sizeof shots / sizeof *shots); k++) if (!strcmp(moves[m].name, shots[k].name)) shot = k;
         game_init(&game);
         game.tactical_ai = 1; game.human_team[0] = game.human_team[1] = 0;
@@ -2768,10 +2774,15 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             for (int j = 0; j < GAME_TEAM_SIZE; j++) game.players[1][j].x = 20.0f;
             lead = 1.2f; keep = 0.45f; length = 0.75f;
         }
+        if (stops || pushes) { for (int j = 0; j < GAME_TEAM_SIZE; j++) game.players[1][j].x = 20.0f; lead = 1.2f; keep = stops ? 0.25f : 0.30f; length = stops ? 1.15f : 0.70f; }
+        if (crowd) { game.ball_team = game.ball_player = -1; game.ball.in_flight = 1; game.last_release_team = 0; game.last_release_player = 8; lead = 1.4f; keep = 0.60f; length = 0.70f; contact_at = keep; }
+        if (bowls) { game.ball_team = game.ball_player = -1; game.ball.in_flight = 0; game.ball.x = p->x + 0.36f; game.ball.height = GAME_BALL_REST; lead = 1.2f; keep = 0.17f; length = 1.05f; }
+        if (turned) { game.ball_team = game.ball_player = -1; game.ball.in_flight = 1; game.ball.x = p->x + 20.0f; lead = 1.4f; keep = 0.45f; length = 0.28f + game_action_duration(GAME_ACT_FALL) / 0.5f + 0.20f; }
+        startx = p->x;
         if (m) fputc(',', f);
         fputs("{\"name\":", f); write_json_string(f, moves[m].name); fputs(",\"frames\":[", f);
         for (int i = 0; ; ++i) {
-            float now = (float)i * dt - lead, t, w, px, pz, sp, face, toward;
+            float now = (float)i * dt - lead, t, w, px, pz, sp, face, toward, moving = 0.0f;
             int clip;
             Vector3 at, ball = { 0 };
             if (now >= length) break;
@@ -2852,36 +2863,82 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
                 p->stumble_time = taken && now >= 0.0f ? fmaxf(0.60f - now, 0.0f) : 0.0f;
                 p->shove_z = now >= 0.0f ? -side * fmaxf((taken ? 2.8f : 0.5f) - 7.0f * now, 0.0f) : 0.0f;
             }
+            if (bowls) {
+                p->action = now > -0.17f && now < 0.0f ? GAME_ACT_PICKUP : GAME_ACT_NONE; p->action_time = now + 0.17f;
+                game.pickup_team = p->action == GAME_ACT_PICKUP ? 0 : -1; game.pickup_player = p->action == GAME_ACT_PICKUP ? 9 : -1;
+                p->bowled_time = p->stumble_time = now >= 0.0f ? fmaxf(0.95f - now, 0.0f) : 0.0f; s->shoulderSide = 1.0f;
+                if (now >= 0.0f) game.ball.x = p->x + 30.0f;
+            }
+            if (turned) {       /* the fall runs at half pace, as it does in a match (FALL_PACE in game.c) */
+                float lying = 0.5f * (now - 0.28f);
+                p->jump_time = now > -0.42f && now < 0.28f ? 0.28f - now : 0.0f;
+                p->up_for = now < 0.0f;
+                if (now < 0.0f) { game.ball.velocity_x = 2.0f; game.ball.velocity_z = -10.0f; game.ball.velocity_y = -3.5f - GAME_BALL_GRAVITY * now; game.ball.x = p->x + 0.12f + 2.0f * now; game.ball.z = p->z + 0.10f - 10.0f * now; game.ball.height = 2.42f - 3.5f * now - 0.5f * GAME_BALL_GRAVITY * now * now; }
+                else { game.ball.x = p->x + 20.0f; game.ball.velocity_x = game.ball.velocity_z = 0.0f; }
+                p->comes_down = now >= 0.0f && now < 0.28f;
+                p->action = lying >= 0.0f && lying < game_action_duration(GAME_ACT_FALL) ? GAME_ACT_FALL : GAME_ACT_NONE; p->action_time = fmaxf(lying, 0.0f);
+            }
+            if (pushes) {       /* the man is on his left, and is put off him */
+                GamePlayer *q = &game.players[1][9];
+                q->x = p->x; q->z = p->z - 0.80f - 1.3f * fmaxf(now - GAME_PUSH_LANDS, 0.0f); q->vel_x = moves[m].speed; q->shoulder_time = 0.0f;
+                p->push_with = 10; p->push_time = now > 0.0f && now < GAME_PUSH_LASTS ? now : 0.0f;
+            }
+            if (stops) {        /* in along z, and out to his left and back; he runs on the spot until he brakes */
+                float u = Clamp((now - 0.40f) / 0.34f, 0.0f, 1.0f), a = -1.95f * u * u * (3.0f - 2.0f * u), v = now < 0.0f ? 0.0f : now < 0.40f ? 6.5f * (1.0f - now / 0.40f) : now < 0.57f ? 0.5f : 0.5f + 9.5f * (now - 0.57f);
+                p->stop_time = now > 0.0f && now < 1.04f ? now : 0.0f;
+                p->stop_in_x = 1.0f; p->stop_in_z = 0.0f; p->stop_out_x = cosf(1.95f); p->stop_out_z = -sinf(1.95f); p->stop_at_x = startx + 0.5f * 6.5f * 0.40f; p->stop_at_z = HW;
+                p->facing_x = now < 0.40f ? 1.0f : cosf(a); p->facing_z = now < 0.40f ? 0.0f : sinf(a);
+                p->x += p->facing_x * v * dt; p->z += p->facing_z * v * dt;
+                moving = now < 0.0f ? moves[m].speed : 0.0f;
+            }
+            if (crowd) {
+                const float away = fist ? 8.8f : 6.0f;
+                p->jump_time = now > -0.42f && now < 0.28f ? 0.28f - now : 0.0f;
+                p->up_for = now < 0.0f ? (fist ? 1 : 2) : 0; p->punch_down = !fist; p->punch_x = 1.0f; p->punch_z = 0.0f;
+                p->punch_time = now >= 0.0f && now < GAME_PUNCH_FOLLOWS ? GAME_PUNCH_FOLLOWS - now : 0.0f;
+                if (now < 0.0f) {       /* in over his right shoulder */
+                    game.ball.velocity_x = 2.0f; game.ball.velocity_z = -10.0f; game.ball.velocity_y = -3.5f - GAME_BALL_GRAVITY * now;
+                    game.ball.x = p->x + 0.12f + 2.0f * now; game.ball.z = p->z + 0.10f - 10.0f * now; game.ball.height = 2.42f - 3.5f * now - 0.5f * GAME_BALL_GRAVITY * now * now;
+                } else {
+                    game.event = fist ? GAME_EVENT_PUNCHED : GAME_EVENT_PALMED_DOWN; game.last_release_player = moves[m].idx;
+                    game.ball.velocity_x = away; game.ball.velocity_z = 0.0f; game.ball.velocity_y = (fist ? 3.3f : -0.5f) - GAME_BALL_GRAVITY * now;
+                    game.ball.x = p->x + 0.12f + away * now; game.ball.z = p->z + 0.10f; game.ball.height = 2.42f + (fist ? 3.3f : -0.5f) * now - 0.5f * GAME_BALL_GRAVITY * now * now;
+                }
+            }
             p->vel_x = moves[m].speed * dir; p->movement = moves[m].speed > 0.0f ? 0.8f : 0.0f;
             freeStance(s, moves[m].team, moves[m].idx, dt);
             keeperGoes(s, moves[m].team, moves[m].idx, dt);
             blockGoes(s, moves[m].team, moves[m].idx, dt);
             fightGoes(s, moves[m].team, moves[m].idx, dt);
-            if (over || gathers || chips) liftGoes(s, moves[m].team, moves[m].idx, dt);
+            if (over || gathers || chips || bowls) liftGoes(s, moves[m].team, moves[m].idx, dt);
             if (chips && s->liftKind == LIFT_CHIP && s->liftT < LIFT_FLICK) s->liftFrom = W(game.ball.x, BALL_R, game.ball.z);
             px = p->x + s->freeX; pz = p->z + s->freeZ;
-            sp = hypotf(px - s->lastX, pz - s->lastZ) / dt + moves[m].speed;
+            sp = hypotf(px - s->lastX, pz - s->lastZ) / dt + (stops ? moving : moves[m].speed);
             s->prevSpeed = s->speed; s->speed = Lerp(s->speed, sp > 15.0f ? 0.0f : sp, 0.35f); s->accel = 0.0f;
             face = s->freeOn ? freeYaw(moves[m].team, moves[m].idx) : yawOf(p->facing_x, p->facing_z);
             fightFace(s, &face);
             s->bodyYaw += Clamp(wrapAngle(face - s->bodyYaw), -7.5f * dt, 7.5f * dt); s->faceYaw = face;
-            { float vx = (px - s->lastX) / dt + moves[m].speed * dir, vz = (pz - s->lastZ) / dt, cy = cosf(s->bodyYaw), sy = sinf(s->bodyYaw);
+            { float vx = (px - s->lastX) / dt + (stops ? moving : moves[m].speed) * dir, vz = (pz - s->lastZ) / dt, cy = cosf(s->bodyYaw), sy = sinf(s->bodyYaw);
               s->localVx = vx * cy - vz * sy; s->localVz = vx * sy + vz * cy; s->desiredVx = s->localVx; s->desiredVz = s->localVz; }
             s->lastX = px; s->lastZ = pz;
             advanceGait(s, p, dt);
             desiredClip(moves[m].team, moves[m].idx, p, s, dt, &clip, &t);
             w = updatePoseBlend(s, clip, t, dt);
             sampleBlendedPose(s, clip, t, w);
-            runGait(s, clip); shapeKick(s); if (up) leapBody(s); balanceTorso(s, clip); shapeRunningTorso(s, clip, dt);
+            runGait(s, clip); shapeKick(s); if (up || crowd || turned) leapBody(s); balanceTorso(s, clip); shapeRunningTorso(s, clip, dt);
+            if (stops) stopBody(s);
             cradleBall(s, clip); strikeHandpass(s); clearHandpassFingers(s); strikeFromHands(s, clip, dt); keeperSet(s, dt); armsUp(s, dt);
+            if (pushes) { applyContactAndShieldPose(s, dt); holdOff(s); }
+            if (bowls) bowledOver(s, dt);
             if (meets) { applyContactAndShieldPose(s, dt); shoulderArm(s); }
             if (s->saveOn) keeperSave(s);
-            else { plantKickingBase(s, clip); strikeBall(s, clip); blockKick(s); if (down) fightBody(s); if (over || gathers || chips) liftBody(s); }
+            else { plantKickingBase(s, clip); strikeBall(s, clip); blockKick(s); if (down) fightBody(s); if (over || gathers || chips || bowls) liftBody(s); }
+            if (turned) landOnBack(s, dt);
             shouldersFollow(s);
             s->poseValid = 1; s->poseClip = clip;
             if (now < -keep || (i & 1)) continue;       /* thirty a second */
             toward = yawOf(dir, 0.0f);
-            at = Vector3RotateByAxisAngle((Vector3){ s->freeX, 0, s->freeZ }, (Vector3){ 0, 1, 0 }, -toward);
+            at = Vector3RotateByAxisAngle((Vector3){ s->freeX + (stops ? p->x - startx : 0.0f), 0, s->freeZ + (stops ? p->z - HW : 0.0f) }, (Vector3){ 0, 1, 0 }, -toward);
             if (!first) fputc(',', f);
             first = 0; ++frames;
             fprintf(f, "{\"root\":[%.6g,%.6g,%.6g],\"ball\":", at.x, at.z, wrapAngle(s->bodyYaw - toward));
@@ -2899,7 +2956,7 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             } else if (block && s->blockOn > 0.0f && fabsf(now) < 0.6f * dt) {        /* on his palms */
                 ball = Vector3RotateByAxisAngle(Vector3Subtract(s->blockAt, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -toward);
                 fprintf(f, "[%.6g,%.6g,%.6g]", ball.x, ball.y, ball.z);
-            } else if ((up && now < 0.5f * dt) || down || over || chips) {
+            } else if (((up || crowd) && now < 0.5f * dt) || down || over || chips) {
                 ball = touchedBall(W(game.ball.x, down || over || chips ? BALL_R : game.ball.height, game.ball.z));
                 ball = Vector3RotateByAxisAngle(Vector3Subtract(ball, W(p->x, 0, p->z)), (Vector3){ 0, 1, 0 }, -toward);
                 fprintf(f, "[%.6g,%.6g,%.6g]", ball.x, ball.y, ball.z);
