@@ -1137,7 +1137,7 @@ static int gaelic_contest_impulse(GameState *game, GamePlayer *self, GamePlayer 
 }
 
 /* Shoulder to shoulder they do touch: nearer than any other two men get. */
-#define SHOULDER_GAP 0.56f
+#define SHOULDER_GAP 0.52f
 static int shoulder_pair(const GamePlayer *a, int ia, const GamePlayer *b, int ib)
 {
     return (a->shoulder_time > 0.0f && a->shoulder_with == ib + 1) || (b->shoulder_time > 0.0f && b->shoulder_with == ia + 1);
@@ -4547,7 +4547,7 @@ static int overhead_spot(const GameState *game, float *x, float *z)
 
 #define SHOULDER_CLOSES 0.28f       /* s a man has to get across to the shoulder he is going for */
 #define SHOULDER_FROM 1.45f         /* metres: near enough to get across to him before he is gone */
-#define SHOULDER_MEETS 0.64f        /* metres: they have met */
+#define SHOULDER_MEETS 0.58f        /* metres: they have met */
 #define SHOULDER_MISSES 0.86f       /* and further off than this they never did */
 #define SHOULDER_HOLDS 0.34f        /* s they stay leaning on each other */
 #define SHOULDER_WHOLE (SHOULDER_CLOSES + SHOULDER_HOLDS + 0.06f)
@@ -4566,6 +4566,24 @@ static void go_shoulder_to_shoulder(GamePlayer *who, int who_index, GamePlayer *
     who->shoulder_with = man_index + 1;
     man->shoulder_with = who_index + 1;
     who->shoulder_time = man->shoulder_time = lasts;
+}
+
+/* They have met. He gives, the man who went in gives, they both bounce off each other, or neither will: then they stay
+ * shoulder to shoulder and run on. (nx, nz) is from `who` to `man`. */
+#define SHOULDER_STUCK 0.62f        /* s they stay on each other when neither gives */
+#define SHOULDER_KNOCK 2.8f
+#define SHOULDER_BOTH 2.1f
+#define SHOULDER_STUMBLE 0.60f
+typedef enum { SHOULDER_MAN_GIVES, SHOULDER_WHO_GIVES, SHOULDER_BOTH_GIVE, SHOULDER_NEITHER } ShoulderEnd;
+static void shove(GamePlayer *p, float nx, float nz, float speed);
+static void end_shoulder(GamePlayer *who, int who_index, GamePlayer *man, int man_index, float nx, float nz, ShoulderEnd how)
+{
+    go_shoulder_to_shoulder(who, who_index, man, man_index, how == SHOULDER_NEITHER ? SHOULDER_STUCK : SHOULDER_HOLDS);
+    if (how == SHOULDER_NEITHER) { shove(who, 0.0f, 0.0f, 0.0f); shove(man, 0.0f, 0.0f, 0.0f); return; }
+    shove(man, nx, nz, how == SHOULDER_MAN_GIVES ? SHOULDER_KNOCK : how == SHOULDER_BOTH_GIVE ? SHOULDER_BOTH : 0.4f);
+    shove(who, -nx, -nz, how == SHOULDER_WHO_GIVES ? SHOULDER_KNOCK : how == SHOULDER_BOTH_GIVE ? SHOULDER_BOTH : 0.4f);
+    if (how != SHOULDER_WHO_GIVES) man->stumble_time = how == SHOULDER_BOTH_GIVE ? 0.7f * SHOULDER_STUMBLE : SHOULDER_STUMBLE;
+    if (how != SHOULDER_MAN_GIVES) who->stumble_time = how == SHOULDER_BOTH_GIVE ? 0.7f * SHOULDER_STUMBLE : SHOULDER_STUMBLE;
 }
 
 static int tackle_style_for(const GameState *game, int def, const GamePlayer *who, const GamePlayer *carrier)
@@ -4672,14 +4690,19 @@ static void land_tackle(GameState *game, int def, int tackler)
         commit_foul(game, def, tackler, game->ball_player, foul, carrier->x, carrier->z, GAME_EVENT_FOUL_TACKLE);
         return;
     }
-    if (charge) go_shoulder_to_shoulder(who, tackler, carrier, game->ball_player, SHOULDER_HOLDS);      /* they meet, and lean on each other */
-    else separate_contact_pair(carrier, who, 0.92f, 0.55f);
+    if (!charge) separate_contact_pair(carrier, who, 0.92f, 0.55f);
     if (roll > foul_at + (miss_at - foul_at) * won_at) {
-        /* He rides it and keeps the ball: knocked off his stride by a shoulder, brushed by a hand. */
-        shove(carrier, nx, nz, charge ? 2.4f : 0.7f);
-        shove(who, -nx, -nz, charge ? 0.8f : 0.5f);
-        if (roll <= miss_at || charge) carrier->stumble_time = charge ? 0.45f : 0.30f;
-        if (!charge && !human_controls(game, att, game->ball_player) && frand01(game) < HELD_SHARE)
+        /* He rides it and keeps the ball: whoever a shoulder knocks off his stride, or brushed by a hand. */
+        if (charge) {
+            float give = frand01(game);
+            end_shoulder(who, tackler, carrier, game->ball_player, nx, nz, give < 0.36f ? SHOULDER_MAN_GIVES : give < 0.52f ? SHOULDER_WHO_GIVES :
+                         give < 0.72f ? SHOULDER_BOTH_GIVE : SHOULDER_NEITHER);
+            return;
+        }
+        shove(carrier, nx, nz, 0.7f);
+        shove(who, -nx, -nz, 0.5f);
+        if (roll <= miss_at) carrier->stumble_time = 0.30f;
+        if (!human_controls(game, att, game->ball_player) && frand01(game) < HELD_SHARE)
             carrier->held_time = HELD_TIME;
         return;
     }
@@ -4688,9 +4711,7 @@ static void land_tackle(GameState *game, int def, int tackler)
         SportsContestResult contest;
         if (gaelic_contest_impulse(game, carrier, who, SPORTS_CONTEST_SHOULDER, &contest))
             spill *= clampf(contest.normal_impulse / 250.0f, 0.7f, 1.3f);
-        shove(carrier, nx, nz, 2.9f);
-        shove(who, -nx, -nz, 1.0f);
-        carrier->stumble_time = 0.60f;
+        end_shoulder(who, tackler, carrier, game->ball_player, nx, nz, frand01(game) < 0.3f ? SHOULDER_BOTH_GIVE : SHOULDER_MAN_GIVES);
         knock_ball_loose(game, def, carrier->facing_x * 0.8f + nx * 0.6f, carrier->facing_z * 0.8f + nz * 0.6f,
                          spill, 2.0f);
         set_event(game, GAME_EVENT_SHOULDER_BARGE);
@@ -4825,8 +4846,6 @@ static void update_tackles(GameState *game, float delta_time)
 #define RACE_BESIDE 1.45f
 #define RACE_PACE 3.2f
 #define RACE_KEEN 4.0f              /* chances a second that a computer player goes in */
-#define RACE_KNOCK 2.8f
-#define RACE_LOST 0.60f             /* s off his stride */
 
 static int races_for_it(const GameState *game, int team, int index)
 {
@@ -4895,14 +4914,10 @@ static void update_shoulders(GameState *game, float delta_time)
                 continue;
             }
             p->shoulder_due = 0;
-            p->shoulder_time = q->shoulder_time = SHOULDER_HOLDS;
             {
-                float good = 0.62f + 0.3f * (p->stamina - q->stamina);      /* he picked his moment */
-                GamePlayer *lost = frand01(game) < good ? q : p, *won = lost == q ? p : q;
-                float sx = lost == q ? dx / d : -dx / d, sz = lost == q ? dz / d : -dz / d;
-                shove(lost, sx, sz, RACE_KNOCK);
-                shove(won, -sx, -sz, 0.5f);
-                lost->stumble_time = RACE_LOST;
+                float good = 0.55f + 0.3f * (p->stamina - q->stamina), give = frand01(game);      /* he picked his moment */
+                end_shoulder(p, i, q, p->shoulder_with - 1, dx / d, dz / d, give < 0.22f ? SHOULDER_NEITHER : give < 0.42f ? SHOULDER_BOTH_GIVE :
+                             give < 0.42f + 0.58f * (good + 0.10f) ? SHOULDER_MAN_GIVES : SHOULDER_WHO_GIVES);
             }
         }
     if (game->ball_team >= 0 || game->restart_pending) return;

@@ -2548,12 +2548,12 @@ static void test_shielding_shoulder_barge_and_stumble(void)
     assert(saw_stumble);
 }
 
-/* Rule 1.7: two men running for the same ball may go shoulder to shoulder. They meet, one is knocked off his line, nobody is
+/* Rule 1.7: two men running for the same ball may go shoulder to shoulder. They meet, and one, both or neither bounces off; nobody is
  * whistled, and a goalkeeper in his small rectangle is left alone. */
 static void test_shoulder_to_shoulder_for_a_loose_ball(void)
 {
     static GameState g;
-    int seed, went = 0, met = 0, pressed = 0, t, i;
+    int seed, went = 0, met = 0, pressed = 0, gave[3] = { 0 }, t, i;
     for (seed = 0; seed < 60; ++seed) {
         GamePlayer *a = &g.players[0][9], *b = &g.players[1][5];
         int by_hand = seed >= 40, on = 0;
@@ -2581,13 +2581,14 @@ static void test_shoulder_to_shoulder_for_a_loose_ball(void)
                 float gap = hypotf(a->x - b->x, a->z - b->z);
                 met++;
                 assert(gap > 0.50f && gap < 0.80f);
-                assert((a->stumble_time > 0.0f) != (b->stumble_time > 0.0f));       /* one of them comes off worse */
+                gave[(a->stumble_time > 0.0f) + (b->stumble_time > 0.0f)]++;
             }
         }
     }
-    printf("shoulders for a loose ball: %d went in, %d met, %d on the button\n", went, met, pressed);
+    printf("shoulders for a loose ball: %d went in, %d met, %d on the button; nobody gave %d, one %d, both %d\n", went, met, pressed, gave[0], gave[1], gave[2]);
     fflush(stdout);
     assert(went >= 40 && met * 5 >= went * 3 && pressed >= 15);
+    assert(gave[0] >= 5 && gave[1] > gave[0] && gave[1] > gave[2] && gave[2] >= 5);     /* one of them, both, or neither */
     /* the goalkeeper, on his own line */
     game_init(&g);
     g.tactical_ai = g.shoulder_barge = 1; g.human_team[0] = g.human_team[1] = 0;

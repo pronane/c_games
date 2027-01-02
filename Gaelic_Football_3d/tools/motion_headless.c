@@ -2664,6 +2664,7 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         { "toe_lift", 0, 9, GAME_ACT_NONE, 0, 0 }, { "gather_bounce", 0, 9, GAME_ACT_NONE, 0, 4.0f }, { "chip_up_run", 0, 9, GAME_ACT_NONE, 0, 5.5f },
         { "sideline_right", 0, 10, GAME_ACT_FREE_KICK, GAME_RESTART_SIDELINE, 0 }, { "sideline_left", 0, 11, GAME_ACT_FREE_KICK, GAME_RESTART_SIDELINE, 0 },
         { "arms_up", 0, 5, GAME_ACT_NONE, 0, 0 },
+        { "shoulder_in", 0, 5, GAME_ACT_NONE, 0, 6.5f }, { "shoulder_taken", 0, 5, GAME_ACT_NONE, 0, 6.5f },
     };
     /* the shot each save is for: across the goal to his right (his left is the other way), how high, and whether he holds it */
     static const struct { const char *name; float across, high; int held; } shots[] = {
@@ -2694,6 +2695,7 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         int low = !strncmp(moves[m].name, "low", 3), shot = -1, block = !strcmp(moves[m].name, "block_kick");
         int up = strstr(moves[m].name, "_goal") != NULL, down = !strncmp(moves[m].name, "wrestle", 7);     /* a hand to it at the posts; on the ground */
         int over = !strncmp(moves[m].name, "shield", 6) || !strcmp(moves[m].name, "toe_lift"), lifts = !strcmp(moves[m].name, "toe_lift"), gathers = !strcmp(moves[m].name, "gather_bounce"), chips = !strcmp(moves[m].name, "chip_up_run");
+        int meets = !strncmp(moves[m].name, "shoulder", 8), taken = !strcmp(moves[m].name, "shoulder_taken");      /* shoulder to shoulder on the run: the man who goes in, to his left, and the one who comes off worse */
         for (int k = 0; k < (int)(sizeof shots / sizeof *shots); k++) if (!strcmp(moves[m].name, shots[k].name)) shot = k;
         game_init(&game);
         game.tactical_ai = 1; game.human_team[0] = game.human_team[1] = 0;
@@ -2761,6 +2763,11 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
         }
         if (chips) { game.ball_team = game.ball_player = -1; game.ball.height = GAME_BALL_REST; lead = 1.2f; keep = 0.35f; length = 0.85f; contact_at = keep + LIFT_FLICK; }
         if (gathers) { game.ball_team = game.ball_player = -1; game.ball.x = p->x + 20.0f; lead = 0.9f; keep = 0.3f; length = 0.85f; contact_at = keep + GATHER_MEETS; }
+        if (meets) {
+            game.ball_team = game.ball_player = -1; game.ball.x = p->x + 20.0f;
+            for (int j = 0; j < GAME_TEAM_SIZE; j++) game.players[1][j].x = 20.0f;
+            lead = 1.2f; keep = 0.45f; length = 0.75f;
+        }
         if (m) fputc(',', f);
         fputs("{\"name\":", f); write_json_string(f, moves[m].name); fputs(",\"frames\":[", f);
         for (int i = 0; ; ++i) {
@@ -2835,6 +2842,16 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
                 if (now < 0.0f) ballDrawPos = W(p->x + 0.62f, 0.45f, p->z);
                 else { game.ball_team = 0; game.ball_player = 9; p->action = now + 0.20f < game_action_duration(GAME_ACT_CATCH) ? GAME_ACT_CATCH : GAME_ACT_NONE; p->action_time = 0.20f + now; }
             }
+            if (meets) {        /* they come together at now = 0 */
+                GamePlayer *q = &game.players[1][9];
+                float side = taken ? 1.0f : -1.0f;       /* he goes in to his left, and is met on his right */
+                q->x = p->x; q->z = p->z + side * (0.60f + 1.9f * fmaxf(-now, 0.0f) + (taken ? 0.9f : 0.5f) * fmaxf(now - 0.10f, 0.0f)); q->vel_x = moves[m].speed;
+                p->shoulder_with = 10; q->shoulder_with = moves[m].idx + 1;
+                p->shoulder_time = now > -0.28f ? fminf(0.34f - now, 0.62f) : 0.0f;
+                p->shoulder_due = !taken && now < 0.0f;
+                p->stumble_time = taken && now >= 0.0f ? fmaxf(0.60f - now, 0.0f) : 0.0f;
+                p->shove_z = now >= 0.0f ? -side * fmaxf((taken ? 2.8f : 0.5f) - 7.0f * now, 0.0f) : 0.0f;
+            }
             p->vel_x = moves[m].speed * dir; p->movement = moves[m].speed > 0.0f ? 0.8f : 0.0f;
             freeStance(s, moves[m].team, moves[m].idx, dt);
             keeperGoes(s, moves[m].team, moves[m].idx, dt);
@@ -2857,6 +2874,7 @@ static int export_moves(const char *asset, const char *out, const char *bindpath
             sampleBlendedPose(s, clip, t, w);
             runGait(s, clip); shapeKick(s); if (up) leapBody(s); balanceTorso(s, clip); shapeRunningTorso(s, clip, dt);
             cradleBall(s, clip); strikeHandpass(s); clearHandpassFingers(s); strikeFromHands(s, clip, dt); keeperSet(s, dt); armsUp(s, dt);
+            if (meets) { applyContactAndShieldPose(s, dt); shoulderArm(s); }
             if (s->saveOn) keeperSave(s);
             else { plantKickingBase(s, clip); strikeBall(s, clip); blockKick(s); if (down) fightBody(s); if (over || gathers || chips) liftBody(s); }
             shouldersFollow(s);

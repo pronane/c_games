@@ -647,11 +647,42 @@ static int motionLocomotion(int clip)
 {
     return clip == C_IDLE || clip == C_JOG || clip == C_RUN || clip == C_SIDESTEP || clip == C_RUN_BALL;
 }
+/* The standing clip has one foot turned out to the side, and everything that stands or runs him takes its feet from it: bring
+ * them round to where a man's feet point, a little outwards. */
+#define STAND_TOE_OUT 0.38f
+#define RUN_TOE_OUT 0.09f
+static int boneUnder(int b, int anc);
+static float footHeading(const Transform *pose, int foot, int toe)
+{
+    return atan2f(pose[toe].translation.x - pose[foot].translation.x, pose[toe].translation.z - pose[foot].translation.z);
+}
+static void standFeetForward(void)
+{
+    int side, b, nb = MODEL_BONECOUNT(model);
+    if (clipIdx[C_IDLE] < 0) return;
+    for (side = 0; side < 2; side++) {
+        int foot = findBone(side ? "foot_r" : "foot_l"), toe = findBone(side ? "ball_r" : "ball_l");
+        ModelAnimation *a = &anims[clipIdx[C_IDLE]];
+        if (foot < 0 || toe < 0) continue;
+        for (int f = 0; f < ANIM_FRAMES(*a); f++) {
+            Transform *pose = ANIM_POSES(*a)[f];
+            float is = footHeading(pose, foot, toe), want = side ? Clamp(is, -STAND_TOE_OUT, 0.0f) : Clamp(is, 0.0f, STAND_TOE_OUT);
+            Quaternion turn = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, want - is);
+            Vector3 at = pose[foot].translation;
+            for (b = 0; b < nb; b++) {
+                if (!boneUnder(b, foot)) continue;
+                pose[b].translation = Vector3Add(at, Vector3RotateByQuaternion(Vector3Subtract(pose[b].translation, at), turn));
+                pose[b].rotation = QuaternionNormalize(QuaternionMultiply(turn, pose[b].rotation));
+            }
+        }
+    }
+}
 
 /* Detect direction only for the forward-jog slot, not for idle, sidestepping,
  * actions or arbitrary backwards clips. Ambiguous data is left untouched. */
 static void detectJogDirection(void)
 {
+    standFeetForward();
     ModelAnimation *a; float *left, *right; int n, direction;
     reverseJog = 0;
     if (clipIdx[C_JOG] < 0 || boneFootL < 0 || boneFootR < 0) return;
@@ -3696,7 +3727,7 @@ static void runGait(AnimState *s, int clip)
     for (side = 0; side < 2; side++) {
         ArenaGaitFoot f = arena_gait_foot(&g, s->gait + (side ? 0.5f : 0.0f));
         Vector3 hip = s->pose[thigh[side]].translation, target, old = s->pose[foot[side]].translation;
-        Quaternion turn, footWant, toeWant;
+        Quaternion turn, footWant, toeWant, on = QuaternionIdentity();       /* running, his feet point where he is going */
         float pitch = f.pitch, tuck = 0.25f + 0.35f * g.drive;
         if (soloU > 0.0f && s->soloFoot == foot[side] + 1) {    /* a short straight swing, toe up */
             f.along += (0.52f - f.along) * soloU;
@@ -3720,13 +3751,14 @@ static void runGait(AnimState *s, int clip)
             float loose = arena_gait_loose_pitch(&g, s->gait + (side ? 0.5f : 0.0f), atan2f(-shin.z, -shin.y), target.y / length);
             pitch += fmaxf(loose - f.pitch, 0.0f) * am_smoothstep((s->gaitDirZ - 0.3f) / 0.4f) * (s->soloFoot == foot[side] + 1 ? 1.0f - soloU : 1.0f);
         }
-        turn = QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, pitch * (s->gaitDirZ >= -0.2f ? 1.0f : 0.4f));
+        if (toe[side] >= 0) on = QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, (side ? -RUN_TOE_OUT : RUN_TOE_OUT) - footHeading(flat, foot[side], toe[side]));
+        turn = QuaternionMultiply(QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, pitch * (s->gaitDirZ >= -0.2f ? 1.0f : 0.4f)), on);
         footWant = QuaternionNormalize(QuaternionMultiply(turn, flat[foot[side]].rotation));
         s->pose[foot[side]].rotation = QuaternionSlerp(s->pose[foot[side]].rotation, footWant, w);
         if (toe[side] >= 0) {
             Vector3 along = Vector3Subtract(flat[toe[side]].translation, flat[foot[side]].translation);
             /* toes bend at push-off: the ball of the foot stays on the grass */
-            toeWant = f.down ? flat[toe[side]].rotation :
+            toeWant = f.down ? QuaternionNormalize(QuaternionMultiply(on, flat[toe[side]].rotation)) :
                       QuaternionNormalize(QuaternionMultiply(turn, flat[toe[side]].rotation));
             s->pose[toe[side]].translation = Vector3Lerp(Vector3Add(s->pose[toe[side]].translation, Vector3Subtract(target, old)),
                                                          Vector3Add(target, Vector3RotateByQuaternion(along, turn)), w);
