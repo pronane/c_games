@@ -38,7 +38,7 @@ def record(move):
     return json.load(open(os.path.join(OWNED, f"gf_{move}.json"), encoding="utf-8"))
 
 
-check("thirty-five moves", len(MOVES) == 35, ", ".join(MOVES))
+check("thirty-nine moves", len(MOVES) == 39, ", ".join(MOVES))
 for m in MOVES:
     bad = validate_licence(record(m)["licence"])
     check(f"gf_{m} has its licence", not bad, str(bad) if bad else "")
@@ -47,7 +47,7 @@ r = subprocess.run([sys.executable, os.path.join(HERE, "check_motion.py")] + [os
 check("all pass check_motion", r.returncode == 0, r.stdout.strip().splitlines()[-1])
 
 for m in MOVES:
-    if m in ("keeper_set", "arms_up") or m.startswith(("wrestle", "shield", "shoulder")):
+    if m in ("keeper_set", "arms_up") or m.startswith(("wrestle", "shield", "shoulder")) or m in ("stop_turn", "push_off"):
         continue
     if m in ("toe_lift", "gather_bounce", "chip_up_run"):      # it ends in both his hands, and not before his toe or the bounce has it up
         from sforge import rig
@@ -69,7 +69,7 @@ for m in MOVES:
         check(f"gf_{m}: both hands on the ball", max(off) < 0.36, f"wrists {off[0]:.2f} and {off[1]:.2f} m from it")
     if m == "block_kick":
         continue
-    if m.endswith("_goal"):     # one hand to it, up in the air, and the other well away
+    if m.endswith("_goal") or m in ("punch_high", "palm_down"):     # one hand to it, up in the air, and the other well away
         from sforge import rig
         met = ball[-1]
         world = rig.evaluate(min(rec["keys"], key=lambda k: abs(k[0] - at))[1]).world
@@ -140,6 +140,16 @@ for m, side in (("shoulder_in", 1), ("shoulder_taken", 1)):      # x is to his l
           f"head {over[at]:.2f} m over, hand {out[near]:.2f} m out")
     if m == "shoulder_taken":
         check("gf_shoulder_taken: the other arm goes out", out[far] > 0.45, f"{out[far]:.2f} m")
+ws = [rig.evaluate(k[1]).world for k in record("stop_turn")["keys"]]
+hips = [float(w["hips"][1, 3]) for w in ws]
+low = hips.index(min(hips))
+check("gf_stop_turn: he sits down into it and comes up again", hips[low] < 0.84 * hips[0] and hips[-1] > 0.93 * hips[0], f"hips {hips[0]:.2f}, {hips[low]:.2f}, {hips[-1]:.2f} m")
+way = [np.arctan2(float(w["hips"][0, 2]), float(w["hips"][2, 2])) for w in (ws[0], ws[-1])]
+check("gf_stop_turn: and is facing back the other way", 1.5 < abs(float(np.arctan2(np.sin(way[1] - way[0]), np.cos(way[1] - way[0])))) < 2.4, f"{abs(np.degrees(way[1] - way[0])):.0f} degrees")
+ws = [rig.evaluate(k[1]).world for k in record("push_off")["keys"]]
+out = [float(w["hand_L"][0, 3] - w["hips"][0, 3]) for w in ws]
+check("gf_push_off: the left hand goes out to him and back, and the right stays in", max(out) > 0.55 and out[-1] < 0.40 and max(abs(float(w["hand_R"][0, 3] - w["hips"][0, 3])) for w in ws) < 0.42,
+      f"{max(out):.2f} m out")
 shield, behind = record("shield_ball"), record("shield_behind")
 check("the man over the ball and the man at his back are on one clock", shield["duration"] == behind["duration"] and shield["loop"] and behind["loop"])
 notes = json.load(open(os.path.join(SRC, "moves.json"), encoding="utf-8"))

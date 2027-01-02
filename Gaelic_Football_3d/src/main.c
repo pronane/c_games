@@ -414,6 +414,7 @@ static char onlineStatus[160] = "Press H to host, Q for quick match, or J to joi
 static float p2Charge = -1.0f;
 static int p2ChargeLow = 0;
 static float p2L2Hold = 0.0f;
+static float p2BallL2 = 0.0f;
 static int p2MvSel = -1;
 static Vector2 p2MvSmooth = { 0, 0 };
 static float p2SprintRamp = 0.0f;
@@ -567,6 +568,7 @@ static float charge = -1.0f;
 static int chargeLow = 0;
 static float shotCurve = 0;      /* right stick while a kick is held: hook / screw */
 static float l2Hold = 0;         /* short tap = tackle, hold = jockey */
+static float ballL2 = 0;         /* and with the ball: short tap = push him off, hold = shield; <0 once it is spoken for */
 static int lockReceiver = -1;    /* late pass-receiver lock until the contact frame */
 static int paused = 0;
 static float clockT = 0.0f;
@@ -2564,6 +2566,12 @@ static float carrierFendTarget(const AnimState *s, float *outSide)
     pi = idx % GAME_TEAM_SIZE;
     if (game.ball_team != team || game.ball_player != pi) return 0.0f;
     p = &game.players[team][pi];
+    if (p->stop_time > 0.0f) return 0.0f;           /* both hands on it */
+    if (p->push_time > 0.0f && p->push_with) {      /* the near hand goes to him, the ball into the other arm */
+        const GamePlayer *o = &game.players[1 - team][p->push_with - 1];
+        if (outSide) *outSide = (o->x - p->x) * cosf(s->bodyYaw) - (o->z - p->z) * sinf(s->bodyYaw) >= 0.0f ? 1.0f : -1.0f;
+        return 1.0f;
+    }
     if (p->shoulder_time > 0.0f) return 0.0f;       /* shoulder to shoulder: the arm is in, not out */
     target = fmaxf(s->shieldWeight, s->contactWeight);
     if (p->shielding) target = fmaxf(target, 1.0f);
@@ -2633,6 +2641,22 @@ static float cradleWeight(const AnimState *s)
     if (u < 0.50f) return 0.0f;
     return Clamp((u - 0.50f) / 0.50f, 0.0f, 1.0f);
 }
+/* Pulling up dead and turning back with a man at his shoulder (carry_stop() in game.c): how deep in it he is. */
+static float stopAt(const AnimState *s)
+{
+    int idx = (int)(s - as);
+    return idx < 0 || idx >= 2 * GAME_TEAM_SIZE ? 0.0f : fmaxf(game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].stop_time, 0.0f);
+}
+static float stopShare(const AnimState *s)
+{
+    float t = stopAt(s);
+    return am_smoothstep((t - 0.04f) / 0.14f) * (1.0f - am_smoothstep((t - 0.74f) / 0.24f));
+}
+static float stopSink(const AnimState *s)
+{
+    float t = stopAt(s);
+    return am_smoothstep((t - 0.10f) / 0.30f) * (1.0f - am_smoothstep((t - 0.66f) / 0.32f));
+}
 /* Offset is used only by offline experiments; gameplay passes zero. */
 static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOffset)
 {
@@ -2677,6 +2701,8 @@ static void cradleBallWithSprintOffset(AnimState *s, int clip, Vector3 sprintOff
             }
         }
     }
+    ball.y -= 0.17f * stopSink(s);      /* he comes round and up with it low */
+    ball.z += 0.05f * stopSink(s);
     curl = (Vector3){ ball.x, ball.y + 0.05f, ball.z + 0.03f };
     {
         Vector3 fL, fR;
@@ -2981,7 +3007,7 @@ static int legBusy(const AnimState *s)
     int idx = (int)(s - as), act;
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE) return 0;
     act = game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].action;
-    return act == GAME_ACT_KICK || act == GAME_ACT_FREE_KICK || act == GAME_ACT_KICKOUT ||
+    return stopShare(s) > 0.0f || act == GAME_ACT_KICK || act == GAME_ACT_FREE_KICK || act == GAME_ACT_KICKOUT ||
            act == GAME_ACT_GROUND_KICK || act == GAME_ACT_SOLO || act == GAME_ACT_PICKUP ||
            act == GAME_ACT_DIVE || act == GAME_ACT_FALL || act == GAME_ACT_TRIP || act == GAME_ACT_HOOK;
 }
@@ -3974,9 +4000,12 @@ static void moveHand(Transform *pose, int upper, int lower, int hand, Vector3 to
 static void palmIt(AnimState *s, const GamePlayer *p, int team, Vector3 ball)
 {
     const int upper[2] = { boneArmUL, boneArmUR }, lower[2] = { boneArmLL, boneArmLR }, hand[2] = { boneHandL, boneHandR };
-    float hit = p->palm_time > 0.0f ? GAME_PALM_FOLLOWS - p->palm_time : -1.0f, left = fmaxf(s->leapPeak - s->leapT, 0.0f), w, arm, len, dl;
+    int away = p->up_for || p->punch_time > 0.0f;       /* out of a crowd, not at goal */
+    float follows = away ? GAME_PUNCH_FOLLOWS : GAME_PALM_FOLLOWS, after = 0.0f;
+    float hit = away ? (p->punch_time > 0.0f ? GAME_PUNCH_FOLLOWS - p->punch_time : -1.0f) : p->palm_time > 0.0f ? GAME_PALM_FOLLOWS - p->palm_time : -1.0f, left = fmaxf(s->leapPeak - s->leapT, 0.0f), w, arm, len, dl;
     Vector3 goal = W(team == 0 ? GAME_PITCH_LENGTH : 0.0f, 0, GAME_PITCH_WIDTH * 0.5f), to, S, was, want, d;
-    int h, o, punch = game_punches((int)(s - as) % GAME_TEAM_SIZE);
+    int h, o, punch = away ? (p->punch_time > 0.0f ? !p->punch_down : p->up_for == 1) : game_punches((int)(s - as) % GAME_TEAM_SIZE);
+    if (away) goal = Vector3Add(W(s->lastX, 0, s->lastZ), (Vector3){ p->punch_x, 0, p->punch_z });
     to = Vector3RotateByAxisAngle(Vector3Subtract(goal, W(s->lastX, 0, s->lastZ)), (Vector3){ 0, 1, 0 }, -s->bodyYaw);
     dl = fmaxf(sqrtf(to.x * to.x + to.z * to.z), 0.1f);
     to = (Vector3){ to.x / dl, 0, to.z / dl };
@@ -3991,9 +4020,14 @@ static void palmIt(AnimState *s, const GamePlayer *p, int team, Vector3 ball)
     h = s->palmRight; o = !h;
     if (boneSpine1 >= 0) {      /* back a little as he goes up, and his whole body over it as he brings it down */
         float fold = hit < 0.0f ? -0.16f * am_smoothstep((s->leapT - 0.05f) / 0.20f) * am_smoothstep(left / 0.12f + 0.25f)
-                                : (-0.03f + 0.36f * am_smoothstep(hit / 0.18f)) * (1.0f - am_smoothstep((hit - 0.20f) / (GAME_PALM_FOLLOWS - 0.20f)));
+                                : (-0.03f + 0.36f * am_smoothstep(hit / 0.18f)) * (away ? 0.45f : 1.0f) * (1.0f - am_smoothstep((hit - 0.20f) / (follows - 0.20f)));
         rotateSubtreeAboutBone(s->pose, boneSpine1, QuaternionFromAxisAngle((Vector3){ to.z, 0, -to.x }, fold));
         if (boneHead >= 0) rotateSubtreeAboutBone(s->pose, boneNeck >= 0 ? boneNeck : boneHead, QuaternionFromAxisAngle((Vector3){ to.z, 0, -to.x }, -0.5f * fold));
+    }
+    if (away) {     /* at full stretch the shoulder goes up with the arm (shouldersFollow() brings the collar up under it) */
+        float past = hit >= 0.0f ? hit : fmaxf(s->leapT - s->leapPeak - 0.02f, 0.0f);
+        float up = 0.115f * (1.0f - am_smoothstep((left - 0.03f) / 0.12f)) * (1.0f - am_smoothstep((past - 0.13f) / 0.20f));
+        for (int b = 0; b < MODEL_BONECOUNT(model); b++) if (b == upper[h] || boneUnder(b, upper[h])) s->pose[b].translation.y += up;
     }
     S = s->pose[upper[h]].translation;
     was = s->pose[hand[h]].translation;
@@ -4002,6 +4036,15 @@ static void palmIt(AnimState *s, const GamePlayer *p, int team, Vector3 ball)
         float cock = am_smoothstep(left / 0.20f), back = (punch ? 0.13f + 0.24f * cock : 0.07f + 0.20f * cock);       /* cocked, and coming through */
         w = am_smoothstep((s->leapT - 0.04f) / 0.16f);
         want = Vector3Add(ball, (Vector3){ -to.x * back, punch ? 0.02f - 0.20f * cock : 0.02f + 0.05f * cock, -to.z * back });
+        if (away) {
+            if (punch) {        /* cocked at his ear, then up at it from underneath */
+                float sx = h ? -1.0f : 1.0f;
+                Vector3 ear = Vector3Add(S, (Vector3){ sx * 0.20f, 0.16f, 0.10f });
+                want = Vector3Lerp(Vector3Add(ball, (Vector3){ -to.x * (BALL_R + 0.02f), -0.5f * BALL_R, -to.z * (BALL_R + 0.02f) }), ear, am_smoothstep((left - 0.03f) / 0.12f));
+            }
+            after = s->leapT - s->leapPeak - 0.02f;     /* somebody else got to it */
+            if (after > 0.0f) want = Vector3Add(S, Vector3Scale(Vector3Normalize((Vector3){ to.x * 0.30f + (h ? -0.12f : 0.12f), 1.0f, to.z * 0.30f + 0.10f }), arm * 0.965f));
+        }
     } else {
         float go = am_smoothstep(hit / 0.17f);
         if (s->palmT < 0.0f) {      /* he was as near to it as he would be */
@@ -4014,8 +4057,18 @@ static void palmIt(AnimState *s, const GamePlayer *p, int team, Vector3 ball)
             s->palmOff = Vector3RotateByAxisAngle((Vector3){ to.x * (BALL_R + (punch ? 0.06f : 0.03f)), punch ? 0.0f : 0.06f, to.z * (BALL_R + (punch ? 0.06f : 0.03f)) }, (Vector3){ 0, 1, 0 }, s->bodyYaw);
         }
         s->palmT = hit;
-        w = 1.0f - am_smoothstep((hit - 0.20f) / (GAME_PALM_FOLLOWS - 0.20f));
-        want = Vector3Add(s->palmFrom, (Vector3){ to.x * 0.42f * go, (punch ? -0.20f : -0.42f) * go, to.z * 0.42f * go });
+        w = 1.0f - am_smoothstep((hit - 0.20f) / (follows - 0.20f));
+        after = hit;
+        if (away && punch)      /* straight up through it, the way it is going */
+            want = Vector3Lerp(s->palmFrom, Vector3Add(S, Vector3Scale(Vector3Normalize((Vector3){ to.x * 0.34f + (h ? -0.10f : 0.10f), 1.0f, to.z * 0.34f + 0.05f }), arm * 0.965f)), am_smoothstep(hit / 0.07f));
+        else
+        want = Vector3Add(s->palmFrom, (Vector3){ to.x * 0.42f * go, (punch ? away ? 0.06f : -0.20f : -0.42f) * go, to.z * 0.42f * go });     /* up and away, or down */
+    }
+    if (away && after > 0.0f) {     /* and the arm comes down round the outside, never across his face */
+        float sx = h ? -1.0f : 1.0f, down = am_smoothstep((after - 0.13f) / 0.26f);
+        want = Vector3Lerp(want, Vector3Add(S, Vector3Scale(Vector3Normalize((Vector3){ sx * 0.60f, -0.62f, 0.50f }), arm * 0.84f)), down);
+        want.x += sx * 0.26f * sinf(PI * down);
+        w = 1.0f;
     }
     d = Vector3Subtract(want, S);
     len = Vector3Length(d);
@@ -4135,7 +4188,7 @@ static void leapBody(AnimState *s)
     {
         int team = idx / GAME_TEAM_SIZE, k = idx % GAME_TEAM_SIZE;
         const GamePlayer *p = &game.players[team][k];
-        if ((p->palm_time > 0.0f || game_palms(&game, team, k)) &&
+        if ((p->palm_time > 0.0f || p->punch_time > 0.0f || p->up_for || game_palms(&game, team, k)) &&
             boneArmUL >= 0 && boneArmUR >= 0 && boneArmLL >= 0 && boneArmLR >= 0 && boneHandL >= 0 && boneHandR >= 0) {
             Vector3 ball = Vector3RotateByAxisAngle(Vector3Subtract(W(game.ball.x, game.ball.height, game.ball.z), W(s->lastX, 0, s->lastZ)),
                                                     (Vector3){ 0, 1, 0 }, -s->bodyYaw);
@@ -4988,7 +5041,7 @@ static void blockKick(AnimState *s)
 /* His free hand on the man beside him, arm out straight, and then away as he drops the ball. */
 static void holdOff(AnimState *s)
 {
-    int idx = (int)(s - as), right, up, lo, ha;
+    int idx = (int)(s - as), right, up, lo, ha, pushing;
     const GamePlayer *p, *o;
     const AnimState *os;
     Vector3 to, shoulder, was, way, fingers, back;
@@ -4996,12 +5049,14 @@ static void holdOff(AnimState *s)
     float w, size = bodySize(s), arm;
     if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || !useMeshy) return;
     p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
-    if (p->action != GAME_ACT_KICK || !p->hand_off) return;
-    w = am_smoothstep(p->action_time / 0.08f) * (1.0f - am_smoothstep((p->action_time - 0.22f) / 0.16f));
+    pushing = p->push_time > 0.0f && p->push_with && p->action != GAME_ACT_KICK;
+    if (!pushing && (p->action != GAME_ACT_KICK || !p->hand_off)) return;
+    w = pushing ? am_smoothstep(p->push_time / 0.12f) * (1.0f - am_smoothstep((p->push_time - 0.28f) / (GAME_PUSH_LASTS - 0.28f))) :
+        am_smoothstep(p->action_time / 0.08f) * (1.0f - am_smoothstep((p->action_time - 0.22f) / 0.16f));
     if (w <= 0.0f) return;
-    o = &game.players[1 - idx / GAME_TEAM_SIZE][p->hand_off - 1];
-    os = &as[(1 - idx / GAME_TEAM_SIZE) * GAME_TEAM_SIZE + p->hand_off - 1];
-    right = game_left_footed(idx % GAME_TEAM_SIZE);         /* the hand on the side of his standing foot */
+    o = &game.players[1 - idx / GAME_TEAM_SIZE][(pushing ? p->push_with : p->hand_off) - 1];
+    os = &as[(1 - idx / GAME_TEAM_SIZE) * GAME_TEAM_SIZE + (pushing ? p->push_with : p->hand_off) - 1];
+    right = pushing ? (o->x - p->x) * cosf(s->bodyYaw) - (o->z - p->z) * sinf(s->bodyYaw) < 0.0f : game_left_footed(idx % GAME_TEAM_SIZE);         /* the near hand; or the one on the side of his standing foot */
     up = right ? boneArmUR : boneArmUL; lo = right ? boneArmLR : boneArmLL; ha = right ? boneHandR : boneHandL;
     to = Vector3Subtract(W(o->x + os->freeX, 1.26f, o->z + os->freeZ), W(p->x + s->freeX, 0, p->z + s->freeZ));
     to = Vector3Scale(Vector3RotateByAxisAngle(to, (Vector3){ 0, 1, 0 }, -s->bodyYaw), 1.0f / size);
@@ -5317,6 +5372,36 @@ static void nearHand(AnimState *s, float dt)
         putHand(s, side, to, fingers, back, (Vector3){ sx * 0.70f, -0.55f, -0.35f }, w);
     }
 }
+/* The far foot goes down out in front and stops him, the near one comes in under him, his hips drop between them, and he
+ * pushes off the far foot the other way. Both boots stay where they land. */
+static void stopBody(AnimState *s)
+{
+    int idx = (int)(s - as);
+    const GamePlayer *p;
+    float t = stopAt(s), w = stopShare(s), sink = stopSink(s), size = bodySize(s), turned, px, pz, back;
+    if (w <= 0.0f || !useMeshy || bonePelvis < 0 || boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 || boneFootL < 0 || boneFootR < 0) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (hypotf(p->stop_at_x - s->lastX, p->stop_at_z - s->lastZ) > 2.2f) return;        /* he has been put somewhere else */
+    px = -p->stop_in_z; pz = p->stop_in_x;                                  /* across the way he was running, */
+    if (px * p->stop_out_x + pz * p->stop_out_z < 0.0f) { px = -px; pz = -pz; }     /* on the side he will go */
+    turned = wrapAngle(atan2f(p->stop_out_x, p->stop_out_z) - atan2f(p->stop_in_x, p->stop_in_z));
+    squareUp(s, 0.90f - 0.25f * sink, w);
+    back = am_smoothstep((t - 0.06f) / 0.12f) * (1.0f - am_smoothstep((t - 0.24f) / 0.16f));
+    for (int k = 0; k < 2; k++) {
+        int left = (turned > 0.0f) == (k == 1);      /* k = 0 is the far foot: his right when he turns to his left */
+        float lands = k ? 0.38f : 0.20f, lifts = k ? 0.20f : 0.04f, u = am_smoothstep((t - lifts) / (lands - lifts));
+        float ahead = k ? -0.13f : 0.27f, wide = k ? 0.19f : -0.19f;
+        float fx = p->stop_at_x + p->stop_in_x * ahead + px * wide, fz = p->stop_at_z + p->stop_in_z * ahead + pz * wide;
+        float round = turned * (k ? 0.15f + 0.85f * am_smoothstep((t - 0.40f) / 0.26f) : 0.30f + 0.55f * am_smoothstep((t - 0.46f) / 0.26f));
+        float head = atan2f(p->stop_in_x, p->stop_in_z) + round - s->bodyYaw;
+        Vector3 to = Vector3RotateByAxisAngle((Vector3){ fx - s->lastX, 0.0f, fz - s->lastZ }, (Vector3){ 0, 1, 0 }, -s->bodyYaw);
+        to = Vector3Scale(to, 1.0f / size);
+        to.y = 0.095f + 0.10f * sinf(PI * u) * (1.0f - u);
+        moveFoot(s, left, to, -0.22f * (1.0f - u), wrapAngle(head), left ? 0.22f : -0.22f, 0.0f, NULL, u * w);
+    }
+    uprightBody(s, 0.05f - 0.16f * back + 0.42f * sink, (turned > 0.0f ? -1.0f : 1.0f) * 0.12f * sink, 0.25f * turned * sink * (1.0f - am_smoothstep((t - 0.50f) / 0.24f)), 0.10f, w);
+    s->gaitWeight *= 1.0f - w;
+}
 static void poseCharacter(AnimState *s, int clip, float t, float dt)
 {
 #if RAYLIB_VERSION_MAJOR >= 6
@@ -5385,6 +5470,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     applyContactAndShieldPose(s, dt);
     assistJogArms(s, clip);
     relaxJogHands(s, clip, dt);
+    stopBody(s);
     cradleBall(s, clip);
     strikeHandpass(s);
     clearHandpassFingers(s);
@@ -5636,13 +5722,15 @@ static Vector3 touchedBall(Vector3 at)
             Vector3 palms = Vector3Add(W(p->x + s->freeX, 0, p->z + s->freeZ), Vector3RotateByAxisAngle(Vector3Scale(s->saveBall, bodySize(s)), (Vector3){ 0, 1, 0 }, s->bodyYaw));
             return Vector3Lerp(palms, at, am_smoothstep((s->saveT - TOUCH_STAYS) / TOUCH_GOES));
         }
-        if (s->palmOn && s->palmT < 0.0f && s->poseValid && s->leapT > 0.20f && game_palms(&game, i / GAME_TEAM_SIZE, i % GAME_TEAM_SIZE)) {     /* the last of its way is on to his palm */
+        if (s->palmOn && s->palmT < 0.0f && s->poseValid && s->leapT > 0.20f &&
+            (game_palms(&game, i / GAME_TEAM_SIZE, i % GAME_TEAM_SIZE) || game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE].up_for)) {     /* the last of its way is on to his palm */
             const GamePlayer *p = &game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
             Vector3 palm = boneWorld(s, s->palmRight ? boneHandR : boneHandL, p->x, p->z, s->bodyYaw);
             float d = Vector3Distance(palm, at);
             if (d < 1.7f) return Vector3Lerp(at, palm, 0.45f * am_smoothstep((1.7f - d) / 1.3f));
         }
-        if (s->palmOn && s->palmT >= 0.0f && s->palmT < PALM_STAYS + PALM_GOES && s->poseValid && game.event == GAME_EVENT_PALMED) {     /* it goes with his hand, which is going its way */
+        if (s->palmOn && s->palmT >= 0.0f && s->palmT < PALM_STAYS + PALM_GOES && s->poseValid &&
+            (game.event == GAME_EVENT_PALMED || game.event == GAME_EVENT_PUNCHED || game.event == GAME_EVENT_PALMED_DOWN)) {     /* it goes with his hand, which is going its way */
             const GamePlayer *p = &game.players[i / GAME_TEAM_SIZE][i % GAME_TEAM_SIZE];
             Vector3 palm = Vector3Add(boneWorld(s, s->palmRight ? boneHandR : boneHandL, p->x, p->z, s->bodyYaw), s->palmOff);
             return Vector3Lerp(palm, at, am_smoothstep((s->palmT - PALM_STAYS) / PALM_GOES));
@@ -6650,13 +6738,21 @@ static GameInput readInput(float dt)
             else if (rawLen > 0.3f) { in.move_x = raw.x / rawLen * ml; in.move_z = raw.y / rawLen * ml; }
         }
         in.solo = IsKeyPressed(KEY_R);
-        in.bounce = IsKeyPressed(KEY_B);
-        if (padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {     /* B: legal one of bounce / solo */
+        in.bounce = IsKeyPressed(KEY_B) && !ctrlHeld;
+        /* L2 with the ball: a tap is the free hand to the man beside him, a hold shields it. L2 + B stops dead and turns back. */
+        in.stop_turn = (l2 && padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) || (ctrlHeld && IsKeyPressed(KEY_B));
+        if (in.stop_turn) { in.shield = 0; ballL2 = -1.0f; }
+        if (l2) { if (ballL2 >= 0.0f) ballL2 += dt; }
+        else { in.push_off = ballL2 > 0.0f && ballL2 < 0.18f; ballL2 = 0.0f; }
+        if (l2 && ballL2 >= 0.0f && ballL2 < 0.14f && !ctrlHeld) in.shield = 0;
+        in.push_off = in.push_off || IsKeyPressed(KEY_I);
+        if (padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT) && !in.stop_turn) {     /* B: legal one of bounce / solo */
             if (game.restart_pending) in.solo = 1;
             else if (!game.last_was_bounce) in.bounce = 1; else in.solo = 1;
         }
     } else {
         charge = -1;
+        ballL2 = l2 ? -1.0f : 0.0f;
         /* L2: a tap is the tackle, a hold is the jockey. B (without the ball) is the tackle too. */
         if (l2) l2Hold += dt;
         else {
@@ -6668,6 +6764,11 @@ static GameInput readInput(float dt)
         in.tackle = in.tackle || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_K) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
         in.pickup = in.pickup || IsKeyDown(KEY_E) || IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_F) || padDown(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
         in.high_field = in.high_field || IsKeyPressed(KEY_J) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_LEFT);
+        /* a high ball in a crowd: B puts a fist to it the way the stick points, A palms it down to a man in space */
+        if (game.ball_team < 0 && game.ball.in_flight && game.ball.height > 1.6f) {
+            if (IsKeyPressed(KEY_K) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) in.punch = 1;
+            else if (me->jump_time > 0.0f && (IsKeyPressed(KEY_E) || padPressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN))) in.punch = 2;
+        }
         /* special move: H, or L2 + Y on the pad (deliberately a two-button combo) */
         in.special = IsKeyPressed(KEY_H) || (l2 && yPress);
         if (in.special) { in.tackle = 0; in.jockey = 0; }
@@ -6764,11 +6865,17 @@ static GameInput readInputP2(float dt)
             in.kick = 1; in.power = 1.0f; p2Charge = -1.0f;
         }
         in.handpass = IsKeyPressed(KEY_COMMA) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
-        if (IsKeyPressed(KEY_APOSTROPHE) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
+        in.stop_turn = (l2 && padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) || (IsKeyDown(KEY_RIGHT_CONTROL) && IsKeyPressed(KEY_APOSTROPHE));
+        if (in.stop_turn) p2BallL2 = -1.0f;
+        if (l2) { if (p2BallL2 >= 0.0f) p2BallL2 += dt; }
+        else { in.push_off = p2BallL2 > 0.0f && p2BallL2 < 0.18f; p2BallL2 = 0.0f; }
+        in.push_off = in.push_off || IsKeyPressed(KEY_RIGHT_ALT);
+        if (!in.stop_turn && (IsKeyPressed(KEY_APOSTROPHE) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) {
             if (!game.last_was_bounce) in.bounce = 1; else in.solo = 1;
         }
     } else {
         p2Charge = -1.0f;
+        p2BallL2 = l2 ? -1.0f : 0.0f;
         if (l2) p2L2Hold += dt;
         else { if (p2L2Hold > 0.0f && p2L2Hold < 0.18f) in.tackle = 1; p2L2Hold = 0.0f; }
         in.jockey = (l2 && p2L2Hold >= 0.16f) || IsKeyDown(KEY_RIGHT_CONTROL);
@@ -6777,6 +6884,10 @@ static GameInput readInputP2(float dt)
                     padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
         in.pickup = IsKeyDown(KEY_COMMA) || IsKeyDown(KEY_SLASH) || padSlotDown(1, GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
         in.high_field = IsKeyPressed(KEY_SEMICOLON) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_LEFT);
+        if (game.ball_team < 0 && game.ball.in_flight && game.ball.height > 1.6f) {
+            if (IsKeyPressed(KEY_APOSTROPHE) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) in.punch = 1;
+            else if (me->jump_time > 0.0f && (IsKeyPressed(KEY_COMMA) || padSlotPressed(1, GAMEPAD_BUTTON_RIGHT_FACE_DOWN))) in.punch = 2;
+        }
     }
     if (p2Charge < 0 && (IsKeyPressed(KEY_O) || IsKeyPressed(KEY_BACKSLASH) || padSlotPressed(1, GAMEPAD_BUTTON_LEFT_TRIGGER_1)))
         manualSwitchTeam(1);
@@ -6815,7 +6926,6 @@ static uint16_t readOnlineLocalInputMask(int *outSwitch)
 
 static void unpackOnlineMask(uint16_t bits, int team, GameInput *outIn, int *outSwitch)
 {
-    (void)team;
     memset(outIn, 0, sizeof *outIn);
     int kickLong = 0;
     gaa_net_unpack_fields(bits, &outIn->move_x, &outIn->move_z, &outIn->power,
@@ -6823,6 +6933,16 @@ static void unpackOnlineMask(uint16_t bits, int team, GameInput *outIn, int *out
                           &kickLong, &outIn->solo, &outIn->pickup, &outIn->tackle,
                           &outIn->jockey, outSwitch, &outIn->high_field, &outIn->special);
     if (kickLong) outIn->kick = 1;
+    {
+        const int me = team == 0 ? game.selected_player : game.team_selected[1];
+        const int has = game.ball_team == team && game.ball_player == me;
+        if (has && outIn->jockey && outIn->solo) { outIn->stop_turn = 1; outIn->solo = 0; }        /* L2 + B */
+        else if (has && outIn->tackle && !outIn->solo) outIn->push_off = 1;      /* K: B sends both bits */
+        if (!has && game.ball_team < 0 && game.ball.in_flight && game.ball.height > 1.6f) {
+            if (outIn->tackle) outIn->punch = 1;
+            else if (outIn->pickup && game.players[team][me].jump_time > 0.0f) outIn->punch = 2;
+        }
+    }
     if (outIn->solo && !game.last_was_bounce) { outIn->bounce = 1; outIn->solo = 0; }
 }
 
@@ -7447,14 +7567,15 @@ static void drawControls(int sw, int sh)
     /* mapping lists */
     const char *padLines[] = {
         "PAD", "A  hand pass  |  no ball: pick up", "B  solo / bounce (legal one)", "X  kick - hold for power", "    no ball: jump / high catch",
-        "Y  shoot at the posts", "R2 power kick / 2-point try", "L2 hold jockey, tap tackle", "B no ball: tackle", "L2+Y hook/head hit = RED", "L1 switch   R1 sprint",
+        "Y  shoot at the posts", "R2 power kick / 2-point try", "L2 hold jockey, tap tackle", "B no ball: tackle / shoulder", "L2+Y hook/head hit = RED", "L1 switch   R1 sprint",
+        "L2 tap with ball: push him off", "L2+B with ball: stop and turn", "B high ball: punch (stick aims)", "A high ball: palm it down",
         "R stick camera, R3 reset", "Start pause   Back this screen", "D-pad cameras / menus" };
-    for (int i = 0; i < 14; i++) DrawText(padLines[i], x + 490, y + 110 + i * 19, i == 0 ? 18 : 15, i == 0 ? GOLD : RAYWHITE);
+    for (int i = 0; i < 18; i++) DrawText(padLines[i], x + 490, y + 110 + i * 19, i == 0 ? 18 : 15, i == 0 ? GOLD : RAYWHITE);
     const char *keys[] = {
         "KEYBOARD", "WASD / arrows  move", "Shift  sprint", "Space (hold)  kick / tackle", "F  low / ground shot", "G  shoot at goal",
-        "L  power kick", "E  hand pass / pick up", "R / B  solo / bounce", "J  jump to field", "H  hook (RED!)", "Q / Tab  switch player",
+        "L  power kick", "E  hand pass / pick up", "R / B  solo / bounce", "I  push him off   Ctrl+B  stop and turn", "J  jump   K  punch   E  palm down", "H  hook (RED!)", "Q / Tab  switch player",
         "C, 1-6  cameras", "Z / X, V  orbit, reset", "T  auto-solo on step 4 (starts off)", "P  pause   F2 quality", "F3  FPS / profiler" };
-    for (int i = 0; i < 17; i++) DrawText(keys[i], x + 760, y + 110 + i * 19, i == 0 ? 18 : 15, i == 0 ? GOLD : RAYWHITE);
+    for (int i = 0; i < 18; i++) DrawText(keys[i], x + 760, y + 110 + i * 19, i == 0 ? 18 : 15, i == 0 ? GOLD : RAYWHITE);
     DrawText("Press F1 / Back / Esc to close", x + w - 300, y + h - 26, 16, GRAY);
 }
 
@@ -8274,10 +8395,10 @@ static void drawHUD(int sw, int sh)
     }
     if (hudLegendT > 0.0f && !broadcastDemoMode) {
         if (padId >= 0)
-            DrawText("PAD: A pass/pickup  B solo/tackle  X kick  L2+X chip  L1+pass 1-2  L2 shield/jockey  F5 pass-assist  F6 replay",
+            DrawText("PAD: A pass/pickup  B solo/tackle  X kick  L2+X chip  L1+pass 1-2  L2 shield/jockey, tap push off  L2+B stop-turn  High ball: B punch A palm  F5 pass-assist  F6 replay",
                      10, sh - 22, 15, RAYWHITE);
         else
-            DrawText("WASD move  Shift sprint  Ctrl shield/jockey/1-2  SPACE/F/Alt+SPACE kick/low/chip  E pass  R/B solo/bounce  F5 assist  F6 replay  F1 help",
+            DrawText("WASD move  Shift sprint  Ctrl shield/jockey/1-2  SPACE/F/Alt+SPACE kick/low/chip  E pass  R/B solo/bounce  I push off  Ctrl+B stop-turn  High ball: K punch E palm  F5 assist  F6 replay  F1 help",
                      10, sh - 22, 15, RAYWHITE);
     }
 }
@@ -8873,6 +8994,8 @@ static void onGameEvent(GameEvent ev)
     case GAME_EVENT_MARK_EXPIRED: commentarySay(ev, "Fifteen seconds gone on the mark - free to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_SQUARE_BALL: commentarySay(ev, "Square ball - attacker inside the small rectangle, free out to %s.", T); sfxPlay(SND_WHISTLE, 0.8f); break;
     case GAME_EVENT_TOO_CLOSE: commentarySay(ev, "He never went back from it! The free is brought forward fifty metres."); sfxPlay(SND_WHISTLE_DOUBLE, 0.8f); sfxPlay(SND_OOH, 0.6f); break;
+    case GAME_EVENT_PUNCHED: commentarySay(ev, "No room to catch it, so he puts a fist to it!"); sfxPlay(SND_THUD, 0.5f); break;
+    case GAME_EVENT_PALMED_DOWN: commentarySay(ev, "Palmed down, and there's a man there for it!"); sfxPlay(SND_OOH, 0.4f); break;
     case GAME_EVENT_PALMED: commentarySay(ev, game_punches(game.last_release_player) ? "Up he goes, and punches it at goal!" : "Up he goes, and palms it at goal!"); sfxPlay(SND_OOH, 0.6f); break;
     case GAME_EVENT_KICK_BLOCKED: if (game.too_close_call > 0.0f) { commentarySay(ev, "Straight into the man in front of him!"); break; }
         commentarySay(ev, "Blocked! Brilliant defending from %s, down on the boot.", T); sfxPlay(SND_CHEER, 0.7f); break;
