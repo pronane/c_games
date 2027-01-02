@@ -224,6 +224,8 @@ typedef struct GamePlayer {
     int hand_off;           /* GAME_ACT_KICK: the opponent, counted from 1, he is holding off with his free hand */
     int shoulder_with;      /* shoulder to shoulder with this opponent, counted from 1 */
     int shoulder_due;       /* he is the one going in, and it has not landed */
+    int shoulder_end;       /* ShoulderEnd, counted from 1: how it will finish, once they have pushed */
+    float shoulder_press;   /* s they are still pushing */
     float shoulder_time;    /* s left of it; <0 until he can go in with another */
     float held_time;        /* s a carrier is still held up by the men round him */
     float shove_x, shove_z; /* m/s a contest is still pushing him, dying away */

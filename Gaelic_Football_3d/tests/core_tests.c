@@ -2572,7 +2572,7 @@ static void test_shoulder_to_shoulder_for_a_loose_ball(void)
         g.ball.x = 71.0f; g.ball.z = 43.0f; g.ball.height = 0.12f; g.ball.velocity_x = 2.0f; g.ball.velocity_y = g.ball.velocity_z = 0.0f;
         for (t = 0; t < 70 && g.ball_team < 0; ++t) {
             GameInput in = { 0 };
-            int fouls = g.fouls, due = a->shoulder_due || b->shoulder_due;
+            int fouls = g.fouls, due = a->shoulder_due || b->shoulder_due, pushing = a->shoulder_end || b->shoulder_end;
             in.move_x = 1.0f; in.tackle = by_hand && t == 0;
             game_update_two(&g, by_hand ? &in : NULL, NULL, 1.0f / 60.0f);
             assert(g.fouls == fouls && !g.restart_pending);
@@ -2580,9 +2580,10 @@ static void test_shoulder_to_shoulder_for_a_loose_ball(void)
             if (due && !a->shoulder_due && !b->shoulder_due && a->shoulder_time > 0.0f) {
                 float gap = hypotf(a->x - b->x, a->z - b->z);
                 met++;
-                assert(gap > 0.50f && gap < 0.80f);
-                gave[(a->stumble_time > 0.0f) + (b->stumble_time > 0.0f)]++;
+                assert(gap > 0.45f && gap < 0.80f);
             }
+            if (pushing && (a->shoulder_end || b->shoulder_end)) assert(hypotf(a->x - b->x, a->z - b->z) < 0.70f);      /* they stay on each other */
+            if (pushing && !a->shoulder_end && !b->shoulder_end) gave[(a->stumble_time > 0.0f) + (b->stumble_time > 0.0f)]++;
         }
     }
     printf("shoulders for a loose ball: %d went in, %d met, %d on the button; nobody gave %d, one %d, both %d\n", went, met, pressed, gave[0], gave[1], gave[2]);
