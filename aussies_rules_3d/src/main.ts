@@ -721,6 +721,42 @@ class Game {
     this.redrawScoreboards();
   }
 
+  private sampleMotionProbe(sim: MatchSim, views: Map<number, PlayerView>, dt: number, tick: number): void {
+    for (const player of sim.state.players) {
+      if (player.onBench) {
+        this.motionProbe.resetPlayer(player.id);
+        continue;
+      }
+      const view = views.get(player.id);
+      if (!view) {
+        this.motionProbe.resetPlayer(player.id);
+        continue;
+      }
+      view.root.updateMatrixWorld(true);
+      const forward = new THREE.Vector3(...MODEL_FORWARD).applyQuaternion(view.root.getWorldQuaternion(new THREE.Quaternion()));
+      const feet = (['foot_l', 'foot_r'] as const).flatMap((name, i) => {
+        const bone = view.root.getObjectByName(name);
+        if (!bone) return [];
+        const p = bone.getWorldPosition(new THREE.Vector3());
+        const contact = i === 0 ? view.motion?.footPlantedLeft : view.motion?.footPlantedRight;
+        return [{
+          side: i === 0 ? 'left' as const : 'right' as const,
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          contact: !!contact,
+        }];
+      });
+      const root = view.root.getWorldPosition(new THREE.Vector3());
+      this.motionProbe.observe(player.id, { x: player.vx, z: player.vz }, forward, feet, dt, {
+        root: { x: root.x, y: root.y, z: root.z },
+        tick,
+        phase: sim.state.phase,
+        clipId: view.motion?.state.currentClipId || null,
+      });
+    }
+  }
+
   /**
    * #1030 deterministic AI-vs-AI match recording bridge (`window.__matchRecording`).
    * Installed ONLY when URL has ab=1&recordMatch=1 (the driver also passes drive=manual so RAF is idle).
@@ -762,6 +798,7 @@ class Game {
       const st = sim.state;
       const b = st.ball;
       syncPlayerViews(views, st, frameDt, false, -1, false, undefined, undefined, host.world.camera, LOD_DISTANCES[host.lodQuality]);
+      host.sampleMotionProbe(sim, views, frameDt, active?.simTicks ?? 0);
       host.watched.drawBall(host.ballMesh, host.ballReadability, st, views, frameDt);
       host.officials?.draw(frameDt, host.ballMesh, host.world.camera, LOD_DISTANCES[host.lodQuality]);
       const drawn = host.ballMesh.position;
@@ -804,6 +841,7 @@ class Game {
         host.views.clear();
         host.sim = null;
         host.demoSim = null;
+        host.motionProbe = new MotionProbe();
         host.phase = 'menu';
         // Menus stay hidden; TV scorebar + radar HUD are shown inside the unedited MP4.
         document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
@@ -944,6 +982,7 @@ class Game {
               playerExcluded: !!rig.playerExcluded,
             },
             view: host.broadcast.view,
+            motion: host.motionProbe.snapshot(),
           }));
         }
         return {
@@ -973,6 +1012,7 @@ class Game {
           onFieldCount: onField, phase: st.phase, phaseScoreHome: st.scores[0], phaseScoreAway: st.scores[1],
           quarterSecondsSetting: st.settings.quarterSeconds,
           teams: [host.teamsForDemo().home.name, host.teamsForDemo().away.name],
+          motionProbe: host.motionProbe.snapshot(),
           renderer: a.rendererStr, mode: a.mode, traceHashScopeNote: TRACE_HASH_SCOPE_NOTE,
         };
       },
@@ -1733,22 +1773,7 @@ class Game {
       this.accum,
     );
     if (timing) timing.pose = performance.now() - poseStart;
-    if (AB_MATCH && controlled) {
-      const view = this.views.get(controlled.id);
-      if (view) {
-        view.root.updateMatrixWorld(true);
-        const forward = new THREE.Vector3(...MODEL_FORWARD).applyQuaternion(view.root.getWorldQuaternion(new THREE.Quaternion()));
-        const feet = ['foot_l', 'foot_r'].map((name, i) => {
-          const bone = view.root.getObjectByName(name);
-          if (!bone) return null;
-          const p = bone.getWorldPosition(new THREE.Vector3());
-          const contact = i === 0 ? view.motion?.footPlantedLeft : view.motion?.footPlantedRight;
-          return { x: p.x, y: p.y, z: p.z, contact: !!contact };
-        });
-        this.motionProbe.observe(controlled.id, { x: controlled.vx, z: controlled.vz }, forward,
-          feet.filter((f): f is NonNullable<typeof f> => f !== null), dt);
-      }
-    }
+    if (AB_MATCH) this.sampleMotionProbe(sim, this.views, dt, this.captureTick);
     this.updateOffscreenArrow(controlled);
     const kickTo = carrierIsHuman && controlled ? sim.state.players.find((p) => p.id === sim.kickTargetId) ?? null : null;
     this.updateOffscreenArrow(kickTo, 'offtarget',
