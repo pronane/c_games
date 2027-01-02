@@ -250,7 +250,7 @@ typedef struct {
     float markShift;            /* how far he has moved over to stand beside a dead ball */
     float saveW, saveHold;      /* a goalkeeper going for a shot: how far into it, and s to stay there */
     float turnSide;             /* which way round he last turned to the ball */
-    float lookYaw, lookPitch;   /* how far his head is turned to the ball */
+    float lookYaw, lookPitch, lookUp;   /* how far his head is turned to the ball */
     float saveY, saveZ;         /* where it will cross him: height, and z on the pitch */
     float runPhase;
     float gait;                    /* running cycle, 0..1, left foot lands at 0 (#1045) */
@@ -1831,6 +1831,37 @@ static void watchBall(AnimState *s, float dt)
         QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, s->lookYaw), QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, -s->lookPitch)),
         s->pose[boneHead].rotation));
 }
+/* Once he has struck it his head comes up to see where it went. The turn above is added to a head that the swing has bent
+ * over and wrung round, so he used to finish with his eyes on the grass. */
+#define LOOK_UP_MOST 1.5f        /* radians, out of the bend and the twist together */
+static void followStrike(AnimState *s, float dt)
+{
+    int idx = (int)(s - as);
+    const GamePlayer *p;
+    float after, far;
+    Vector3 to;
+    Quaternion was, aim;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || boneHead < 0 || clipIdx[C_IDLE] < 0) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    after = p->action_time - game_action_contact(p->action);
+    if ((strikeFromHand(p->action) || p->action == GAME_ACT_FREE_KICK) && !p->off && after > 0.0f)
+        s->lookUp = fminf(s->lookUp + dt / 0.24f, 1.0f);
+    else s->lookUp = fmaxf(s->lookUp - dt / 0.24f, 0.0f);
+    if (s->lookUp <= 0.0f) return;
+    to = Vector3Subtract(ballDrawPos, boneWorld(s, boneHead, p->x, p->z, poseYaw(s, p)));
+    if (to.x * to.x + to.z * to.z < 4.0f) return;
+    to = Vector3RotateByAxisAngle(to, (Vector3){ 0, 1, 0 }, -poseYaw(s, p));
+    to.y = Clamp(to.y / sqrtf(to.x * to.x + to.z * to.z), -0.25f, 0.6f);
+    /* level, not just pointed at it: the shortest way round from a bent neck leaves the head lying on its side */
+    aim = QuaternionMultiply(QuaternionMultiply(QuaternionFromAxisAngle((Vector3){ 0, 1, 0 }, atan2f(to.x, to.z)),
+                                                QuaternionFromAxisAngle((Vector3){ 1, 0, 0 }, -atanf(to.y))),
+                             clipPose(C_IDLE, 0.0f)[boneHead].rotation);   /* standing at ease he looks the way he faces */
+    was = s->pose[boneHead].rotation;
+    far = 2.0f * acosf(Clamp(fabsf(was.x * aim.x + was.y * aim.y + was.z * aim.z + was.w * aim.w), 0.0f, 1.0f));
+    if (far < 0.01f) return;
+    s->pose[boneHead].rotation = QuaternionNormalize(QuaternionSlerp(was, aim,
+        fminf(far, LOOK_UP_MOST) / far * am_smoothstep(s->lookUp)));
+}
 
 /* A goalkeeper sees the shot coming. He used to stand until the ball was on him, and then it turned back in mid-air
  * wherever it was. Now, over the last third of a second, he steps or dives across and his hurley goes to where it will
@@ -2562,6 +2593,11 @@ static void updatePoseBlend(AnimState *s, int clip, float t, float dt)
 {
     int loco = motionLocomotion(clip) || clip == C_KEEPER_IDLE || clip == C_KEEPER_READY;
     float blendTime = loco ? ((s->prevClip == C_IDLE || clip == C_IDLE) ? 0.40f : 0.24f) : 0.12f;
+    int idx = (int)(s - as);
+    /* From a run he took two frames to be bent over with the hurley behind his head. A move with time in hand before the
+     * ball is met gets more of it to start in; it is always all there well before the contact. */
+    if (!loco && idx >= 0 && idx < 2 * GAME_TEAM_SIZE)
+        blendTime = Clamp(game_action_contact(game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE].action) * 0.42f, 0.12f, 0.24f);
     if (clip != s->clip) {
         if (s->poseValid && bonePelvis >= 0 && clipIdx[clip] >= 0) {
             Transform *dstPose = clipPose(clip, t);
@@ -2688,6 +2724,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     weightOntoStance(s);
     coordinateTurn(s);
     watchBall(s, dt);
+    followStrike(s, dt);
     driveRigHelpers(s);
     uploadPose(s, &lm);
     s->poseValid = 1;
@@ -7587,6 +7624,8 @@ static void closeupCamera(const char *window)
     float from = 0.0f, to = 0.0f, turn = 0.0f;
     int keeper = 0, given = sscanf(window, "%f-%f/%f/%d", &from, &to, &turn, &keeper);
     static int have = 0;
+    static const GamePlayer *on;
+    static float left;
     Vector3 want = { ballDrawPos.x, 1.0f, ballDrawPos.z };
     float best = 1.0e9f;
     int t, i;
@@ -7597,6 +7636,12 @@ static void closeupCamera(const char *window)
         Vector3 w = W(p->x, 1.0f, p->z);
         float d = Vector3Distance(w, (Vector3){ ballDrawPos.x, 1.0f, ballDrawPos.z });
         if (!p->off && d < best) { best = d; if (d < 7.0f) want = w; }
+    }
+    /* and with a man who has struck it until his swing is over, so the finish is seen too */
+    if (game.ball_team >= 0 && game.ball_player >= 0) { on = &game.players[game.ball_team][game.ball_player]; left = 0.0f; }
+    else if (on) {
+        if (on->action != GAME_ACT_NONE) left = clockT + 0.35f;
+        if (clockT < left && clockT > left - 0.4f) want = W(on->x, 1.0f, on->z);
     }
     if (given >= 4) want = W(game.players[keeper & 1][0].x, 1.0f, game.players[keeper & 1][0].z);
     at = have && Vector3Distance(at, want) < 14.0f ? Vector3Lerp(at, want, 0.24f) : want;

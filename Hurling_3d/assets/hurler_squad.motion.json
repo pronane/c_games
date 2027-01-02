@@ -926,7 +926,7 @@
      ],
      [
       34,
-      40
+      41
      ],
      [
       49,
@@ -1260,9 +1260,9 @@
     },
     {
      "bone": "L_hand",
-     "frame": 36,
+     "frame": 12,
      "kind": "hand_height_peak",
-     "time_s": 1.2
+     "time_s": 0.4
     },
     {
      "bone": "L_hand",
@@ -1316,11 +1316,11 @@
    "stride_m": 1.2245
   }
  },
- "content_sha256": "c35c26ed5b39f5074b7803f3bc33e213dca08d97b155c6967167bd8c3f6c87c5",
+ "content_sha256": "cd6f1cc12b1a0adef7c0f4d219e850b6989ec7e6cd58b00610d8be6ca1ca88c5",
  "provenance": {
   "profile": "hurling",
   "source_glb": "hurler_squad.glb",
-  "source_sha256": "11f84c786615779b1a91b380df56475b91b52959aa1f3679ea49cb0ae5c753a5",
+  "source_sha256": "6f14e57757d72ffb49e97706cfc24995ed199cba74e489d1a3bf8a260b5fcd11",
   "tool": "sprite_forge motion-sidecar"
  },
  "rig": {

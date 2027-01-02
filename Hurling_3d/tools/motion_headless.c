@@ -789,6 +789,55 @@ static int validate_duels(void)
     return 1;
 }
 
+/* A strike on the run: he goes into it without a jump (it was 22 degrees a frame, 28 for a puck-out), and once it is gone his head comes up, level, to see where it went. */
+static int validate_strike_head_to_tail(void)
+{
+    static const int ACTS[2] = { GAME_ACT_KICK, GAME_ACT_KICKOUT };
+    const float dt = 1.0f / 60.0f;
+    int m, i, ok = 1;
+    for (m = 0; m < 2; m++) {
+        AnimState *s = &as[9];
+        GamePlayer *p = &game.players[0][9];
+        float speed = m ? 0.0f : 5.5f, contact = game_action_contact(ACTS[m]), jump = 0.0f, off = 180.0f, level = -1.0f;
+        Quaternion last = { 0 }, ahead;
+        game_init(&game);
+        memset(as, 0, sizeof as);
+        memset(&handOver, 0, sizeof handOver);
+        handOver.holder = -1;
+        game.ball_team = 0; game.ball_player = 9;
+        p->x = HL; p->z = HW; p->facing_x = 0.0f; p->facing_z = 1.0f;
+        for (i = -60; i <= (int)((contact + 0.36f) / dt); i++) {
+            float now = i * dt, t;
+            int clip;
+            p->action = i >= 0 ? ACTS[m] : GAME_ACT_NONE;
+            p->action_time = fmaxf(now, 0.0f);
+            p->vel_z = speed; p->movement = speed / 7.0f;
+            p->release_dz = 1.0f; p->release_speed = 24.0f; p->release_lift = 6.0f;
+            p->action_released = i >= 0 && now >= contact;
+            if (p->action_released) { game.ball_team = game.ball_player = -1; ballDrawPos = W(p->x, 1.5f, p->z + 2.0f + 24.0f * (now - contact)); }
+            else ballDrawPos = W(p->x, 1.0f, p->z + 0.5f);
+            s->speed = speed;
+            worldDrawSerial++; headlessClock += dt;
+            turnBody(s, p, 0, 9, p->x, p->z, 0.0f, speed * dt, dt);
+            advanceGait(s, 0.0f, speed, dt);
+            desiredClip(0, 9, p, s, dt, &clip, &t);
+            poseCharacter(s, clip, t, dt);
+            if (i >= 0 && i < 15) {
+                Quaternion q = s->pose[boneSpine1].rotation;
+                jump = fmaxf(jump, 2.0f * acosf(Clamp(fabsf(q.x * last.x + q.y * last.y + q.z * last.z + q.w * last.w), 0.0f, 1.0f)) * RAD2DEG);
+            }
+            last = s->pose[boneSpine1].rotation;
+        }
+        ahead = QuaternionMultiply(s->pose[boneHead].rotation, QuaternionInvert(clipPose(C_IDLE, 0.0f)[boneHead].rotation));
+        off = acosf(Clamp(Vector3RotateByQuaternion((Vector3){ 0, 0, 1 }, ahead).z, -1.0f, 1.0f)) * RAD2DEG;
+        level = Vector3RotateByQuaternion((Vector3){ 0, 1, 0 }, ahead).y;
+        printf("strike_finish act=%d chest_jump=%.1f deg a frame, head %.0f deg off the ball, upright %.2f\n", ACTS[m], jump, off, level);
+        ok &= jump < 18.0f && off < 30.0f && level > 0.85f;
+    }
+    if (!ok) fprintf(stderr, "a strike starts with a jump, or he does not look up to see where it went\n");
+    return ok;
+}
+
 /* Shots across a goalkeeper: his hurley has to be where the ball is as it reaches him, and a wide one makes him dive. */
 static int validate_saves(void)
 {
@@ -1427,7 +1476,7 @@ static int export_moves(const char *out)
             hand = boneWorld(s, boneHurley, px, pz, yaw);
             bas = hurleyBasWorld(s, p, yaw);
             fprintf(f, "],\"hurley\":[%.4f,%.4f,%.4f,%.4f,%.4f,%.4f],\"ball\":", hand.x, hand.y, hand.z, bas.x + px - p->x, bas.y, bas.z + pz - p->z);
-            if (p->action_released) fputs("null}", f);
+            if (p->action_released) { ballDrawPos.z += p->release_speed * 2.0f * dt; fputs("null}", f); }        /* he watches it go */
             else if (act == GAME_ACT_PICKUP && now < 0.0f) fprintf(f, "[0,%.4f,0.66]}", BALL_R);       /* on the grass in front of him */
             else {
                 ball = heldBall(0, idx);
@@ -1467,6 +1516,7 @@ int main(int argc, char **argv)
         !validate_hurley_contact() ||
         !validate_paired_contact() ||
         !validate_duels() ||
+        !validate_strike_head_to_tail() ||
         !validate_saves() ||
         !validate_high_balls() ||
         !validate_shoulder() ||
