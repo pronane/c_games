@@ -59,6 +59,7 @@ MOVES = {
     "push_off": ("Attacking", "On the run with the ball in his right arm, the open left hand out to the chest of a man beside him, and back in."),
     "punch_high": ("Contesting", "Up in a crowd with no room to catch it: one fist to a high ball from his right, and on ahead of him with it."),
     "palm_down": ("Contesting", "The same with an open palm: down to a man in front of him."),
+    "bowled_over": ("Ground, standing", "Bent over the ball and hit from his left: driven a step to his right still doubled over, both hands out low after it, then up again."),
     "arms_up": ("Defending", "In the line of a free, the full distance back: on his feet with both arms straight up and apart, swaying a little. Goes round."),
 }
 LICENCE = {
