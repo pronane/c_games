@@ -2910,7 +2910,26 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     soloArm(s);
     catchHand(s, dt);
     cradleBall(s, clip);
-    holdLeftOnHurley(s);
+    if (getenv("GF_ARM_DUMP") && (int)(s - as) == 9 && boneArmUL >= 0 && boneArmLL >= 0 && boneHandL >= 0) {
+        static int armSeq;
+        Vector3 sh = s->pose[boneArmUL].translation, el = s->pose[boneArmLL].translation, hd = s->pose[boneHandL].translation;
+        Vector3 chest = boneSpine1 >= 0 ? s->pose[boneSpine1].translation : (Vector3){ 0 };
+        fprintf(stderr, "ARMDUMP before seq=%d act=%d t=%.3f busy=%d sh=%.3f,%.3f,%.3f el=%.3f,%.3f,%.3f hd=%.3f,%.3f,%.3f chest=%.3f,%.3f,%.3f\n",
+                armSeq, game.players[0][9].action, game.players[0][9].action_time,
+                leftHandBusyWithBall(s, &game.players[0][9], 0, 9),
+                sh.x, sh.y, sh.z, el.x, el.y, el.z, hd.x, hd.y, hd.z, chest.x, chest.y, chest.z);
+        holdLeftOnHurley(s);
+        sh = s->pose[boneArmUL].translation; el = s->pose[boneArmLL].translation; hd = s->pose[boneHandL].translation;
+        chest = boneSpine1 >= 0 ? s->pose[boneSpine1].translation : (Vector3){ 0 };
+        {
+            Vector3 grip = boneHurley >= 0 ? hurleyShaftPoint(s, HURLEY_GRIP_L_M) : hd;
+            fprintf(stderr, "ARMDUMP after  seq=%d act=%d t=%.3f sh=%.3f,%.3f,%.3f el=%.3f,%.3f,%.3f hd=%.3f,%.3f,%.3f chest=%.3f,%.3f,%.3f grip=%.3f,%.3f,%.3f handgrip=%.3f\n",
+                    armSeq, game.players[0][9].action, game.players[0][9].action_time,
+                    sh.x, sh.y, sh.z, el.x, el.y, el.z, hd.x, hd.y, hd.z, chest.x, chest.y, chest.z,
+                    grip.x, grip.y, grip.z, Vector3Distance(hd, grip));
+        }
+        armSeq++;
+    } else holdLeftOnHurley(s);
     lengthenStride(s);
     plantFeet(s, dt);
     weightOntoStance(s);
