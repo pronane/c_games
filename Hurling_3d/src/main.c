@@ -71,6 +71,7 @@ static AiMlModel aiModel;
 static int aiModelLoaded = 0;
 static AiMlMode aiMode = AI_ML_MODE_RULE;
 static const char *aiModelPath = NULL;
+static int passingByRules = 0;
 static const char *awayPlayerGlb = "assets/hurler_away.glb";
 #define HL (GAME_PITCH_LENGTH * 0.5f)
 #define HW (GAME_PITCH_WIDTH * 0.5f)
@@ -6279,6 +6280,7 @@ static void newMatch(void)
     rebuildTeamKits();
     training = 0;
     game.ai_support = 1;                  /* v3.2 support runs + marking */
+    if (passingByRules) game.learned_passing = 0;
     game.tactical_ai = 1;                 /* #596 sweeper, puck-out reads & long-range points */
     game_set_tactical_shape(&game, 0, (homeCounty == 2 || homeCounty == 3) ? GAME_TACTIC_SWEEPER :
                             homeCounty == 1 ? GAME_TACTIC_PRESS : GAME_TACTIC_TRADITIONAL);
@@ -8377,6 +8379,7 @@ int main(int argc, char **argv)
             else { fprintf(stderr, "--ai-mode: unknown mode '%s' (rule|learned|hybrid)\n", m); return 2; }
         }
         else if (strcmp(argv[i], "--ai-model") == 0 && i + 1 < argc) aiModelPath = argv[++i];
+        else if (strcmp(argv[i], "--passing") == 0 && i + 1 < argc) passingByRules = !strcmp(argv[++i], "rules");      /* #831: compare with the learned passing */
         else if (strcmp(argv[i], "--bench-skip") == 0 && i + 1 < argc) benchSkip = atoi(argv[++i]);
         else if (strcmp(argv[i], "--bench") == 0) bench = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 600, benchMode = 1, skipIntro = 1;
         else if (strcmp(argv[i], "--sim-hash") == 0) simHashTicks = i + 1 < argc && argv[i + 1][0] != '-' ? atoi(argv[++i]) : 180;

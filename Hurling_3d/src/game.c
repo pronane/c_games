@@ -1,6 +1,8 @@
 #include "game.h"
 #include "../../shared/sports_core/portable_math.h"
 #include "ai_bridge.h"
+#include "pass_choice.h"
+#include "pass_choice_weights.h"
 #include "gaa_common.h"
 #include "gaa_kernel.h"
 #include "gaa_netplay.h"
@@ -33,6 +35,7 @@
 #define BEHIND_BALL 12.0f       /* m the side without the ball drops off while it is in the other half */
 #define COVER_AHEAD 7.0f        /* m goal-side of the carrier: where the second man waits for him */
 #define COVER_FROM 22.0f        /* m he will come to do it */
+#define COVER_FROM_SWEEPING 12.0f   /* their spare man does most of it, further back. With nobody at all they lost 57 in 100 to a press */
 #define COVER_FROM_PRESSING 16.0f   /* they have gone high: fewer men near enough */
 #define WATCH_WITHIN 5.0f       /* m from where the ball will land */
 #define WATCH_PACE 4.5f         /* m/s: faster than this he looks where he is going */
@@ -301,6 +304,7 @@ void game_init(GameState *game)
     game->event_team = 0;
     game->rng = 12345u;
     game->ai_support = 0;
+    game->learned_passing = 3;
     game->assist_target = -1;
     game->kickout_plan = 2;         /* long middle until the taker picks */
     game->press_height = 1;         /* zonal */
@@ -2678,10 +2682,10 @@ static void cover_the_carrier(GameState *game, float delta_time, const int *chas
     int def = 1 - game->ball_team, player, best = -1;
     const GamePlayer *c = &game->players[game->ball_team][game->ball_player];
     float gx = goal_x_of(game->ball_team) - c->x, gz = GAME_PITCH_WIDTH * 0.5f - c->z, goal = sqrtf(gx * gx + gz * gz);
-    float from = game->tactical_shape[def] == GAME_TACTIC_PRESS ? COVER_FROM_PRESSING : COVER_FROM;
+    float from = game->tactical_shape[def] == GAME_TACTIC_PRESS ? COVER_FROM_PRESSING :
+                 game->tactical_shape[def] == GAME_TACTIC_SWEEPER ? COVER_FROM_SWEEPING : COVER_FROM;
     float x, z, nearest = from * from;
     if (goal < 30.0f) return;               /* the backs have it from here */
-    if (game->tactical_shape[def] == GAME_TACTIC_SWEEPER) return;       /* their spare man is the cover, further back */
     x = c->x + c->vel_x * 0.6f + gx / goal * COVER_AHEAD;
     z = c->z + c->vel_z * 0.6f + gz / goal * COVER_AHEAD;
     for (player = 4; player <= 11; player++) {
@@ -3963,7 +3967,7 @@ static void update_formation(GameState *game, float delta_time, const int *chase
                         : (player == 12 ? GAME_PITCH_WIDTH - 25.0f : 25.0f);
                 }
             } else if (shape == GAME_TACTIC_PRESS && player >= 4 && player <= 8) {
-                tx += dir * 3.0f;
+                tx += dir * 2.0f;       /* at 3 m, once passes were chosen by what they are worth, the shape won 56 in 100 */
             }
             if (player == 0) {
                 SportsGoalTarget tgt = hurling_goal_target_for(team);
@@ -4106,6 +4110,62 @@ static float defender_ahead(const GameState *game, int team, const GamePlayer *c
     return best;
 }
 
+const PassChoiceProbe *hurling_pass_probe;
+
+float hurling_pass_worth(int kind, const PassOption *option)
+{
+    float worth = PASS_OUT_BIAS[kind];
+    int i, k;
+    for (i = 0; i < PASS_HIDDEN; i++) {
+        float on = PASS_IN_BIAS[kind][i];
+        for (k = 0; k < PASS_FEATURES; k++) on += PASS_IN[kind][i][k] * option->feature[k];
+        if (on > 0.0f) worth += on * PASS_OUT[kind][i];
+    }
+    return worth * 3.0f;
+}
+
+static void describe_pass(const GameState *game, int team, const GamePlayer *mate, float from_x, float from_z, float space,
+                          float lane, float pressure, float dir, PassOption *o)
+{
+    float crowd = 0.0f, ahead = 20.0f, *f = o->feature;
+    int i;
+    for (i = 0; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *d = &game->players[1 - team][i];
+        float away, goalside = (d->x - o->x) * dir;
+        if (d->off) continue;
+        away = sqrtf(distance_squared(d->x, d->z, o->x, o->z));
+        if (away < 10.0f) crowd += 1.0f;
+        if (i > 0 && goalside > 0.5f && away < ahead && goalside > 0.5f * away) ahead = away;
+    }
+    f[0] = o->distance / 42.0f;
+    f[1] = (o->x - from_x) * dir / 42.0f;
+    f[2] = fminf(space, 12.0f) / 12.0f;                         /* round the man now */
+    f[3] = fminf(lane, 8.0f) / 8.0f;
+    f[4] = fabsf(goal_x_of(team) - o->x) / 140.0f;
+    f[5] = fabsf(o->z - GAME_PITCH_WIDTH * 0.5f) / 45.0f;
+    f[6] = fminf(nearest_defender_distance(game, team, o->x, o->z), 12.0f) / 12.0f;      /* and where it comes down */
+    f[7] = mate->vel_x * dir / 9.0f;
+    f[8] = fminf(pressure, 10.0f) / 10.0f;
+    f[9] = ahead / 20.0f;                                       /* nobody goalside of him for this far */
+    f[10] = fabsf(o->z - from_z) / 45.0f;
+    f[11] = crowd / 5.0f;
+}
+
+static int best_pass(const GameState *game, int team, int kind, const PassOption *options, int count)
+{
+    int learned = (game->learned_passing >> team) & 1, best = 0, i;
+    float most = -1000000.0f;
+    for (i = 0; i < count; i++) {
+        float worth = learned ? hurling_pass_worth(kind, &options[i]) : options[i].rule_score;
+        if (worth > most) { most = worth; best = i; }
+    }
+    if (hurling_pass_probe && hurling_pass_probe->pick) best = hurling_pass_probe->pick(game, team, kind, options, count, best);
+    return best;
+}
+
+#define PASS_WILD 0.3f           /* m to the side for every metre, times how careless the level is */
+#define LOOKS_AGAIN 0.85f        /* share of an easier side's strikes. At none of them the top level won nine in ten */
+#define STRIKE_EDGE 0.06f        /* points: a strike has to be this much better than a hand pass. Keeps 63 in 100 struck */
 #define STRIKE_SHARE 0.70f       /* how often he strikes a pass when a hand pass is on as well */
 #define STRIKE_ROOM 1.5f         /* m: nearer than this there is no room to swing */
 /* The CPU carrier's choice between running on, a hand-pass and a kick-pass (#1050).
@@ -4119,9 +4179,9 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
     float ahead = defender_ahead(game, team, carrier);
     int pressed = pressure < 1.8f || ahead < 4.0f || carrier->stumble_time > 0.0f;
     int tired_of_it = t > game->carry_budget;
-    int hand = -1, foot = -1, player;
+    int learned = (game->learned_passing >> team) & 1, hands = 0, strikes = 0, hand = -1, foot = -1, player;
+    PassOption by_hand[GAME_TEAM_SIZE], struck[GAME_TEAM_SIZE * 4], h = { 0 }, k = { 0 };
     float hand_score = -1000000.0f, foot_score = -1000000.0f;
-    float hand_x = 0.0f, hand_z = 0.0f, hand_d = 0.0f, foot_x = 0.0f, foot_z = 0.0f, foot_d = 0.0f;
     float hx, hz, kx, kz;
 
     if (t < CARRY_MIN_TIME || !(pressed || tired_of_it || t > 0.9f)) return 0;
@@ -4129,7 +4189,8 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
     release_point(carrier, GAME_ACT_KICK, &kx, &kz);
     for (player = 1; player < GAME_TEAM_SIZE; player++) {
         const GamePlayer *mate = &game->players[team][player];
-        float space, forward, d, x, z, lane, score, time;
+        float space, forward, d, x, z, lane, score, time, run_x, run_z;
+        int aim;
         if (mate->off || player == game->ball_player || player_busy(mate)) continue;
         space = nearest_defender_distance(game, team, mate->x, mate->z);
         /* hand-pass, led to where he will be */
@@ -4141,23 +4202,35 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
         forward = (x - hx) * dir;
         lane = pass_lane(game, team, hx, hz, x, z);
         if (d >= 2.5f && d <= 14.0f && forward > (pressed ? -6.0f : -2.0f) && lane > 1.1f && space > 1.6f) {
+            PassOption *o = &by_hand[hands++];
             score = forward * 0.35f + fminf(space, 8.0f) + fminf(lane, 4.0f) - d * 0.15f;
-            if (score > hand_score) { hand_score = score; hand = player; hand_x = x; hand_z = z; hand_d = d; }
+            *o = (PassOption){ player, x, z, d, score, { 0 } };
+            describe_pass(game, team, mate, hx, hz, space, lane, pressure, dir, o);
+            hand_score = fmaxf(hand_score, score);
         }
-        /* kick-pass into his run */
+        /* kick-pass into his run; a side that has learned also looks at the grass in front of him and either side of him */
         d = sqrtf(distance_squared(kx, kz, mate->x, mate->z));
         time = game_action_contact(GAME_ACT_KICK) + d / (15.0f + d * 0.3f);
-        x = clampf(mate->x + mate->vel_x * time * 0.6f, 4.0f, GAME_PITCH_LENGTH - 4.0f);
-        z = clampf(mate->z + mate->vel_z * time * 0.6f, 6.0f, GAME_PITCH_WIDTH - 6.0f);
-        d = sqrtf(distance_squared(kx, kz, x, z));
-        forward = (x - kx) * dir;
-        if (d >= 14.0f && d <= 42.0f && forward > 2.0f && space > 2.5f && nearest_defender_distance(game, team, x, z) > 3.0f) {
-            float goal = game_distance_to_goal(team, x, z);
-            score = forward * 0.35f + fminf(space, 12.0f) - d * 0.12f +
-                    (goal < 40.0f ? 3.0f : 0.0f);
-            if (score > foot_score) { foot_score = score; foot = player; foot_x = x; foot_z = z; foot_d = d; }
+        run_x = mate->x + mate->vel_x * time * 0.6f;
+        run_z = mate->z + mate->vel_z * time * 0.6f;
+        for (aim = 0; aim < (learned ? 4 : 1); aim++) {
+            x = clampf(run_x + (aim == 1 ? dir * 5.0f : 0.0f), 4.0f, GAME_PITCH_LENGTH - 4.0f);
+            z = clampf(run_z + (aim == 2 ? 5.0f : aim == 3 ? -5.0f : 0.0f), 6.0f, GAME_PITCH_WIDTH - 6.0f);
+            d = sqrtf(distance_squared(kx, kz, x, z));
+            forward = (x - kx) * dir;
+            if (d >= 14.0f && d <= (aim ? 50.0f : 42.0f) && forward > 2.0f && space > (aim ? 1.2f : 2.5f) &&
+                nearest_defender_distance(game, team, x, z) > 3.0f) {
+                PassOption *o = &struck[strikes++];
+                score = forward * 0.35f + fminf(space, 12.0f) - d * 0.12f +
+                        (game_distance_to_goal(team, x, z) < 40.0f ? 3.0f : 0.0f);
+                *o = (PassOption){ player, x, z, d, score, { 0 } };
+                describe_pass(game, team, mate, kx, kz, space, pass_lane(game, team, kx, kz, x, z), pressure, dir, o);
+                foot_score = fmaxf(foot_score, score);
+            }
         }
     }
+    if (hands) { h = by_hand[best_pass(game, team, PASS_BY_HAND, by_hand, hands)]; hand = h.player; }
+    if (strikes) { k = struck[best_pass(game, team, PASS_STRUCK, struck, strikes)]; foot = k.player; }
     /* A really good ball over the top is worth an early kick; otherwise work it by hand. */
     if (can_kick && foot >= 0 && !pressed && t > 0.9f && foot_score > KICK_EARLY_SCORE &&
         frand01(game) < 0.02f) hand = -1;
@@ -4167,26 +4240,32 @@ static int cpu_carrier_pass(GameState *game, int team, float t, float pressure, 
     {   /* an easier side is less accurate; the top level passes where it means to */
         float wild = cpu_tune(game, team)->error - 1.0f;
         if (wild > 0.0f && (hand >= 0 || foot >= 0)) {
-            hand_z += gaa_lateral_offset(team, (frand01(game) - 0.5f) * 2.0f * wild * hand_d * 0.4f);
-            foot_z += gaa_lateral_offset(team, (frand01(game) - 0.5f) * 2.0f * wild * foot_d * 0.4f);
+            h.z += gaa_lateral_offset(team, (frand01(game) - 0.5f) * 2.0f * wild * h.distance * PASS_WILD);
+            k.z += gaa_lateral_offset(team, (frand01(game) - 0.5f) * 2.0f * wild * k.distance * PASS_WILD);
         }
     }
     /* Both on: more often than not he strikes it. In real matches 63 passes in 100 are struck (REAL_MATCH_STATS.md); ours
      * were one in six, because he only looked for one when there was nobody to hand it to. */
-    if (hand >= 0 && foot >= 0 && can_kick && pressure > STRIKE_ROOM && frand01(game) < STRIKE_SHARE) hand = -1;
+    if (hand >= 0 && foot >= 0 && can_kick && pressure > STRIKE_ROOM) {
+        float roll = frand01(game);
+        if (learned ? hurling_pass_worth(PASS_STRUCK, &k) > hurling_pass_worth(PASS_BY_HAND, &h) + STRIKE_EDGE : roll < STRIKE_SHARE) hand = -1;
+    }
     if (hand >= 0) {
-        float speed = HANDPASS_SPEED + hand_d * 0.45f;
+        float speed = HANDPASS_SPEED + h.distance * 0.45f;
+        if (hurling_pass_probe && hurling_pass_probe->passed) hurling_pass_probe->passed(game, team, PASS_BY_HAND, &h);
         hurling_observe_decision(game, carrier, "handpass", "hand-pass to open support", TACTICAL_OWNER_CARRIER);
-        cpu_release_toward_team_player(game, team, game->ball_player, hand_x, hand_z, speed,
-                                       lift_for(hand_d, speed, HANDPASS_HEIGHT, 1.25f), GAME_EVENT_HANDPASSED, hand);
+        cpu_release_toward_team_player(game, team, game->ball_player, h.x, h.z, speed,
+                                       lift_for(h.distance, speed, HANDPASS_HEIGHT, 1.25f), GAME_EVENT_HANDPASSED, hand);
         return 1;
     }
     if (foot >= 0 && can_kick && (!pressed || t > 0.8f || pressure > STRIKE_ROOM)) {
-        float speed = 15.0f + foot_d * 0.3f;
+        float speed = 15.0f + k.distance * 0.3f;
+        if (hurling_pass_probe && hurling_pass_probe->passed) hurling_pass_probe->passed(game, team, PASS_STRUCK, &k);
         hurling_observe_decision(game, carrier, "kickpass", "strike forward into space", TACTICAL_OWNER_CARRIER);
-        cpu_release_toward_team_player(game, team, game->ball_player, foot_x, foot_z, speed,
-                                       lift_for(foot_d, speed, 0.28f, 1.6f), GAME_EVENT_KICKED, foot);
-        carrier->pass_to = cpu_tune(game, team)->error > 1.0f ? 0 : foot + 1;     /* an easier side does not look again */
+        cpu_release_toward_team_player(game, team, game->ball_player, k.x, k.z, speed,
+                                       lift_for(k.distance, speed, 0.28f, 1.6f), GAME_EVENT_KICKED, foot);
+        /* an easier side does not always look again as he swings */
+        carrier->pass_to = cpu_tune(game, team)->error > 1.0f && frand01(game) > LOOKS_AGAIN ? 0 : foot + 1;
         return 1;
     }
     return 0;       /* nothing on: keep the ball and keep running */

@@ -332,6 +332,7 @@ typedef struct GameState {
     int cards_given[2][4];  /* per team, per GameCard */
     /* --- v3.2 gameplay assists (set by the 3D frontend; off in unit tests) --- */
     int ai_support;         /* AI support runs for the carrier + goal-side marking */
+    int learned_passing;    /* one bit a team: computer players choose a pass by what it was worth in our own matches (pass_choice.h); off = the rules */
     int assist_target;      /* this frame's pass-assist receiver, -1 none */
     /* --- v3.4: mark clock, kick-out plan, high-ball grade, stamina is per player --- */
     int kickout_plan;       /* 1 short, 2 long, 3 wing */
