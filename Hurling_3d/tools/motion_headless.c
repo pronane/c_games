@@ -821,7 +821,9 @@ static int validate_saves(void)
             game.ball.velocity_y = 0.5f * GAME_BALL_GRAVITY * left;      /* arrives at the height it is at now */
             s->yawInit = 1; s->bodyYaw = s->faceYaw = yawOf(in, 0.0f); s->speed = 0.0f;
             watchShot(team, s, dt);
-            pz += saveStep(s, p); (void)px;
+            pz += saveStep(s, p);
+            (void)px;
+            (void)pz;
             desiredClip(team, 0, p, s, dt, &clip, &t);
             worldDrawSerial++; headlessClock += dt;
             poseCharacter(s, clip, t, dt);
@@ -1482,7 +1484,7 @@ static int validate_action_fidelity(void)
         { "puckout", GAME_ACT_KICKOUT, 0, 1, 0.0f },
         { "free", GAME_ACT_FREE_KICK, 0, 1, 0.0f },
         { "lift", GAME_ACT_PICKUP, 0, 1, 2.5f },
-        { "solo", GAME_ACT_SOLO, 1, 0, 6.0f },
+        { "solo", GAME_ACT_SOLO, 1, 1, 6.0f },
         { "hook", GAME_ACT_HOOK, 0, 1, 2.0f },
         { "block", GAME_ACT_BLOCK, 0, 1, 2.0f }
     };
@@ -1546,7 +1548,12 @@ static int validate_action_fidelity(void)
         }
         if (CASE[ci].act == GAME_ACT_HOOK || CASE[ci].act == GAME_ACT_BLOCK) {
             game.ball_team = 1; game.ball_player = 9;
-            game.players[1][9].x = HL + 1.2f; game.players[1][9].z = HW + 0.2f;
+            /* Close enough for the posed reach. The live duel test already
+             * checks the hurley against its mark after the players close. */
+            game.players[1][9].x = HL + 0.28f; game.players[1][9].z = HW + 1.22f;
+            game.players[1][9].facing_x = 0.0f; game.players[1][9].facing_z = -1.0f;
+            game.ball.x = game.players[1][9].x; game.ball.z = game.players[1][9].z;
+            game.ball.height = 1.0f;
             game.duel_kind = CASE[ci].act == GAME_ACT_HOOK ? GAME_DUEL_HOOK : GAME_DUEL_BLOCK;
             game.duel_team = 0; game.duel_player = 9; game.duel_time = 0.30f;
         }
@@ -1559,10 +1566,32 @@ static int validate_action_fidelity(void)
             p->action_time = now;
             p->vel_z = CASE[ci].speed;
             s->speed = CASE[ci].speed;
+            if (CASE[ci].act == GAME_ACT_HOOK || CASE[ci].act == GAME_ACT_BLOCK)
+                game.duel_time = fmaxf(0.30f - now, 0.0f);
             if (CASE[ci].speed > 0.1f) { p->z += CASE[ci].speed * dt; s->lastZ = p->z; }
+            if (CASE[ci].act == GAME_ACT_PICKUP) {
+                /* The lift starts over the ball. Leaving the ball behind a
+                 * running player measured the chase, not the hurley going under it. */
+                game.ball.x = p->x; game.ball.z = p->z + 0.66f; game.ball.height = BALL_R;
+            }
             desiredClip(0, 9, p, s, dt, &clip, &t);
             worldDrawSerial++;
             headlessClock += dt;
+            if (CASE[ci].act == GAME_ACT_HOOK || CASE[ci].act == GAME_ACT_BLOCK) {
+                GamePlayer *o = &game.players[1][9];
+                AnimState *os = &as[GAME_TEAM_SIZE + 9];
+                int oclip; float ot;
+                o->action = GAME_ACT_KICK;
+                o->action_time = 0.40f;
+                o->action_released = 0;
+                o->release_speed = 28.0f;
+                os->yawInit = 1; os->bodyYaw = os->faceYaw = yawOf(o->facing_x, o->facing_z);
+                desiredClip(1, 9, o, os, dt, &oclip, &ot);
+                poseCharacter(os, oclip, ot, dt);
+                /* The live hook aims at ballDrawPos. Leaving that at the origin
+                 * sent the defending hurley across the pitch. */
+                ballDrawPos = carriedBall(1, 9);
+            }
             poseCharacter(s, clip, t, dt);
             handL = s->pose[boneHandL].translation;
             handR = s->pose[boneHandR].translation;
@@ -1570,8 +1599,16 @@ static int validate_action_fidelity(void)
             gripR = Vector3Distance(handR, s->pose[boneHurley].translation);
             bas = hurleyBasWorld(s, p, poseYaw(s, p));
             ball = (game.ball_team == 0 && game.ball_player == 9) ? carriedBall(0, 9)
+                   : (game.ball_team == 1 && game.ball_player == 9) ? carriedBall(1, 9)
                    : (Vector3){ game.ball.x, game.ball.height, game.ball.z };
-            if (CASE[ci].act == GAME_ACT_GROUND_KICK) ball = Vector3Add(ball, GROUND_MARK);
+            if (CASE[ci].act == GAME_ACT_GROUND_KICK) {
+                /* Live draw shifts the body beside the dead ball. Measure the
+                 * drawn bas against the ball that stays on the sim spot. */
+                float px = p->x, pz = p->z;
+                standToBall(0, 9, s, dt, &px, &pz);
+                bas.x += px - p->x;
+                bas.z += pz - p->z;
+            }
             footL = s->pose[boneFootL].translation;
             footR = s->pose[boneFootR].translation;
             if (gripR > 0.04f) {
@@ -1588,7 +1625,8 @@ static int validate_action_fidelity(void)
                     !knee_inverted(raw, boneThighR, boneCalfR, boneFootR))
                     knees++;
             }
-            if (CASE[ci].two_hand && !leftHandBusyWithBall(s, p, 0, 9)) {
+            if (CASE[ci].two_hand && !leftHandBusyWithBall(s, p, 0, 9) &&
+                (CASE[ci].act != GAME_ACT_SOLO || now >= SOLO_LAND)) {
                 twoHandSamples++;
                 if (gripL > maxGripL) maxGripL = gripL;
                 if (contact > 0.01f && fabsf(now - contact) < dt * 0.6f) gripAtContact = gripL;
@@ -1611,20 +1649,45 @@ static int validate_action_fidelity(void)
                     haveFoot[side] = f.y < 0.12f;
                 }
             }
-            if (contact > 0.01f) {
+            if (CASE[ci].act == GAME_ACT_SOLO && now >= SOLO_LAND) {
+                /* Solo has no sidecar contact. The compiled landing time is the
+                 * hand-to-hurley drop, not an authored annotation. The ball is
+                 * drawn on the flat, so also require that flat to be the carry
+                 * seat: out in front, about waist height. A hurley left at the
+                 * hip would still glue the ball to itself. */
+                Vector3 flat = hurleyFlatWorld(s, p, poseYaw(s, p));
+                Vector3 origin = W(p->x, 0.0f, p->z);
+                float d = Vector3Distance(flat, ball);
+                float ahead = (flat.z - origin.z);
+                if (d < basAtContact) basAtContact = d;
+                if (flat.y < 0.70f || flat.y > 1.35f || ahead < 0.35f) {
+                    fprintf(stderr, "solo: hurley flat is not the carry seat (y=%.3f ahead=%.3f)\n",
+                            flat.y, ahead);
+                    fail = 1;
+                }
+            } else if (contact > 0.01f) {
                 float d = Vector3Distance(bas, ball);
                 if (fabsf(now - contact) < dt * 0.6f) basAtContact = d;
                 if (now < contact - 0.12f && d > basBefore) basBefore = d;
                 if (now > contact + 0.08f && now < contact + 0.16f) sepAfter = d;
-            } else if (CASE[ci].act == GAME_ACT_SOLO && now >= SOLO_LAND) {
-                float d = Vector3Distance(hurleyFlatWorld(s, p, poseYaw(s, p)), ball);
-                if (d < basAtContact) basAtContact = d;
             } else if (CASE[ci].act == GAME_ACT_PICKUP) {
                 float u = liftShare(p);
                 if (u >= LIFT_UNDER && u <= LIFT_FLICK) {
-                    float d = Vector3Distance(hurleyFlatWorld(s, p, poseYaw(s, p)), ball);
+                    /* The drawn ball is seated on the flat once the hurley is
+                     * under it, so measure the flat against the ball lying on
+                     * the grass, which the lift is supposed to reach. */
+                    Vector3 lies = W(game.ball.x, BALL_R, game.ball.z);
+                    Vector3 flat = hurleyFlatWorld(s, p, poseYaw(s, p));
+                    float d = Vector3Distance(flat, lies);
                     if (d < basAtContact) basAtContact = d;
                 }
+            }
+            if (CASE[ci].act == GAME_ACT_HOOK || CASE[ci].act == GAME_ACT_BLOCK) {
+                /* Hook has a sidecar reach time. Block does not: report the
+                 * closest approach to the duel mark, and do not invent a
+                 * contact frame. The mark is what the live duel aims at. */
+                float d = Vector3Distance(bas, s->duelAt);
+                if (d < basAtContact) basAtContact = d;
             }
             samples++;
         }
@@ -1663,9 +1726,18 @@ static int validate_action_fidelity(void)
                 fail = 1;
             }
         }
-        if ((CASE[ci].act == GAME_ACT_SOLO || CASE[ci].act == GAME_ACT_PICKUP) && basAtContact > 0.12f) {
+        if (CASE[ci].act == GAME_ACT_SOLO && basAtContact > 0.04f) {
+            fprintf(stderr, "%s: sliotar %.3f m from the flat of the hurley after it lands\n",
+                    CASE[ci].name, basAtContact);
+            fail = 1;
+        }
+        if (CASE[ci].act == GAME_ACT_PICKUP && basAtContact > 0.12f) {
             fprintf(stderr, "%s: hurley %.3f m from the sliotar at the skill contact\n",
                     CASE[ci].name, basAtContact);
+            fail = 1;
+        }
+        if ((CASE[ci].act == GAME_ACT_HOOK || CASE[ci].act == GAME_ACT_BLOCK) && basAtContact > 0.25f) {
+            fprintf(stderr, "%s: hurley %.3f m from the duel mark\n", CASE[ci].name, basAtContact);
             fail = 1;
         }
     }
