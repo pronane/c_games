@@ -261,8 +261,8 @@ static void reset_positions(GameState *game)
             member->tackle_cooldown = 0.0f;
             member->tackle_style = GAME_TACKLE_HAND;
             member->tackle_due = 0;
-            member->stop_time = member->sold_time = member->push_time = member->punch_time = 0.0f;
-            member->push_with = member->up_for = member->punch_down = 0;
+            member->stop_time = member->sold_time = member->push_time = member->punch_time = member->bowled_time = 0.0f;
+            member->push_with = member->up_for = member->punch_down = member->comes_down = 0;
             member->shoulder_with = member->shoulder_due = 0;
             member->shoulder_time = member->shoulder_press = 0.0f;
             member->shoulder_end = 0;
@@ -1614,6 +1614,29 @@ static void goes_up_for(GameState *game, int team, int player, float x, float z)
     }
 }
 
+/* Three or more up for it and nobody has caught it: now and then one of the others is turned in the air and lands on his
+ * back (owner's clip, 2 Jan 2027). The men who keep their feet have the break to themselves. Nobody is to blame for it. */
+#define TURNED_NEAR 1.9f
+#define TURNED_OFTEN 0.25f
+static void one_comes_down_hard(GameState *game, int team, int player)
+{
+    int t, i, up = 0, who_team = -1, who = -1;
+    float most = -1.0f;
+    if (!game->tactical_ai) return;
+    for (t = 0; t < 2; t++) for (i = 1; i < GAME_TEAM_SIZE; i++) {
+        const GamePlayer *p = &game->players[t][i];
+        float d;
+        if (p->off || p->jump_time <= 0.0f) continue;
+        d = distance_squared(p->x, p->z, game->ball.x, game->ball.z);
+        if (d > TURNED_NEAR * TURNED_NEAR) continue;
+        up++;
+        if ((t == team && i == player) || d <= most) continue;      /* not the man with a hand to it; the one who was reaching furthest */
+        most = d; who_team = t; who = i;
+    }
+    if (up < 3 || who < 0 || frand01(game) >= TURNED_OFTEN * (human_controls(game, who_team, who) ? 0.5f : 1.0f)) return;
+    game->players[who_team][who].comes_down = 1;
+}
+
 static void hand_to_it(GameState *game, int team, int player)
 {
     GamePlayer *p = &game->players[team][player];
@@ -1659,6 +1682,7 @@ static void hand_to_it(GameState *game, int team, int player)
     game->last_release_team = game->last_touch_team = game->event_team = team;
     game->last_release_player = player;
     set_event(game, man >= 0 ? GAME_EVENT_PALMED_DOWN : GAME_EVENT_PUNCHED);
+    one_comes_down_hard(game, team, player);
 }
 
 static void aim_at_him_again(GameState *game, int team, int index)
@@ -4587,6 +4611,11 @@ static void update_stamina(GameState *game, const GameInput *home_in,
             if (p->stop_time < 0.0f) p->stop_time = fminf(p->stop_time + delta_time, 0.0f);
             if (p->stop_time > 0.0f && (game->ball_team != team || game->ball_player != player || game->restart_pending || p->stumble_time > 0.0f || p->held_time > 0.0f))
                 p->stop_time = -STOP_REST;
+            if (p->comes_down && (p->jump_time <= 0.0f || game->restart_pending)) {
+                p->comes_down = 0;
+                if (!game->restart_pending && !(game->ball_team == team && game->ball_player == player) && p->action == GAME_ACT_NONE) begin_action(p, GAME_ACT_FALL);
+            }
+            if (p->bowled_time > 0.0f) p->bowled_time = fmaxf(p->bowled_time - delta_time, 0.0f);
             if (p->punch_time > 0.0f) p->punch_time = fmaxf(p->punch_time - delta_time, 0.0f);
             if (p->jump_time <= 0.0f && (!human_controls(game, team, player) || game->ball_team >= 0 || !game->ball.in_flight || game->restart_pending)) p->up_for = 0;
             if (p->push_time < 0.0f) p->push_time = fminf(p->push_time + delta_time, 0.0f);
@@ -5112,10 +5141,67 @@ static int shoulder_for_the_ball(GameState *game, int team, int index)
     return 1;
 }
 
+/* ---- Hit as he picks it up (owner's clip, 2 Jan 2027) --------------------------------------------------------------
+ * He is bent double over it. A man of the other side arrives running, upright and side on, and goes into him: the man who was
+ * bent over is put off it. It is no shoulder to shoulder when one of them is bent down, so it is a free nearly every time
+ * (the owner, 2 Jan 2027); now and then the referee has not seen it, and the ball comes loose the way he was going. */
+#define HIT_REACH 1.30f
+#define HIT_PACE 3.6f
+#define HIT_BENT 0.42f          /* s into picking it up after which he is upright again */
+#define HIT_KEEN 1.2f           /* chances a second that a computer player does not pull up */
+#define HIT_SEEN 0.90f          /* of them the referee gives */
+#define HIT_LEAVES 0.95f        /* s before he has his feet back */
+static int can_hit_him_bent(const GameState *game, int team, int index, float reach)
+{
+    const GamePlayer *who = &game->players[team][index], *p;
+    float dx, dz, d, sp = player_speed_now(who);
+    if (!game->tactical_ai || !game->shoulder_barge || game->pickup_team != 1 - team || game->pickup_player < 1 || game->restart_pending || index == 0) return 0;
+    p = &game->players[1 - team][game->pickup_player];
+    if (p->action != GAME_ACT_PICKUP || p->action_time > HIT_BENT || who->off || who->action != GAME_ACT_NONE || who->stumble_time > 0.0f || who->jump_time > 0.0f || sp < HIT_PACE) return 0;
+    dx = p->x - who->x; dz = p->z - who->z;
+    d = fmaxf(am_hypotf(dx, dz), 0.05f);
+    return d < reach && who->vel_x * dx + who->vel_z * dz > 0.25f * sp * d && fabsf(dx * p->facing_x + dz * p->facing_z) < 0.72f * d;
+}
+static void hit_him_bent(GameState *game, int team, int index)
+{
+    GamePlayer *who = &game->players[team][index], *p = &game->players[1 - team][game->pickup_player];
+    float dx = p->x - who->x, dz = p->z - who->z, d = fmaxf(am_hypotf(dx, dz), 0.05f);
+    int man = game->pickup_player;
+    go_shoulder_to_shoulder(who, index, p, man, 0.30f);
+    shove(p, dx / d, dz / d, 2.0f);
+    p->action = GAME_ACT_NONE;
+    p->action_time = 0.0f;
+    p->stumble_time = p->bowled_time = HIT_LEAVES;
+    p->tackle_cooldown = fmaxf(p->tackle_cooldown, HIT_LEAVES);
+    game->pickup_team = game->pickup_player = -1;
+    game->pickup_time = 0.0f;
+    game->pickup_running = 0;
+    game->ball_team = game->ball_player = -1;
+    game->ball.height = GAME_BALL_REST;
+    game->ball.velocity_x = who->vel_x * 0.80f;      /* on in front of him, where he can have it */
+    game->ball.velocity_z = who->vel_z * 0.80f;
+    game->ball.velocity_y = 0.8f;
+    game->ball.curve = 0.0f;
+    game->ball.in_flight = 1;
+    game->pickup_delay = 0.12f;
+    game->last_touch_team = game->event_team = team;
+    set_event(game, GAME_EVENT_SHOULDER_BARGE);
+    if (frand01(game) < HIT_SEEN) {
+        commit_foul(game, team, index, man, GAME_FOUL_TECHNICAL, p->x, p->z, GAME_EVENT_FOUL_TACKLE);
+        p->action = GAME_ACT_NONE;      /* knocked forward over the ball, and up to take it: not laid out */
+        p->action_time = 0.0f;
+    }
+}
+
 static void update_shoulders(GameState *game, float delta_time)
 {
     int team, i;
     if (!game->tactical_ai || game->shootout_active) return;
+    for (i = 1; i < GAME_TEAM_SIZE && game->pickup_team >= 0; i++)
+        if (!human_controls(game, 1 - game->pickup_team, i) && can_hit_him_bent(game, 1 - game->pickup_team, i, HIT_REACH) && frand01(game) < HIT_KEEN * delta_time) {
+            hit_him_bent(game, 1 - game->pickup_team, i);
+            break;
+        }
     for (team = 0; team < 2; team++)
         for (i = 0; i < GAME_TEAM_SIZE; i++) {
             GamePlayer *p = &game->players[team][i], *q;
@@ -7775,6 +7861,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
             game->kick_touched = 1;
             game->release_by_hand = 0;
             game->set_play_taker = -1;
+            one_comes_down_hard(game, catcher_team, catcher_player);
             game->players[catcher_team][catcher_player].jump_time = 0.0f;
             game->contest_grade = 4;
             game->contest_time = 1.8f;
@@ -7882,6 +7969,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
                 if (game->players[team][player].off) continue;
                 GamePlayer *member = &game->players[team][player];
                 if (game->tactical_ai && member->action == GAME_ACT_FALL && player_busy(member)) continue;
+                if (member->bowled_time > 0.0f) continue;      /* he has not got his feet back */
                 if (game->scramble_winner && team != game->scramble_winner - 1 && !human_controls(game, team, player)) continue;
                 float fraction = was_in_flight ? 1.0f :
                     segment_closest_fraction(previous_x, previous_z,
@@ -7929,7 +8017,7 @@ static void update_ball(GameState *game, float delta_time, float release_flight_
                 if (ot == nearest_team) continue;
                 for (op = 0; op < GAME_TEAM_SIZE; op++) {
                     float d;
-                    if (game->players[ot][op].off) continue;
+                    if (game->players[ot][op].off || game->players[ot][op].bowled_time > 0.0f) continue;
                     d = distance_squared(game->players[ot][op].x,
                                          game->players[ot][op].z,
                                          game->ball.x, game->ball.z);
@@ -8292,6 +8380,8 @@ static int step_human_actions(GameState *game, int team, int player_idx,
         } else if (input.bounce && hands_free(controlled)) {
             if (!start_bounce(game, team, controlled)) return 1;
         }
+    } else if (input.tackle && can_hit_him_bent(game, team, player_idx, 1.5f)) {
+        hit_him_bent(game, team, player_idx);       /* bent over it, and side on to him */
     } else if (input.tackle && game->ball_team < 0 && !busy && shoulder_for_the_ball(game, team, player_idx)) {
         /* going for the same ball: in with the shoulder */
     } else if (input.tackle && game->ball_team == (1 - team) && !busy &&

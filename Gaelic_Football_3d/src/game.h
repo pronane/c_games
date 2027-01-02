@@ -227,6 +227,8 @@ typedef struct GamePlayer {
     int pass_up;            /* and it is put up for him to palm in at the far post, not into his chest */
     float palm_time;        /* s since he palmed it at goal, counted down from GAME_PALM_FOLLOWS */
     int hand_off;           /* GAME_ACT_KICK: the opponent, counted from 1, he is holding off with his free hand */
+    int comes_down;         /* knocked off balance in the air: he lands on his back */
+    float bowled_time;      /* s left of being bent over and off his feet: hit as he picked the ball up */
     float push_time;        /* s into holding a man off with his free hand; <0 until he can again */
     int push_with;          /* that man, counted from 1 */
     int up_for;             /* a high ball: 0 to catch it, 1 to punch it, 2 to palm it down */
