@@ -150,6 +150,9 @@ ws = [rig.evaluate(k[1]).world for k in record("push_off")["keys"]]
 out = [float(w["hand_L"][0, 3] - w["hips"][0, 3]) for w in ws]
 check("gf_push_off: the left hand goes out to him and back, and the right stays in", max(out) > 0.55 and out[-1] < 0.40 and max(abs(float(w["hand_R"][0, 3] - w["hips"][0, 3])) for w in ws) < 0.42,
       f"{max(out):.2f} m out")
+at = out.index(max(out))
+arm = ws[at]["hand_L"][:3, 3] - ws[at]["upperarm_L"][:3, 3]
+check("gf_push_off: level from the shoulder and a little in front of it, never back behind him", abs(float(arm[1])) < 0.14 and float(arm[2]) > 0.05, f"{float(arm[1]):+.2f} m up, {float(arm[2]):+.2f} m in front")
 ws = [rig.evaluate(k[1]).world for k in record("bowled_over")["keys"]]
 bent = [float(w["head"][1, 3] - w["hips"][1, 3]) for w in ws]
 mid = len(ws) // 2

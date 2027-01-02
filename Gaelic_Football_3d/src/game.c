@@ -5142,13 +5142,14 @@ static int shoulder_for_the_ball(GameState *game, int team, int index)
 }
 
 /* ---- Hit as he picks it up (owner's clip, 2 Jan 2027) --------------------------------------------------------------
- * He is bent double over it. A man of the other side arrives running and side on, hip and shoulder, and goes on through: the
- * ball comes loose the way he is going, and the man who was bent over is left where he was. Rule 1.7 allows it on a man
- * who is playing the ball; from in front or behind is a foul, so nobody goes in from there. */
+ * He is bent double over it. A man of the other side arrives running, upright and side on, and goes into him: the man who was
+ * bent over is put off it. It is no shoulder to shoulder when one of them is bent down, so it is a free nearly every time
+ * (the owner, 2 Jan 2027); now and then the referee has not seen it, and the ball comes loose the way he was going. */
 #define HIT_REACH 1.30f
 #define HIT_PACE 3.6f
 #define HIT_BENT 0.42f          /* s into picking it up after which he is upright again */
-#define HIT_KEEN 25.0f          /* chances a second that a computer player follows through */
+#define HIT_KEEN 3.0f           /* chances a second that a computer player does not pull up */
+#define HIT_SEEN 0.90f          /* of them the referee gives */
 #define HIT_LEAVES 0.95f        /* s before he has his feet back */
 static int can_hit_him_bent(const GameState *game, int team, int index, float reach)
 {
@@ -5185,6 +5186,11 @@ static void hit_him_bent(GameState *game, int team, int index)
     game->pickup_delay = 0.12f;
     game->last_touch_team = game->event_team = team;
     set_event(game, GAME_EVENT_SHOULDER_BARGE);
+    if (frand01(game) < HIT_SEEN) {
+        commit_foul(game, team, index, man, GAME_FOUL_TECHNICAL, p->x, p->z, GAME_EVENT_FOUL_TACKLE);
+        p->action = GAME_ACT_NONE;      /* knocked forward over the ball, and up to take it: not laid out */
+        p->action_time = 0.0f;
+    }
 }
 
 static void update_shoulders(GameState *game, float delta_time)

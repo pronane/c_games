@@ -2733,7 +2733,7 @@ static void test_one_lands_on_his_back(void)
 static void test_hit_as_he_picks_it_up(void)
 {
     static GameState g;
-    int seed, t, hit = 0, won = 0, behind = 0;
+    int seed, t, hit = 0, won = 0, behind = 0, frees = 0;
     for (seed = 0; seed < 60; ++seed) {
         int from_behind = seed >= 40, was = 0;
         GamePlayer *k = &g.players[1][5], *d = &g.players[0][9];
@@ -2750,13 +2750,13 @@ static void test_hit_as_he_picks_it_up(void)
             in.tackle = t == 8; in.pickup = t > 14;
             game_update_two(&g, &in, NULL, 1.0f / 60.0f);
             if (k->bowled_time > 0.0f && !was) { was = 1; if (from_behind) behind++; else hit++; assert(k->action != GAME_ACT_PICKUP && g.pickup_team != 1); }
-            assert(!(was && g.restart_pending));
+            if (was && g.restart_pending) { frees++; assert(g.restart_type == GAME_RESTART_FREE && g.ball_team == 1 && g.last_foul_type == GAME_FOUL_TECHNICAL); }
         }
         won += was && !from_behind && g.ball_team == 0;
     }
-    printf("hit as he picks it up: %d of 40 from the side, %d won the ball; %d of 20 from behind\n", hit, won, behind);
+    printf("hit as he picks it up: %d of 40 from the side, %d frees against him, %d got away with it and won the ball; %d of 20 from behind\n", hit, frees, won, behind);
     fflush(stdout);
-    assert(hit >= 34 && won >= 20 && behind == 0);
+    assert(hit >= 34 && frees >= (4 * hit) / 5 && frees < hit && won > 0 && behind == 0);      /* nearly always a free, and now and then not seen */
 }
 
 static void test_tackle_and_barge_body_separation(void)
