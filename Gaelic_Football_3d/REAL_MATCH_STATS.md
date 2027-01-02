@@ -2,6 +2,76 @@
 
 Asked for by the owner on 24 December 2026: use statistics from the last few years as the basis of the game.
 
+## Match-stat scorecard v0.1.0
+
+Status: **exploratory reference, not a calibrated gate**. The published reference
+is the GAA Games Intelligence Unit's 2026 championship analysis (84 games),
+except where the table explicitly identifies an older study. Those published
+figures are aggregate values, not match-level distributions; no target bands or
+confidence intervals are inferred from them. The existing 60-match comparison
+is historical aggregate output and is not an exact-SHA, per-match baseline.
+
+Metric definitions used by `tools/match_stats.c`:
+
+| Metric | Definition | Unit | Reference status |
+|---|---|---|---|
+| Possessions | One team's control from gaining possession until the opponent gains it, a shot is taken, or a new ball; frees won keep the possession open | possessions per match / share | 2026 published figures; totals normalized for match length |
+| Shot-ending possessions | Possessions closed by a shot ÷ all closed possessions | share | Published comparison value |
+| Turnover-ending possessions | Possessions closed without a shot ÷ all closed possessions | share | Published comparison value |
+| Passes per possession | Recorded hand-passes plus kick-passes ÷ closed possessions | passes per possession | Published comparison value |
+| Hand-pass/kick-pass ratio | Hand-passes ÷ kick-passes | hand-passes per kick-pass | Published comparison value |
+| Scoring accuracy | Scores ÷ shots; goals, two-pointers, and points remain distinct outcome values | share | Published comparison values, including shot-type splits |
+| Kick-out retention | Kick-outs retained by the kicking side ÷ kick-outs with a recorded receiving side | share | Published comparison value; short/medium/long use the tool's 50 m and 65 m boundaries |
+| Frees per possession | Recorded free/foul events ÷ closed possessions | frees per possession | Published comparison value |
+| Possession-origin scoring | Scores attributed to an origin ÷ all scores | share by origin | Published comparison for turnover and kick-out origins |
+| Possession duration | Seconds from possession start until closure | seconds; distribution currently bucketed at 10-second boundaries | No full reference distribution |
+| Territory at possession start | Possessions starting in each of the team's own, middle, and attacking 45 m zones ÷ all starts | share by zone | 2016 study only; not a 2026 reference |
+
+The runner's default seed sequence is `((index + 1) * 2654435761) mod 2^32`;
+`--seeds N` changes its length. The terminal summary remains pooled; `--json`
+preserves each seed's metrics for descriptive distributions and per-match
+percentiles. A missing or zero denominator is not a measured zero.
+
+Not yet measured by this scorecard: solo/bounce events and disposal completion
+by type, tackle counts and turnovers separated from inferred possession
+endings, marks, restart-origin scores beyond the recorded kick-out/throw-in
+categories, and player movement/speed, support runs, role occupancy or team
+shape. These remain unmeasured until authoritative event telemetry and
+per-match output are available; no target band is assigned.
+
+### Broadcast-facing questions
+
+For a viewer, the score sequence is only part of the story: **did the score
+come from a turnover or a kick-out; was the kick-out kept; how many passes
+built the attack; and did the shot become a goal, two-pointer or point?**
+Those categories are reported in the GAA's 2026 season analysis and are
+already represented (with the implementation definitions above) in the match
+runner. They make useful commentary/scorebug context without asserting that
+every broadcaster publishes the same advanced-stat overlay. Territory at
+possession start is explicitly older 2016 evidence; don't present it as a
+current-season broadcast benchmark. Keep the 2021 under-20 running study apart
+from the senior inter-county comparison.
+
+### Generate an exact-SHA-labelled diagnostic report
+
+From the repository root:
+
+```sh
+COMMIT=$(git rev-parse HEAD)
+Gaelic_Football_3d/build/match_stats --seeds 60 \
+  --commit "$COMMIT" --json /tmp/gaelic-matches.json
+python3 -m shared.gameplay_acceptance.scorecard \
+  --input /tmp/gaelic-matches.json --sport gaelic --commit "$COMMIT" \
+  --out /tmp/gaelic-scorecard.json
+```
+
+The native binary is built by `make -C Gaelic_Football_3d match-stats` (or
+compile `tools/match_stats.c` against the simulation library to choose report
+arguments). Distributions are per configured seed and the normal-approximate
+interval is descriptive of that sample only, not a GAA population interval or
+a calibrated pass band. Reports are diagnostic-only because the runner does
+not verify worktree cleanliness.
+
 Measure ours with `make match-stats`. It is a report, not a gate.
 
 **How to compare.** A real match is 70 minutes. Ours is ten, so compare the shares and rates, not the totals.
