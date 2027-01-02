@@ -8,7 +8,7 @@ if errorlevel 1 exit /b 1
 py -m PyInstaller --clean --noconfirm --onefile --windowed ^
   --name c-games-screen-recorder ^
   --add-data "screen_recorder\web\capture.html;screen_recorder\web" ^
-  screen_recorder\__main__.py
+  launcher.py
 if errorlevel 1 exit /b 1
 
 echo Built dist\c-games-screen-recorder.exe
