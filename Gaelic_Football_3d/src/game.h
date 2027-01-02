@@ -469,6 +469,9 @@ typedef struct GameState {
     int kickout_to;         /* computer kick-outs: the man it is meant for; 0 not chosen */
     float arc_time;         /* seconds this attack has been worked around the scoring arc; 0 not at it */
     float arc_drive;        /* seconds left of a run at the gap */
+    float arc_look;         /* seconds left that the man out behind takes to look up, while the rest get their breath */
+    float arc_looked;       /* arc_time when somebody last did; below zero if nobody has */
+    int arc_had;            /* 1 + the man of arc_team who last had it in this spell */
     int arc_team;
     int arc_side;           /* +1 / -1: the way round the arc the ball is going (towards +z / -z) */
     float scramble_time;    /* seconds left of a fight for a ball on the ground; 0 none */

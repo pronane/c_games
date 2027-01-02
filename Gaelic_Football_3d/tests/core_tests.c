@@ -2730,6 +2730,77 @@ static void test_one_lands_on_his_back(void)
     assert(turned >= 4 && turned <= 20 && fell == turned && up == fell && two == 0);
 }
 
+/* The ball goes back to a man on his own outside the arc: he looks up before he sends it on, and his side walks (owner's clip, 2 Jan 2027).
+ * And when a person has it, there is a man out behind him to give it back to, with the stick and the pass button. */
+static void test_back_to_the_free_man(void)
+{
+    static GameState g;
+    int seed, t, i, looks = 0, hurried = 0, sent = 0, found = 0, reached = 0;
+    double slow = 0.0, n = 0.0;
+    for (seed = 0; seed < 6; ++seed) {
+        float was = 0.0f, last = -99.0f, looked = 0.0f;
+        int man = -1;
+        game_init(&g);
+        g.rng = 424242u + (unsigned)seed * 7919u;
+        g.human_team[0] = g.human_team[1] = 0;
+        g.tactical_ai = g.ai_support = g.enforce_three_v_three = g.use_role_profiles = g.shoulder_barge = 1;
+        for (t = 0; t < 60 * 240; ++t) {
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            if (g.arc_time <= 0.0f) last = -99.0f;
+            if (g.arc_look > 0.0f && g.arc_looked != looked) {
+                looks++; man = g.ball_player;
+                assert(g.arc_time - last > 12.5f); last = g.arc_time;
+                assert(hypotf((g.arc_team == 0 ? GAME_PITCH_LENGTH : 0.0f) - g.ball.x, GAME_PITCH_WIDTH * 0.5f - g.ball.z) > 45.0f);
+            }
+            if (g.arc_look > 0.0f && g.ball_team == g.arc_team && g.ball_player == man && g.arc_look < 1.4f) {
+                n += 1.0; slow += hypotf(g.players[g.arc_team][man].vel_x, g.players[g.arc_team][man].vel_z);
+            }
+            if (was > 0.1f && g.ball_team < 0 && !g.restart_pending) {
+                float near = 99.0f;
+                for (i = 1; i < GAME_TEAM_SIZE; ++i) near = fminf(near, hypotf(g.players[1 - g.arc_team][i].x - g.players[g.arc_team][man].x, g.players[1 - g.arc_team][i].z - g.players[g.arc_team][man].z));
+                hurried += near > 6.0f;      /* gone before he looked, and nobody near him */
+                sent++;
+            }
+            looked = g.arc_looked;
+            was = g.ball_team < 0 ? 0.0f : g.arc_look;
+        }
+    }
+    for (seed = 0; seed < 12; ++seed) {
+        GameInput in = { 0 };
+        GamePlayer *c = &g.players[0][9];
+        float bd = 99.0f, best = 99.0f;
+        int who = -1;
+        lone_runner(&g, 900u + (unsigned)seed * 7919u);
+        for (i = 1; i < GAME_TEAM_SIZE; ++i) {
+            GamePlayer *m = &g.players[0][i], *d = &g.players[1][i];
+            m->x = i <= 3 ? 40.0f : 84.0f + (float)(i % 4) * 7.0f; m->z = 8.0f + 4.9f * (float)i; m->last_x = m->x; m->last_z = m->z;
+            d->x = i >= 12 ? 60.0f : 108.0f + (float)(i % 3) * 6.0f; d->z = 10.0f + 6.0f * (float)i; d->last_x = d->x; d->last_z = d->z;
+        }
+        c->x = 97.0f + (float)(seed % 3) * 2.5f; c->z = (seed % 2 ? 24.0f : 52.0f) + (float)(seed / 2) * 1.8f; c->last_x = c->x; c->last_z = c->z; c->facing_x = 1.0f; c->facing_z = 0.0f;
+        g.ball_team = 0; g.ball_player = 9; g.has_ball = 1; g.ball.in_flight = 0; g.steps_carried = 0;
+        for (t = 0; t < 180 && g.ball_player == 9; ++t) { g.steps_carried = 0; g.team_possession_time[0] = 1.0f; game_update_two(&g, &in, NULL, 1.0f / 60.0f); }
+        if (g.ball_player != 9 || g.restart_pending) continue;
+        for (i = 1; i < GAME_TEAM_SIZE; ++i) {
+            const GamePlayer *m = &g.players[0][i];
+            float d = hypotf(m->x - c->x, m->z - c->z), out = hypotf(GAME_PITCH_LENGTH - m->x, GAME_PITCH_WIDTH * 0.5f - m->z);
+            if (i != 9 && d > 6.0f && fabs(out - 51.0) < (who < 0 ? 3.0 : best)) { best = fabsf(out - 51.0f); bd = d; who = i; }
+        }
+        if (who < 0) continue;
+        found++;
+        in.move_x = (g.players[0][who].x - c->x) / bd; in.move_z = (g.players[0][who].z - c->z) / bd;
+        for (t = 0; t < 8; ++t) game_update_two(&g, &in, NULL, 1.0f / 60.0f);
+        in.pass_target = who + 1;       /* the man the stick points at: main.c picks him */
+        in.handpass = 1;
+        game_update_two(&g, &in, NULL, 1.0f / 60.0f);
+        in.handpass = in.pass_target = 0; in.move_x = in.move_z = 0.0f;
+        for (t = 0; t < 180 && !(g.ball_team >= 0 && g.ball_player != 9); ++t) game_update_two(&g, &in, NULL, 1.0f / 60.0f);
+        reached += g.ball_team == 0 && g.ball_player == who;
+    }
+    printf("back to the free man: %d looks in 24 minutes at %.1f m/s, %d sent early, %d of them with nobody near; a person has a man out behind him %d of 12, and the pass back reaches him %d\n", looks, slow / fmax(n, 1.0), sent, hurried, found, reached);
+    fflush(stdout);
+    assert(looks >= 15 && slow / n < 3.2 && hurried <= looks / 10 && found >= 10 && reached >= (found * 3) / 4);
+}
+
 static void test_hit_as_he_picks_it_up(void)
 {
     static GameState g;
@@ -3603,6 +3674,7 @@ int main(void)
     test_shoulder_to_shoulder_for_a_loose_ball();
     test_push_off_stop_and_punch();
     test_hit_as_he_picks_it_up();
+    test_back_to_the_free_man();
     test_one_lands_on_his_back();
     test_two_v_two_throw_in_and_keeper_sweeper();
     test_county_profile_differences();

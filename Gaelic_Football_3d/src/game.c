@@ -398,7 +398,8 @@ void game_init(GameState *game)
     game->poss_team = -1;
     game->poss_time = 0.0f;
     game->kickout_to = 0;
-    game->arc_time = game->arc_drive = 0.0f;
+    game->arc_time = game->arc_drive = game->arc_look = game->arc_looked = 0.0f;
+    game->arc_had = 0;
     game->tactical_shape[0] = GAME_TACTIC_TRADITIONAL;
     game->tactical_shape[1] = GAME_TACTIC_TRADITIONAL;
     game->team_possession_time[0] = 0.0f;
@@ -3594,6 +3595,20 @@ static void spread_target(const GameState *game, const GamePlayer *m, int team, 
 
 #define FULL_FORWARD_UP 88.0f       /* metres from his own goal line */
 /* `least` is a pace he may not drop below on the way, whatever the ball is doing (m/s). */
+/* The ball has gone back to a man on his own outside the arc: he looks up before he sends it on, and nobody else is in a hurry. */
+#define ARC_OUT 51.0f               /* metres from goal the man out behind the play stands */
+#define ARC_OUT_ROOM 7.0f           /* and this much room makes him worth going back to */
+#define ARC_STOPPED 2.6f            /* metres: with a man this close the one on the ball has been stopped */
+#define ARC_LOOK_FROM 46.5f         /* metres out: here he takes his time over it (owner's clip, 2 Jan 2027) */
+#define ARC_LOOK_LEAST 1.6f         /* seconds */
+#define ARC_LOOK_MORE 1.6f
+#define ARC_LOOK_ROOM 4.5f          /* unless somebody comes out to him */
+#define ARC_LOOK_AGAIN 13.0f        /* seconds: then it goes across the front of them, and not back to him again at once */
+#define ARC_LOOK_PACE 2.4f          /* m/s */
+#define ARC_STROLL 1.9f             /* m/s: what everybody else does meanwhile */
+#define ARC_LINE 6.5f               /* metres the nearest of them stands off him: they hold the arc */
+static int having_a_look(const GameState *game, int team);
+
 static void ai_run_to(GameState *game, GamePlayer *m, int team, int player, float tx, float tz, float least, float delta_time)
 {
     float dx, dz, d, step, pace;
@@ -3611,6 +3626,7 @@ static void ai_run_to(GameState *game, GamePlayer *m, int team, int player, floa
     if (d < 0.8f) { m->movement *= 0.5f; return; }
     pace = effort_speed(game, team, m, d > 5.0f ? AI_SPEED : AI_JOG_SPEED, d);
     if (pace < least) pace = fminf(least, AI_SPEED);
+    else if (d < 14.0f && having_a_look(game, game->arc_team)) pace = fminf(pace, team == game->arc_team ? ARC_STROLL : ARC_STROLL + 0.5f * fmaxf(d - 1.5f, 0.0f));
     step = fminf(game_arrive_speed(game, pace, d) * delta_time, d);
     m->facing_x = dx / d; m->facing_z = dz / d;
     m->x += m->facing_x * step;
@@ -4163,7 +4179,9 @@ static void update_arc_spell(GameState *game, float delta_time)
     } else if (!game->counter_on && gd > GAME_SCORING_ARC && gd < ARC_FROM && defenders_back(game, att, 48.0f) >= ARC_DEFENCE) {
         const GamePlayer *c = &game->players[att][game->ball_player];
         game->arc_time = delta_time;
-        game->arc_drive = 0.0f;
+        game->arc_drive = game->arc_look = 0.0f;
+        game->arc_looked = -ARC_LOOK_AGAIN;
+        game->arc_had = 0;
         game->arc_team = att;
         /* on round the way he is running, or to the open side */
         game->arc_side = fabsf(c->vel_z) > 2.0f ? (c->vel_z > 0.0f ? 1 : -1) : (c->z < GAME_PITCH_WIDTH * 0.5f ? 1 : -1);
@@ -4173,7 +4191,25 @@ static void update_arc_spell(GameState *game, float delta_time)
         if (a > ARC_ANGLE * 0.85f) game->arc_side = -1;          /* the end of the arc: back the other way */
         else if (a < -ARC_ANGLE * 0.85f) game->arc_side = 1;
         if (game->arc_drive > 0.0f) game->arc_drive -= delta_time;
+        if (game->arc_look > 0.0f) game->arc_look = fmaxf(game->arc_look - delta_time, 0.0f);
+        if (game->arc_had != 1 + game->ball_player) {       /* it has gone back to a man on his own: no hurry */
+            const GamePlayer *c = &game->players[att][game->ball_player];
+            game->arc_look = game->arc_had && game->arc_time - game->arc_looked >= ARC_LOOK_AGAIN && gd > ARC_LOOK_FROM && nearest_defender_distance(game, att, c->x, c->z) > ARC_LOOK_ROOM ?
+                             ARC_LOOK_LEAST + ARC_LOOK_MORE * frand01(game) : 0.0f;
+            game->arc_had = 1 + game->ball_player;
+            if (game->arc_look > 0.0f) game->arc_looked = game->arc_time;
+        }
+    } else {
+        game->arc_look = 0.0f;
+        game->arc_had = 0;
     }
+}
+
+/* The man with it out behind is having a look, and nobody has come out to him. */
+static int having_a_look(const GameState *game, int team)
+{
+    return game->arc_look > 0.0f && game->arc_time > 0.0f && game->arc_team == team && game->arc_drive <= 0.0f && game->ball_team == team && game->ball_player >= 0 &&
+           nearest_defender_distance(game, team, game->players[team][game->ball_player].x, game->players[team][game->ball_player].z) > ARC_LOOK_ROOM;
 }
 
 /* Too few of them back to stop a run: this is a counter-attack, so go. Otherwise there is no hurry. */
@@ -4191,7 +4227,7 @@ static int working_arc(const GameState *game, int team)
 static int arc_contains(const GameState *game, int att)
 {
     return working_arc(game, att) && game->ball_team == att && game->ball_player >= 0 && game->arc_drive <= 0.0f &&
-           game->players[att][game->ball_player].held_time <= 0.0f && game->team_possession_time[att] < ARC_STEP_IN;
+           game->players[att][game->ball_player].held_time <= 0.0f && (game->team_possession_time[att] < ARC_STEP_IN || having_a_look(game, att));
 }
 
 static int half_can_spare(const GameState *game, int team, int player, float x);
@@ -4209,7 +4245,7 @@ static void arc_support(GameState *game, int att, const GamePlayer *c, const int
             float at = a + along[k] / ARC_RADIUS;
             if (fabsf(at) > ARC_ANGLE) at = a - along[k] * 1.45f / ARC_RADIUS;     /* no room that way */
             arc_point(att, at, ARC_RADIUS + (k < 2 ? 1.0f : 0.0f), &x, &z);
-        } else if (k == 4) arc_point(att, a * 0.8f, ARC_RADIUS + 9.0f, &x, &z);
+        } else if (k == 4) arc_point(att, a * 0.45f, ARC_OUT, &x, &z);      /* out behind it and towards the middle, so that he can send it either way */
         else {      /* out to show, then a hard run across the goal; the two take turns */
             float turn = fmodf(game->arc_time + (k == 5 ? 0.0f : 2.5f), 5.0f);
             float side = k == 5 ? 1.0f : -1.0f;
@@ -4484,6 +4520,10 @@ static void update_support_and_marking(GameState *game, float delta_time, const 
             float rx = c->x + dir * (game->tactical_ai ? run_ahead[k] : k == 0 ? 3.0f : 13.0f);
             float rz = c->z + side * (game->tactical_ai ? run_across[k] : k == 0 ? -7.5f : 11.0f);
             int show = game->tactical_ai && (k == 0 || k == 3) && show_for_him(game, att, c, showing ? shown : NULL, &rx, &rz);
+            if (k == 3 && game->tactical_ai && game->human_team[att] && !game->counter_on && defenders_back(game, att, 48.0f) >= ARC_DEFENCE) {
+                float out = game_distance_to_goal(att, c->x, c->z);      /* they are back and set: a man on his own out behind you, to start again through */
+                if (out > ARC_BROKEN - 6.0f && out < ARC_LOOK_FROM) { arc_point(att, arc_angle(att, c->x, c->z) * 0.45f, ARC_OUT, &rx, &rz); show = 0; }
+            }
             if (show) { shown[0] = rx; shown[1] = rz; showing = 1; }
             else if (k == 1 && game->tactical_ai && game_distance_to_goal(att, c->x, c->z) <= CROSS_FROM + 4.0f &&
                      fabsf(c->z - GAME_PITCH_WIDTH * 0.5f) >= CROSS_WIDE) {     /* he is in on one side: in at the far post */
@@ -5617,7 +5657,7 @@ static int update_cpu_players_impl(GameState *game, float delta_time)
             GamePlayer *m = &game->players[team][closest];
             float cx, cz, fx, fz, fl;
             gaa_goalside_point(car->x + car->vel_x * 0.25f, car->z + car->vel_z * 0.25f, goal_x_of(1 - team),
-                               GAME_PITCH_WIDTH * 0.5f, ARC_CONTAIN, &cx, &cz);
+                               GAME_PITCH_WIDTH * 0.5f, having_a_look(game, 1 - team) ? ARC_LINE : ARC_CONTAIN, &cx, &cz);
             ai_move_to(game, m, team, closest, cx, cz, delta_time);
             fx = car->x - m->x; fz = car->z - m->z; fl = sqrtf(fx * fx + fz * fz);
             if (fl > 0.05f && fl < 6.0f) { m->facing_x = fx / fl; m->facing_z = fz / fl; }
@@ -6537,7 +6577,7 @@ static int arc_pass(GameState *game, int team, float t, float pressure, int can_
         else {
             if (!move_it) continue;
             if ((arc_angle(team, x, z) - here) * (float)game->arc_side > 0.05f) score += 3.0f;
-            if (mg > goal + 6.0f) score -= 2.5f;
+            if (mg > goal + 6.0f) score += (pressure < ARC_STOPPED || carrier->held_time > 0.0f) && space > ARC_OUT_ROOM && game->arc_time - game->arc_looked >= ARC_LOOK_AGAIN ? 3.5f : -2.5f;      /* stopped: back out to the man on his own */
         }
         if (score > best) {
             best = score; who = player; by_hand = hand; inside = in;
@@ -7055,7 +7095,8 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
             else cpu_kick_at_posts(game, team, game->ball_player, target_z, speed, lift, 0);
             return;
         }
-        if (working_arc(game, team) && game->arc_drive <= 0.0f) {
+        if (having_a_look(game, team)) { /* not yet */ }
+        else if (working_arc(game, team) && game->arc_drive <= 0.0f) {
             float gap = gap_to_goal(game, team, carrier->x, carrier->z, 2.2f);
             float eager = clampf(game->arc_time / ARC_PATIENCE, 0.0f, 1.0f);
             int open = game->arc_time < 0.8f && pressure > 2.4f && defender_ahead(game, team, carrier) > 6.0f &&
@@ -7065,7 +7106,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
             /* a clear sight of the posts, running on to it */
             if (t > 0.8f && can_kick && kick_distance >= GAME_SCORING_ARC + 0.3f && goal_distance <= 47.0f && goal_offset <= 24.0f &&
                 pressure > 4.2f - 1.8f * eager && gap > 8.0f - 5.0f * eager &&
-                frand01(game) < delta_time * (0.13f + 0.42f * eager)) {
+                frand01(game) < delta_time * (0.07f + 0.25f * eager)) {
                 float speed = 29.5f;
                 float spread = gaa_lateral_offset(team, (frand01(game) - 0.5f) * shot_spread(kick_distance, pressure) * ARC_WIDER);
                 set_ai_intent(game, carrier, GAME_AI_SHOOT, "clear chance: two-pointer from the arc");
@@ -7177,7 +7218,7 @@ static void update_cpu_carrier_team(GameState *game, int team, float delta_time)
         float dz = target_z - carrier->z;
         float length = sqrtf(dx * dx + dz * dz);
         int around = working_arc(game, team) && game->arc_drive <= 0.0f;
-        float pace = around ? ARC_JOG : CPU_CARRY_SPEED;
+        float pace = around ? having_a_look(game, team) ? ARC_LOOK_PACE : ARC_JOG : CPU_CARRY_SPEED;
         if (game->tactical_ai && !around && game->arc_drive <= 0.0f && goal_distance > ARC_BROKEN &&
             pressure > 4.5f && !counter_attack(game, team, goal_distance))
             pace = BUILD_UP_SPEED;
