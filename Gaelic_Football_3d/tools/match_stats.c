@@ -23,7 +23,7 @@ enum { SHORT, MEDIUM, LONG };
 
 typedef struct Tally { long n, shot, score, value; double seconds, passes; } Tally;
 
-static struct {
+typedef struct MatchStats {
     long matches, shots, scores, goals, goal_tries, twos, two_tries, ones, one_tries, placed, placed_scores, placed_two, placed_two_scores;
     long open_two, open_two_scores, open_one, open_one_scores;
     long hand, kick, frees, kickouts, kept, by_length[3], kept_length[3], turnovers, arc[ORIGINS], length_s[7];
@@ -31,7 +31,97 @@ static struct {
     long starts[3], score_from[ORIGINS];
     double third[3], held;
     long lost[4];                       /* a hand-pass, a kick-pass, taken off a man, a free against or out of play */
-} S;
+} MatchStats;
+
+static MatchStats S;
+
+static void add_stats(MatchStats *to, const MatchStats *from)
+{
+    int i;
+#define ADD_FIELD(name) to->name += from->name
+    ADD_FIELD(matches); ADD_FIELD(shots); ADD_FIELD(scores); ADD_FIELD(goals); ADD_FIELD(goal_tries);
+    ADD_FIELD(twos); ADD_FIELD(two_tries); ADD_FIELD(ones); ADD_FIELD(one_tries); ADD_FIELD(placed);
+    ADD_FIELD(placed_scores); ADD_FIELD(placed_two); ADD_FIELD(placed_two_scores); ADD_FIELD(open_two);
+    ADD_FIELD(open_two_scores); ADD_FIELD(open_one); ADD_FIELD(open_one_scores); ADD_FIELD(hand);
+    ADD_FIELD(kick); ADD_FIELD(frees); ADD_FIELD(kickouts); ADD_FIELD(kept); ADD_FIELD(turnovers); ADD_FIELD(held);
+    for (i = 0; i < 3; i++) {
+        to->by_length[i] += from->by_length[i]; to->kept_length[i] += from->kept_length[i];
+        to->starts[i] += from->starts[i]; to->third[i] += from->third[i];
+        to->zone[i].n += from->zone[i].n; to->zone[i].shot += from->zone[i].shot;
+        to->zone[i].score += from->zone[i].score; to->zone[i].value += from->zone[i].value;
+        to->zone[i].seconds += from->zone[i].seconds; to->zone[i].passes += from->zone[i].passes;
+    }
+    for (i = 0; i < ORIGINS; i++) {
+        to->arc[i] += from->arc[i]; to->score_from[i] += from->score_from[i];
+        to->from[i].n += from->from[i].n; to->from[i].shot += from->from[i].shot;
+        to->from[i].score += from->from[i].score; to->from[i].value += from->from[i].value;
+        to->from[i].seconds += from->from[i].seconds; to->from[i].passes += from->from[i].passes;
+    }
+    for (i = 0; i < 7; i++) to->length_s[i] += from->length_s[i];
+    for (i = 0; i < 4; i++) to->lost[i] += from->lost[i];
+}
+
+static int valid_commit(const char *commit)
+{
+    int i;
+    if (!commit || strlen(commit) != 40) return 0;
+    for (i = 0; i < 40; i++)
+        if (!((commit[i] >= '0' && commit[i] <= '9') || (commit[i] >= 'a' && commit[i] <= 'f'))) return 0;
+    return 1;
+}
+
+static void json_ratio(FILE *out, double numerator, double denominator)
+{
+    if (denominator > 0.0) fprintf(out, "%.9g", numerator / denominator);
+    else fputs("null", out);
+}
+
+static void write_match_json(FILE *out, unsigned seed, const MatchStats *s)
+{
+    int i;
+    double possessions = 0.0, shot_possessions = 0.0, seconds = 0.0, passes = 0.0;
+    double kickouts = s->by_length[0] + s->by_length[1] + s->by_length[2];
+    for (i = 0; i < ORIGINS; i++) {
+        possessions += s->from[i].n;
+        shot_possessions += s->from[i].shot;
+        seconds += s->from[i].seconds;
+        passes += s->from[i].passes;
+    }
+    fprintf(out, "{\"seed\":%u,\"seconds\":600,\"values\":{", seed);
+    fprintf(out, "\"possessions\":%.0f,\"shots\":%ld,\"scores\":%ld,\"goals\":%ld,\"two_pointers\":%ld,\"one_point_scores\":%ld,", possessions, s->shots, s->scores, s->goals, s->twos, s->ones);
+    fprintf(out, "\"shot_ending_possession_share\":"); json_ratio(out, shot_possessions, possessions);
+    fprintf(out, ",\"turnover_ending_possession_share\":"); json_ratio(out, s->turnovers, possessions);
+    fprintf(out, ",\"passes_per_possession\":"); json_ratio(out, passes, possessions);
+    fprintf(out, ",\"handpass_to_kickpass_ratio\":"); json_ratio(out, s->hand, s->kick);
+    fprintf(out, ",\"shot_conversion\":"); json_ratio(out, s->scores, s->shots);
+    fprintf(out, ",\"goal_share_of_scores\":"); json_ratio(out, s->goals, s->scores);
+    fprintf(out, ",\"two_point_share_of_scores\":"); json_ratio(out, s->twos, s->scores);
+    fprintf(out, ",\"placed_ball_conversion\":"); json_ratio(out, s->placed_scores, s->placed);
+    fprintf(out, ",\"frees_per_possession\":"); json_ratio(out, s->frees, possessions);
+    fprintf(out, ",\"kickout_retention\":"); json_ratio(out, s->kept, kickouts);
+    fprintf(out, ",\"kickout_share\":{\"short\":"); json_ratio(out, s->by_length[SHORT], kickouts);
+    fprintf(out, ",\"medium\":"); json_ratio(out, s->by_length[MEDIUM], kickouts);
+    fprintf(out, ",\"long\":"); json_ratio(out, s->by_length[LONG], kickouts);
+    fprintf(out, "},\"kickout_retention_by_length\":{\"short\":"); json_ratio(out, s->kept_length[SHORT], s->by_length[SHORT]);
+    fprintf(out, ",\"medium\":"); json_ratio(out, s->kept_length[MEDIUM], s->by_length[MEDIUM]);
+    fprintf(out, ",\"long\":"); json_ratio(out, s->kept_length[LONG], s->by_length[LONG]);
+    fprintf(out, "},\"scores_from_kickout_share\":"); json_ratio(out, s->from[FROM_OWN_KICKOUT].score + s->from[FROM_THEIR_KICKOUT].score, s->scores);
+    fprintf(out, ",\"possession_duration_seconds_mean\":"); json_ratio(out, seconds, possessions);
+    fprintf(out, ",\"territory_possession_start_share\":{\"own_45\":"); json_ratio(out, s->starts[0], possessions);
+    fprintf(out, ",\"middle\":"); json_ratio(out, s->starts[1], possessions);
+    fprintf(out, ",\"attacking_45\":"); json_ratio(out, s->starts[2], possessions);
+    fprintf(out, "},\"middle_territory_live_share\":"); json_ratio(out, s->third[1], s->third[0] + s->third[1] + s->third[2]);
+    fprintf(out, ",\"possession_origins\":{\"turnover\":%ld,\"own_kickout\":%ld,\"their_kickout\":%ld,\"throw_in\":%ld}", s->from[FROM_TURNOVER].n, s->from[FROM_OWN_KICKOUT].n, s->from[FROM_THEIR_KICKOUT].n, s->from[FROM_THROW_IN].n);
+    fprintf(out, ",\"score_origin_share\":{\"turnover\":"); json_ratio(out, s->from[FROM_TURNOVER].score, s->scores);
+    fprintf(out, ",\"kickout\":"); json_ratio(out, s->from[FROM_OWN_KICKOUT].score + s->from[FROM_THEIR_KICKOUT].score, s->scores);
+    fprintf(out, ",\"throw_in\":"); json_ratio(out, s->from[FROM_THROW_IN].score, s->scores);
+    fprintf(out, "},\"possession_duration_buckets_seconds\":[");
+    for (i = 0; i < 7; i++) { if (i) fputc(',', out); fprintf(out, "%ld", s->length_s[i]); }
+    fprintf(out, "],\"possession_loss_type_counts\":[");
+    for (i = 0; i < 4; i++) { if (i) fputc(',', out); fprintf(out, "%ld", s->lost[i]); }
+    fprintf(out, "],\"held_seconds\":%.9g}", s->held);
+    fputs("}", out);
+}
 
 static struct { int on, team, origin, zone, passes, arc; float seconds; } P;
 static struct { int on, team, two, placed, goal_try, origin, zone; float age; } Shot;
@@ -112,6 +202,7 @@ static void play(unsigned seed)
     GameEvent last = GAME_EVENT_NONE;
     float clock = 0.0f, last_time = 0.0f;
     long t;
+    memset(&S, 0, sizeof S);
     gaa_match_settings_default(&settings);
     game_apply_canonical_action_timing();
     game_init(&g);
@@ -198,12 +289,42 @@ int main(int argc, char **argv)
     static const char *zone[3] = { "own 45", "middle", "other side's 45" };
     static const char *real_zone[3] = { "52 / 26", "64 / 34", "77 / 49" };
     int seeds = 60, i;
+    const char *json_path = NULL, *commit = NULL;
     double n = 0, m;
-    for (i = 1; i < argc; i++) if (!strcmp(argv[i], "--seeds") && i + 1 < argc) seeds = atoi(argv[++i]);
-    if (seeds < 1) return 2;
-    for (i = 0; i < seeds; i++) play(((unsigned)i + 1u) * 2654435761u);
+    MatchStats total = { 0 }, *rows;
+    for (i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--seeds") && i + 1 < argc) seeds = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--json") && i + 1 < argc) json_path = argv[++i];
+        else if (!strcmp(argv[i], "--commit") && i + 1 < argc) commit = argv[++i];
+        else { fprintf(stderr, "usage: match_stats [--seeds N] [--json PATH --commit SHA]\n"); return 2; }
+    }
+    if (seeds < 1 || seeds > 10000 || (json_path && !valid_commit(commit))) {
+        fprintf(stderr, "match_stats: invalid seed count or missing/invalid --commit for JSON report\n");
+        return 2;
+    }
+    rows = (MatchStats *)calloc((size_t)seeds, sizeof *rows);
+    if (!rows) { fprintf(stderr, "match_stats: unable to allocate per-match results\n"); return 2; }
+    for (i = 0; i < seeds; i++) {
+        play(((unsigned)i + 1u) * 2654435761u);
+        rows[i] = S;
+        add_stats(&total, &S);
+    }
+    S = total;
     for (i = 0; i < ORIGINS; i++) n += S.from[i].n;
     m = S.matches;
+    if (json_path) {
+        FILE *out = fopen(json_path, "w");
+        if (!out) { fprintf(stderr, "match_stats: cannot open JSON output %s\n", json_path); free(rows); return 2; }
+        fprintf(out, "{\n  \"schema\":\"arena-sport-match-stats-v1\",\n  \"sport\":\"gaelic\",\n  \"source_commit\":\"%s\",\n  \"ruleset\":\"GAA_2026\",\n  \"configuration\":{\"mode\":\"ai-vs-ai\",\"action_timing\":\"canonical\",\"seconds_per_match\":600,\"seed_start\":2654435761,\"seed_stride\":2654435761,\"match_count\":%d},\n  \"tool\":{\"name\":\"Gaelic_Football_3d/tools/match_stats\",\"version\":\"0.1.0\",\"compiler\":\"%s\"},\n  \"matches\":[\n", commit, seeds, __VERSION__);
+        for (i = 0; i < seeds; i++) {
+            if (i) fputs(",\n", out);
+            fputs("    ", out);
+            write_match_json(out, ((unsigned)i + 1u) * 2654435761u, &rows[i]);
+        }
+        fprintf(out, "\n  ],\n  \"unmeasured_metrics\":[\"solo_and_bounce_event_mix\",\"mark_type_and_contest_status\",\"restart_outcomes_beyond_kickouts\",\"player_movement_distribution\",\"support_runs\",\"role_occupancy\",\"team_shape\"]\n}\n");
+        if (fclose(out) != 0) { fprintf(stderr, "match_stats: failed writing JSON output %s\n", json_path); free(rows); return 2; }
+    }
+    free(rows);
     printf("%d matches of ten minutes%43s\n", seeds, "ours   real, 2026");
     ROW("possessions a match, both sides", n / m, "about 84 in 70 minutes");
     ROW("possessions that end in a shot, %", pc(S.shots - 0, n), "about 74");

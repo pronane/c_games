@@ -73,10 +73,49 @@ static void small_steps(void)
     CHECK(jump < 0.06f, "a foot jumps %.3f m in a frame", jump);
 }
 
+static void rapid_reversal(void)
+{
+    ArenaSmallSteps s = { 0 };
+    const float dt = 1.0f / 60.0f;
+    float yaw = 0.0f, px = 0.0f, pz = 0.0f;
+    float ax[2] = { -0.12f, 0.12f }, az[2] = { 0.0f, 0.0f };
+    float max_jump = 0.0f;
+    int i, both = 0;
+    const int off[2] = { 0, 0 };
+
+    for (i = 0; i < 180; i++) {
+        float x[2], z[2], vx, vz;
+        if (i < 60) {
+            vx = 5.0f; vz = 0.0f;
+        } else if (i < 120) {
+            yaw += 3.14159265f / 60.0f;
+            vx = cosf(yaw) * 5.0f; vz = sinf(yaw) * 5.0f;
+        } else {
+            vx = -5.0f; vz = 0.0f;
+        }
+        px += vx * dt; pz += vz * dt;
+        x[0] = px - 0.12f; z[0] = pz;
+        x[1] = px + 0.12f; z[1] = pz;
+        arena_small_steps(&s, x, z, off, yaw, vx, vz, dt);
+        both += s.foot[0].t > 0.0f && s.foot[1].t > 0.0f;
+        for (int side = 0; side < 2; side++) {
+            float fx = x[side] + s.foot[side].dx;
+            float fz = z[side] + s.foot[side].dz;
+            float dx = fx - ax[side], dz = fz - az[side];
+            if (sqrtf(dx * dx + dz * dz) > max_jump)
+                max_jump = sqrtf(dx * dx + dz * dz);
+            ax[side] = fx; az[side] = fz;
+        }
+    }
+    CHECK(!both, "both feet lift during the rapid reversal");
+    CHECK(max_jump < 0.30f, "rapid reversal jumps a foot %.3f m", max_jump);
+}
+
 int main(void)
 {
     grip();
     small_steps();
+    rapid_reversal();
     const float leg = 0.863f;
     float speed, last_cadence = 0.0f, last_lift = 0.0f;
     for (speed = 1.0f; speed <= 9.01f; speed += 0.25f) {

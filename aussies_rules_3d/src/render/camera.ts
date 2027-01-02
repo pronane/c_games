@@ -57,12 +57,6 @@ export function celebrationShot(state: MatchState): { id: number; pos: Spectator
   return { id: c.scorerId, pos: { x: spot.x, y: 2.7, z: spot.z }, at: { x: p.x, y: 1.25, z: p.z } };
 }
 
-/** The same moment for the high television camera: it follows the kicker instead of the dead ball. */
-function onTheKicker(state: MatchState): MatchState {
-  const c = state.celebration;
-  const p = c && c.t >= STAY_ON_GOAL_S ? state.players.find((q) => q.id === c.scorerId) : undefined;
-  return p ? { ...state, ball: { ...state.ball, x: p.x, y: 1, z: p.z, vx: 0, vy: 0, vz: 0, mode: 'dead', holderId: null } } : state;
-}
 const CELEBRATION_WIDEN = 0.5;
 /** Where the camera stands for a set shot, measured from the mark: the 8 m he walks back, and 12 m more to see all of him. */
 const SET_SHOT_BACK = 20;
@@ -126,6 +120,7 @@ export class BroadcastCamera {
     this.fitHold = 0;
     this.shotKey = '';
     this.follow = null;
+    this.spectatorCam = null;
   }
 
   setMode(mode: CameraMode): void {
@@ -390,27 +385,27 @@ export class BroadcastCamera {
    * hard cuts; the lens fit at the final pose keeps ball + anchor framed.
    */
   updateSpectator(dt: number, state: MatchState, pref: SpectatorPref = 'auto', play: PlayView = {}): void {
-    if (!this.spectatorCam) {
-      const p = this.camera.position;
-      const clampN = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-      this.spectatorCam = createSpectatorCamState({
-        pos: {
-          x: clampN(p.x, -SPECTATOR_LANE.x, SPECTATOR_LANE.x),
-          y: clampN(p.y, SPECTATOR_LANE.yMin, SPECTATOR_LANE.yMax),
-          z: clampN(p.z, SPECTATOR_LANE.zMin, SPECTATOR_LANE.zMax),
-        },
-        aim: {
-          x: clampN(this.renderedAim.x, -83, 83),
-          y: clampN(this.renderedAim.y, 0.5, 4),
-          z: clampN(this.renderedAim.z, -71, 71),
-        },
-        fov: this.camera.fov > 5 ? this.camera.fov : 24,
-      });
+    // Start from the planned broadcast pose. Seeding from the world camera kept
+    // the 46° title/menu lens, so the centre ball-up opened as a wide stadium shot
+    // and only slowly tightened.
+    if (!this.spectatorCam) this.spectatorCam = createSpectatorCamState();
+    // Keep the real ball so a celebration cannot look like a restart cut.
+    // After the hold on the goal, ease toward the scorer instead of rewriting the ball.
+    let playView = play;
+    if (!play.strict) {
+      const c = state.celebration;
+      const scorer = c && c.t >= STAY_ON_GOAL_S
+        ? state.players.find((q) => q.id === c.scorerId)
+        : undefined;
+      if (scorer) {
+        playView = {
+          ...play,
+          widen: CELEBRATION_WIDEN,
+          celebrate: { x: scorer.x, y: 1, z: scorer.z },
+        };
+      }
     }
-    // A player's own camera has its shot of the kicker already, and otherwise never leaves the ball.
-    const watched = play.strict ? state : onTheKicker(state);
-    if (watched !== state) play = { widen: CELEBRATION_WIDEN };
-    const pose = stepSpectatorCamera(this.spectatorCam, watched, dt, pref, this.camera.aspect, play);
+    const pose = stepSpectatorCamera(this.spectatorCam, state, dt, pref, this.camera.aspect, playView);
     this.camera.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
     this.renderedAim.set(pose.aim.x, pose.aim.y, pose.aim.z);
     if (Math.abs(pose.fov - this.camera.fov) > 0.01) {

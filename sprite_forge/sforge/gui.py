@@ -165,6 +165,11 @@ class Studio:
         self.nb.add(self.motiontab, text=" Motion  ", image=tk_icon("library"), compound=tk.LEFT)
         from .gui_motion import MotionTab
         self.motionlib = MotionTab(self, self.motiontab)
+        # #1348: live webcam mocap -> candidate clip (promote is a separate button)
+        self.livetab = ttk.Frame(self.nb)
+        self.nb.add(self.livetab, text=" Live capture  ", image=tk_icon("library"), compound=tk.LEFT)
+        from .gui_live import LiveCaptureTab
+        self.livecap = LiveCaptureTab(self, self.livetab)
         # v11.19: a page per kind of game (soccer, boxing, platformer, kart...) - its moves, clips, character and build
         self.gamestab = ttk.Frame(self.nb)
         self.nb.add(self.gamestab, text=" Games  ", image=tk_icon("build"), compound=tk.LEFT)

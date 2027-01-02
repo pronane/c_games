@@ -2,6 +2,81 @@
 
 Asked for by the owner on 24 Dec 2026: use research on recent seasons to build statistics, and how plays work, that feed the game.
 
+## Match-stat scorecard v0.1.0
+
+Status: **exploratory reference, not a calibrated gate**. The primary reference
+is the GAA Games Intelligence Unit's 2026 senior inter-county analysis (92
+games); alternate years/studies are labelled in the source notes below. These
+are published aggregate values, not match-level distributions. No target bands
+or confidence intervals are inferred from a single aggregate. The existing
+before/now table is historical aggregate evidence, not an exact-SHA baseline.
+
+Metric definitions used by `tools/match_stats.c`:
+
+| Metric | Definition | Unit | Reference status |
+|---|---|---|---|
+| Possessions | One team's unbroken control until a score, wide, dead ball for the other side, or opponent possession | possessions per match / share | 2026 published comparison |
+| Shot-ending possessions | Shot-taking possessions ÷ all possessions | share | 2026 published comparison |
+| Shot conversion | Goals plus points ÷ shots; open play and placed balls reported separately | share | 2026 published comparison |
+| Puck-out length | First-touch distance from the restart end: short inside 45 m, medium 45–65 m, long past 65 m | share by band | 2026 report gives categories; distances are this tool's interpretation |
+| Puck-out retention | Puck-outs retained by the kicking side ÷ puck-outs with a first touch | share overall and by length | 2026 published comparison |
+| Pass completion | Same-team possession following a recorded hurley pass or hand pass ÷ recorded passes of that type | share by pass type | No published completion reference identified |
+| Passes per possession | Recorded hurley passes plus hand passes ÷ possessions | passes per possession | 2026 published comparison |
+| Free frequency | Recorded free awards ÷ possessions | free awards per possession | 2026 published comparison; awards are counted, not deduplicated to possessions |
+| Score origin | Scores attributed to a puck-out or to the runner's non-puck-out possession category ÷ all scores | share by origin | 2026 analysis distinguishes puck-outs and turnovers; the current runner's non-puck-out category is only a proxy and can include other restart origins |
+| Running distance | Summed sampled player displacement ÷ active player-minutes, grouped by the tool's line mapping | metres per player-minute | Published positional study; simulation line mapping is an approximation |
+| High-speed running | Sampled displacement at or above 17 km/h ÷ active player-minutes | metres per player-minute | Published positional study |
+| Peak speed | Maximum 0.33-second-smoothed sampled speed | km/h | Published positional study |
+
+The current C runner defaults to 100 matches of 600 seconds, with seeds
+`424242 + index * 7919`; it accepts match count, duration, and first seed as
+arguments. Its terminal summary remains pooled; `--json` preserves each seed's
+metrics for descriptive distributions and per-match percentiles. The
+puck-out distances and line/role mapping are implementation-specific and must
+not be presented as exact reproductions of the reference study's coding.
+Its source accounting distinguishes puck-out from non-puck-out; do not call the
+latter a verified turnover-only score source.
+
+Not yet measured by this scorecard: solo/lift/strike event mix, hooks and
+blocks, shot-type and shot-distance distributions beyond current internal
+zones, support runs, role occupancy or team shape. These remain explicitly
+unmeasured; no target band is assigned without suitable reference data and
+reviewed telemetry.
+
+### Broadcast-facing questions
+
+The report prioritizes match narratives spectators can follow: **who is ahead
+on the scoreboard; where are puck-outs going and who wins the first ball; are
+scores coming from puck-outs or turnovers; and how do shot location, wides and
+placed balls shape conversion?** The GAA's 2026 analysis and the cited match
+reports discuss puck-out length/retention, scoring origin, turnovers, shot
+zones and late scoring, so these measures connect to real match analysis.
+They are broadcast-context measures, not a claim that all telecasts expose
+them as on-screen stats. Preserve the 45/65 m length-cut interpretation and
+simulation line mapping caveats: reference reporting doesn't specify those
+same measurement boundaries. Keep the 2017–2020 running study distinct from
+2026 inter-county match statistics.
+
+### Generate an exact-SHA-labelled diagnostic report
+
+From the repository root, after building the simulation library:
+
+```sh
+COMMIT=$(git rev-parse HEAD)
+Hurling_3d/build/match_stats 100 600 424242 \
+  --commit "$COMMIT" --json /tmp/hurling-matches.json
+python3 -m shared.gameplay_acceptance.scorecard \
+  --input /tmp/hurling-matches.json --sport hurling --commit "$COMMIT" \
+  --out /tmp/hurling-scorecard.json
+```
+
+The native target is built by `make -C Hurling_3d match-stats` (or compile
+`tools/match_stats.c` against the simulation library to choose report
+arguments). Distributions are per configured seed and the normal-approximate
+interval is descriptive of that sample only, not a GAA population interval or
+a calibrated pass band. Reports are diagnostic-only because the runner does
+not verify worktree cleanliness.
+
 Measure ours with `make match-stats`. It is a report, not a gate.
 
 **How to compare.** A real match is 70 minutes. Ours is two five-minute halves on a sped-up clock, so totals differ on purpose. Compare the shares and rates, not the totals.

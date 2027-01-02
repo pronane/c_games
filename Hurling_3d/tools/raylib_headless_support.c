@@ -515,6 +515,12 @@ int MakeDirectory(const char *dirPath)
     return 0;
 }
 
+bool DirectoryExists(const char *dirPath)
+{
+    (void)dirPath;
+    return true;
+}
+
 int MeasureText(const char *text, int fontSize)
 {
     (void)text;
@@ -579,6 +585,10 @@ void SetShaderValueMatrix(Shader shader, int locIndex, Matrix mat)
 void SetTargetFPS(int fps)
 {
     (void)fps;
+}
+
+void ToggleFullscreen(void)
+{
 }
 
 void SetTextureFilter(Texture2D texture, int filter)

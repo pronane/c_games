@@ -15,7 +15,7 @@ typedef void (*CommentaryHook)(const char *line, int event, void *user);
 static CommentaryHook gf_commentary_hook = NULL;
 static void *gf_commentary_user = NULL;
 
-enum { SND_WHISTLE, SND_WHISTLE_LONG, SND_WHISTLE_DOUBLE, SND_ROAR, SND_CHEER, SND_GROAN, SND_KICK, SND_HANDPASS, SND_THUD, SND_OOH, SND_HURLEY_CLASH, SND_NET_RATTLE, SND_ASH_CRACK, SND_COUNT };
+enum { SND_WHISTLE, SND_WHISTLE_LONG, SND_WHISTLE_DOUBLE, SND_ROAR, SND_CHEER, SND_GROAN, SND_KICK, SND_HANDPASS, SND_THUD, SND_OOH, SND_HURLEY_CLASH, SND_NET_RATTLE, SND_ASH_CRACK, SND_LIFT, SND_SOLO, SND_COUNT };
 typedef struct { float *data; int len; } SfxBuf;
 static SfxBuf sfxBuf[SND_COUNT];
 typedef struct { int snd, pos; float gain; } Voice;
@@ -177,6 +177,8 @@ static void sfxInit(int openDevice)
     sfxBuf[SND_HURLEY_CLASH] = synthHurleyClash();
     sfxBuf[SND_NET_RATTLE] = synthNetRattle();
     sfxBuf[SND_ASH_CRACK] = synthAshCrack();
+    sfxBuf[SND_LIFT] = synthThump(135.0f, 0.08f, 0.25f);
+    sfxBuf[SND_SOLO] = synthThump(210.0f, 0.06f, 0.5f);
     if (!openDevice) return;
     InitAudioDevice();
     if (!IsAudioDeviceReady()) { TraceLog(LOG_WARNING, "GAME: no audio device - running silent"); return; }

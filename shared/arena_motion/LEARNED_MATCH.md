@@ -6,6 +6,8 @@ lower-triangular metric `L` (Q15, 24x24) over the same `AMRow` features:
 `cost = ||L (q - r)||^2`, evaluated entirely in integer arithmetic after a
 fixed-point quantization step, so selections are **bit-stable across platforms
 and optimisation levels** (verified -O0 vs -O2).
+Finite feature deltas are saturated to the supported Q22 range before rounding,
+avoiding out-of-range `lround` conversions for extreme inputs.
 
 ## Runtime
 

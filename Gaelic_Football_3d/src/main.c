@@ -81,6 +81,80 @@ static int uiMeasure(const char *text, int size) { return (int)ceilf(hudWidth(te
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+
+static char gameUserDataDirectory[1024];
+static char gameUserDataPathBuffer[1200];
+
+const char *gameUserDataFile(const char *name)
+{
+#if defined(_WIN32)
+    snprintf(gameUserDataPathBuffer, sizeof gameUserDataPathBuffer,
+             "%s\\%s", gameUserDataDirectory, name);
+#else
+    snprintf(gameUserDataPathBuffer, sizeof gameUserDataPathBuffer,
+             "%s/%s", gameUserDataDirectory, name);
+#endif
+    return gameUserDataPathBuffer;
+}
+
+static int gameEnsureDirectory(const char *path)
+{
+    return DirectoryExists(path) || (MakeDirectory(path) == 0 && DirectoryExists(path));
+}
+
+static int gameInitUserDataDirectory(void)
+{
+    const char *override = getenv("GAELIC_FOOTBALL_HOME");
+    const char *base = NULL;
+    if (override && *override) {
+        snprintf(gameUserDataDirectory, sizeof gameUserDataDirectory, "%s", override);
+    } else {
+#if defined(_WIN32)
+        base = getenv("LOCALAPPDATA");
+        if (base && *base)
+            snprintf(gameUserDataDirectory, sizeof gameUserDataDirectory,
+                     "%s\\GaelicFootball3D", base);
+        else {
+            base = getenv("USERPROFILE");
+            if (!base || !*base) return 0;
+            snprintf(gameUserDataDirectory, sizeof gameUserDataDirectory,
+                     "%s\\GaelicFootball3D", base);
+        }
+#else
+        base = getenv("XDG_DATA_HOME");
+        if (base && *base) {
+            if (!gameEnsureDirectory(base)) return 0;
+            snprintf(gameUserDataDirectory, sizeof gameUserDataDirectory,
+                     "%s/gaelic-football-3d", base);
+        } else {
+            base = getenv("HOME");
+            if (!base || !*base) return 0;
+            char local[1024], share[1024];
+            snprintf(local, sizeof local, "%s/.local", base);
+            snprintf(share, sizeof share, "%s/.local/share", base);
+            if (!gameEnsureDirectory(local) || !gameEnsureDirectory(share)) return 0;
+            snprintf(gameUserDataDirectory, sizeof gameUserDataDirectory,
+                     "%s/gaelic-football-3d", share);
+        }
+#endif
+    }
+    if (!gameEnsureDirectory(gameUserDataDirectory)) return 0;
+
+    /* Preserve settings and season data written next to older portable builds. */
+    const char *legacyFiles[] = { "settings.txt", "pad_settings.txt", "gaelic_season.sav" };
+    for (int i = 0; i < (int)(sizeof legacyFiles / sizeof legacyFiles[0]); i++) {
+        const char *target = gameUserDataFile(legacyFiles[i]);
+        if (FileExists(legacyFiles[i]) && !FileExists(target)) {
+            char *text = LoadFileText(legacyFiles[i]);
+            if (text) {
+                SaveFileText(target, text);
+                UnloadFileText(text);
+            }
+        }
+    }
+    return 1;
+}
+
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -129,6 +203,7 @@ enum { C_RUN, C_DROP_KICK, C_CATCH, C_IDLE, C_KICK_RUN, C_HAND_PASS, C_KICK_OUT,
        C_MZ_0, C_MZ_SHOOT_POINT = C_MZ_0 + 9, C_MZ_LOW_KICK = C_MZ_0 + 10, C_MZ_LEAP_CATCH = C_MZ_0 + 11,
        C_MZ_LAST = C_MZ_0 + 15,
        C_MZ_SPRINT, C_MZ_CARRY, C_MZ_SIDESTEP, C_MZ_STOP, C_MZ_CHANGE_DIR, C_MZ_HOOK_KICK, C_MZ_OUTSIDE_KICK,
+       C_MZ_BACKPEDAL,
        /* the same kicks off the left foot, mirrored from the clips above when the player loads */
        C_LEFT_KICK_0, C_LEFT_KICK_LAST = C_LEFT_KICK_0 + 4,
        C_SAVE_OTHER, C_DIVE_OTHER,    /* the keeper's dives to the other side, mirrored */
@@ -230,6 +305,7 @@ static void initClipNames(void)
         else if (k == C_MZ_SIDESTEP) CLIP_NAMES[k] = "mz_sidestep";
         else if (k == C_MZ_STOP) CLIP_NAMES[k] = "mz_stop";
         else if (k == C_MZ_CHANGE_DIR) CLIP_NAMES[k] = "mz_change_direction";
+        else if (k == C_MZ_BACKPEDAL) CLIP_NAMES[k] = "mz_backpedal";
         else if (k == C_MZ_HOOK_KICK) CLIP_NAMES[k] = "mz_hook_kick";
         else if (k == C_MZ_OUTSIDE_KICK) CLIP_NAMES[k] = "mz_outside_boot_kick";
         else if (k == C_MZ_GET_UP) CLIP_NAMES[k] = "mz_get_up";
@@ -644,7 +720,8 @@ static float clipFrame(int clip, float t)
  * so only foot pose and velocity are used; no artificial trajectory is added. */
 static int motionLocomotion(int clip)
 {
-    return clip == C_IDLE || clip == C_JOG || clip == C_RUN || clip == C_SIDESTEP || clip == C_RUN_BALL;
+    return clip == C_IDLE || clip == C_JOG || clip == C_RUN || clip == C_SIDESTEP || clip == C_RUN_BALL ||
+           (clip == C_MZ_BACKPEDAL && C_MZ_BACKPEDAL < C_COUNT);
 }
 
 /* Detect direction only for the forward-jog slot, not for idle, sidestepping,
@@ -729,7 +806,7 @@ static int motionFeatures(int clip, int frame, float out[MM_DIMS])
 }
 
 static const int motionClips[] = { C_IDLE, C_JOG, C_RUN, C_SIDESTEP, C_RUN_BALL };
-static const int extraMotionClips[] = { C_MZ_SPRINT, C_MZ_CARRY, C_MZ_SIDESTEP, C_MZ_STOP, C_MZ_CHANGE_DIR };
+static const int extraMotionClips[] = { C_MZ_SPRINT, C_MZ_CARRY, C_MZ_SIDESTEP, C_MZ_STOP, C_MZ_CHANGE_DIR, C_MZ_BACKPEDAL };
 #define MOTION_RAYLIB_VERSION ((RAYLIB_VERSION_MAJOR << 16) | (RAYLIB_VERSION_MINOR << 8) | RAYLIB_VERSION_PATCH)
 
 static int motionFeaturesFull(int clip, int frame, float out[AM_DIMENSIONS])
@@ -1049,6 +1126,7 @@ static float locoCycleDist(int clip)
     if (clip == C_RUN) return 2.08f;
     if (clip == C_RUN_BALL) return 1.65f;
     if (clip == C_SIDESTEP) return 1.96f;
+    if (clip == C_MZ_BACKPEDAL) return 0.7728f;
     return 0.0f;
 }
 static float locomotionRate(const AnimState *s, int clip)
@@ -1807,6 +1885,18 @@ static void desiredClip(int team, int idx, const GamePlayer *p, AnimState *s, fl
     }
     if (celebT > 0 && team == celebTeam && idx == celebIdx && !carrying) {
         *clip = C_CELEBRATE; *t = fminf(2.6f - celebT, clipLen(C_CELEBRATE) - 0.02f);
+        return;
+    }
+    if (!carrying && !keeper && s->speed > 0.55f && s->localVz < -1.0f &&
+        clipIdx[C_MZ_BACKPEDAL] >= 0) {
+        /* The clipped backpedal is an explicit authored fallback. It never
+         * rewrites the authoritative velocity or facing. */
+        *clip = C_MZ_BACKPEDAL;
+        s->strideScale = 1.0f;
+        s->runPhase = am_loop_advance(s->runPhase, dt,
+                                     locomotionRate(s, C_MZ_BACKPEDAL),
+                                     clipLen(C_MZ_BACKPEDAL));
+        *t = fmodf(s->runPhase, clipLen(C_MZ_BACKPEDAL));
         return;
     }
     if (s->speed > 0.55f) {
@@ -3515,7 +3605,8 @@ static void coordinateTurn(AnimState *s)
 static float updatePoseBlend(AnimState *s, int clip, float t, float dt)
 {
     int loco = (clip == C_RUN || clip == C_JOG || clip == C_IDLE || clip == C_RUN_BALL ||
-                clip == C_KEEPER_IDLE || clip == C_KEEPER_READY || clip == C_SIDESTEP);
+                clip == C_KEEPER_IDLE || clip == C_KEEPER_READY || clip == C_SIDESTEP ||
+                clip == C_MZ_BACKPEDAL);
     float blendTime = loco ? ((s->prevClip == C_IDLE || clip == C_IDLE) ? 0.40f : 0.24f) : 0.12f;
     if (saveDives(s) && s->saveT < 0.0f) blendTime = 0.34f;      /* down into the dive, not dropped there */
     int clipChanged = (clip != s->clip);
@@ -6058,10 +6149,11 @@ static void drawOfficials(float dt)
         clip = C_HAND_PASS; t = 0.40f;                               /* arms out toward the free */
         ryaw = r->signal_dir > 0 ? PI / 2 : -PI / 2;
     } else if (rs->speed > 0.6f) {
-        float authored;
         clip = rs->speed < 4.6f ? C_JOG : C_RUN;
-        authored = clip == C_JOG ? 1.02f : 1.58f;
-        rs->runPhase += dt * Clamp(rs->speed / authored, 0.85f, 2.15f);
+        /* Use the same measured-cycle cadence as the in-match player path.
+         * This keeps referee/replay presentation from reintroducing backward
+         * skating through stale authored constants. */
+        rs->runPhase += dt * locomotionRate(rs, clip);
         t = fmodf(rs->runPhase, clipLen(clip));
     }
     if (r->signal == GAME_SIGNAL_FREE || r->signal == GAME_SIGNAL_WIDE) {
@@ -8928,12 +9020,12 @@ static void onlineBeginSession(int mode)
 
 static void seasonSaveNow(void)
 {
-    gaa_season_save_file(&seasonState, "gaelic_season.sav");
+    gaa_season_save_file(&seasonState, gameUserDataFile("gaelic_season.sav"));
 }
 
 static void seasonOpenMode(GaaSeasonMode mode)
 {
-    if (!gaa_season_load_file(&seasonState, "gaelic_season.sav") || seasonState.sport != 1) {
+    if (!gaa_season_load_file(&seasonState, gameUserDataFile("gaelic_season.sav")) || seasonState.sport != 1) {
         gaa_season_init(&seasonState, 1, homeCounty, 2026u);
     }
     seasonState.active_mode = mode;
@@ -9183,7 +9275,8 @@ static void loadSettings(void)
     tierAutoMode = 1;
     tierUserLocked = 0;
     gaa_match_settings_default(&matchSettings);     /* #825 today's defaults */
-    char *t = FileExists("settings.txt") ? LoadFileText("settings.txt") : NULL;
+    const char *settingsPath = gameUserDataFile("settings.txt");
+    char *t = FileExists(settingsPath) ? LoadFileText(settingsPath) : NULL;
     if (t) {
         const char *rt = strstr(t, "render_tier=");
         if (rt) {
@@ -9235,7 +9328,7 @@ static void loadSettings(void)
 }
 static void saveSettings(void)
 {
-    SaveFileText("settings.txt",
+    SaveFileText(gameUserDataFile("settings.txt"),
                  (char *)TextFormat("render_tier=%s\ntier_auto=%d\nquality=%d\nweather=%s\nskin=%s\nhome=%d\naway=%d\npass_assist=%d\ndiff=%d\nassists=%d\nhalflen=%d\nwind=%d\nref=%d\ncam=%d\n",
                                     gaa_render_tier_id(renderTier), tierAutoMode ? 1 : 0,
                                     gfxQuality, gaa_weather_id(weatherMode), forceCpuSkin ? "cpu" : "gpu",
@@ -10935,10 +11028,11 @@ static void advanceMatchClock(float dt)
 int main(int argc, char **argv)
 {
     { int mrecEarlyRc = recEarlyParse(argc, argv); if (mrecEarlyRc) return mrecEarlyRc; }
-    int shots = 0, skipIntro = 0, bench = 0, simHashTicks = -1, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
+    int shots = 0, skipIntro = 0, bench = 0, simHashTicks = -1, assetSmoke = 0, cliQuality = -1, cliTier = -1, cliWeather = -1, shots31 = 0, shots34 = 0, shotsMotion = 0, startTraining = 0;
     const char *recordPath = NULL, *recordMotion = NULL, *motionCache = NULL, *motionBake = NULL, *bindDump = NULL;
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
+        if (strcmp(argv[i], "--asset-smoke") == 0) assetSmoke = 1;
+        else if (strcmp(argv[i], "--screenshots") == 0) shots = 1;
         else if (strcmp(argv[i], "--no-motion-match") == 0) motionMatching = 0;
         else if (strcmp(argv[i], "--no-trajectory-match") == 0) trajectoryMatch = 0;
         else if (strcmp(argv[i], "--match-mode") == 0 && i + 1 < argc) {
@@ -11015,11 +11109,47 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--gov-pin") == 0 && i + 1 < argc) govPin = atoi(argv[++i]);
         else if (strcmp(argv[i], "--bench-report") == 0) benchReport = 1;
     }
+    if (assetSmoke) {
+        static const char *requiredAssets[] = {
+            "assets/BarlowSemiCondensed-Bold.ttf",
+            "assets/OFL-Barlow.txt",
+            "assets/input/gamecontrollerdb.txt",
+            "assets/models/gaelic_ball.glb",
+            "assets/models/gaelic_player.glb",
+            "assets/models/gaelic_player.motion.json",
+            "assets/models/gaelic_player.parts",
+            "assets/models/meshy_clips.json",
+            "assets/textures/ball_normal.png",
+            "assets/textures/ball_rough_ao.png",
+            "assets/textures/kit_away.png",
+            "assets/textures/kit_gk_away.png",
+            "assets/textures/kit_gk_home.png",
+            "assets/textures/kit_home.png",
+            "assets/textures/kit_normal.png",
+            "assets/textures/kit_referee.png",
+            "assets/textures/kit_rough_ao.png",
+            "assets/textures/kit_umpire.png",
+            "assets/textures/turf_normal.png"
+        };
+        for (int i = 0; i < (int)(sizeof requiredAssets / sizeof requiredAssets[0]); i++) {
+            if (!FileExists(requiredAssets[i])) {
+                fprintf(stderr, "missing packaged runtime asset: %s\n", requiredAssets[i]);
+                return 1;
+            }
+        }
+        printf("PACKAGED_ASSETS_OK count=%d directory=%s\n",
+               (int)(sizeof requiredAssets / sizeof requiredAssets[0]), GetWorkingDirectory());
+        return 0;
+    }
     if (simHashTicks >= 0) return gaa_dump_sim_hash("gaelic", simHashTicks);
     if (benchReport && !bench) bench = 600, benchMode = 1, skipIntro = 1;
     if (motionBake && !motionMatching) { fprintf(stderr, "--bake-motion cannot be used with --no-motion-match\n"); return 1; }
     if (recordPath) SetTraceLogLevel(LOG_WARNING);
     if (!recordMatchPath) ChangeDirectory(GetApplicationDirectory());
+    if (!gameInitUserDataDirectory()) {
+        fprintf(stderr, "Cannot create Gaelic Football 3D user data directory. Set GAELIC_FOOTBALL_HOME to a writable folder.\n");
+        return 1;
+    }
     if (!recordMatchPath) loadSettings();
     /* #828 frame-time governor: active in interactive play by default; bench
      * and screenshot runs keep fixed quality unless --gov-on forces it (the
