@@ -2713,7 +2713,7 @@ static void test_the_side_without_the_ball_gets_behind_it(void)
 {
     double far_pace = 0, dead_pace = 0, behind = 0, cover = 0;
     long far_n = 0, dead_n = 0, deep_n = 0, cover_n = 0;
-    for (int seed = 1; seed <= 6; seed++) {
+    for (int seed = 1; seed <= 20; seed++) {
         static GameState g;
         game_init(&g);
         g.rng = (unsigned)seed * 7919u;
@@ -2752,7 +2752,7 @@ static void test_the_side_without_the_ball_gets_behind_it(void)
 static void test_shooting_is_as_hard_as_a_real_match(void)
 {
     int scores = 0, wides = 0;
-    for (int seed = 1; seed <= 12; seed++) {
+    for (int seed = 1; seed <= 30; seed++) {
         static GameState g;
         game_init(&g);
         g.rng = (unsigned)seed * 7919u;
@@ -2814,6 +2814,37 @@ static void test_own_shots_can_drift_wide(void)
     assert(far > 30 && far < 50);
     assert(marked < mid - 4);
     assert(freed > 58 && freed < 80);
+}
+
+/* The owner asked on 2 Jan 2027 for midfielders to run less: they went hard for every loose ball two others were nearer to. */
+static void test_only_the_nearest_men_chase_a_loose_ball(void)
+{
+    double mid = 0, hard = 0;
+    long mid_n = 0, loose_n = 0;
+    for (int seed = 1; seed <= 30; seed++) {
+        static GameState g;
+        game_init(&g);
+        g.rng = (unsigned)seed * 7919u;
+        g.tactical_ai = g.ai_support = g.use_role_profiles = g.advantage_enabled = 1;
+        game_start_half(&g, 1);
+        for (int t = 0; t < 60 * 240; t++) {
+            int chase = g.ball_team < 0 && !g.restart_pending && !g.kickout_in_progress;
+            game_update_two(&g, NULL, NULL, 1.0f / 60.0f);
+            chase = chase && g.ball_team < 0 && !g.restart_pending && !g.kickout_in_progress;
+            loose_n += 2 * chase;
+            for (int k = 0; k < 2; k++) for (int i = 1; i < GAME_TEAM_SIZE; i++) {
+                float v = hypotf(g.players[k][i].vel_x, g.players[k][i].vel_z);
+                if (g.players[k][i].off) continue;
+                if (chase) hard += v > 5.0f;
+                if (i == 7 || i == 8) { mid += fminf(v, 11.0f); mid_n++; }
+            }
+        }
+    }
+    printf("loose ball: %.1f men a side running hard for it; midfielders %.0f m a minute\n", hard / loose_n, 60 * mid / mid_n);
+    /* Before, 2.6 men a side ran hard for every loose ball and a midfielder covered 208 m a minute. */
+    assert(hard / loose_n < 1.9);
+    assert(hard / loose_n > 0.9);       /* but somebody must still go for it */
+    assert(60 * mid / mid_n < 190.0);
 }
 
 int main(void)
@@ -2898,6 +2929,7 @@ int main(void)
     test_hurling_seeded_ai_match_pacing();
     test_the_side_without_the_ball_gets_behind_it();
     test_shooting_is_as_hard_as_a_real_match();
+    test_only_the_nearest_men_chase_a_loose_ball();
     test_own_shots_can_drift_wide();
     test_hurling_legal_hook_and_block_down();
     test_contests_settle_when_the_hurley_arrives();

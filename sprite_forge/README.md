@@ -509,6 +509,9 @@ with Meshy's Text to Motion, straight from Meshy's REST API (the same calls as t
 * **`motion_library_owned/`:** clips the project owner holds the rights to (Meshy paid-plan output), licensed
   `LicenseRef-Owned-Meshy`, redistributable with this project. Searched after your own library and before the
   CC0 starter, which stays CC0 and Meshy-free.
+* **`motion_candidates/`:** unpromoted clips (currently the #829 baked carry-to-high-catch). Status
+  `candidate` / `not_for_game`. The motion library and every game pack ignore this folder. See
+  `motion_candidates/README.md`.
 * `tools/test_meshy.py`: 18 checks against a fake Meshy (no network, no credits), plus the shipped clips.
 
 Next: soccer, tennis and wrestling stand-ins the same way, and Meshy player models
