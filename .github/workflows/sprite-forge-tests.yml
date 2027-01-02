@@ -51,6 +51,8 @@ jobs:
       - run: xvfb-run -a python tools/test_studio_tabs.py
       # #829: solved-pose baker (two-bone reach + grip targets) + reference-pose QA
       - run: python tools/test_pose_baker.py
+      # #829: baked carry-to-high-catch stays a candidate; games and packs do not consume it
+      - run: python tools/test_motion_candidates.py
       # #829: per-sport profile fit + sockets + QA thresholds (acceptance), the
       # gaelic-fit CLI, the motion-sidecar schema + shipped sidecars, and the
       # Studio/UI parity tables (bake-pose / motion-sidecar / gaelic-fit rows)
