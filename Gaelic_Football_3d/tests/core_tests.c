@@ -2698,6 +2698,37 @@ static void test_push_off_stop_and_punch(void)
     assert(hit >= 30 && right_way >= 14 && down >= 14);
 }
 
+/* Owner's clip, 2 Jan 2027: a man bent over the ball is met from the side by one running through. The ball goes with the
+ * man who hit him, there is no free, and nobody goes in from straight behind. */
+static void test_hit_as_he_picks_it_up(void)
+{
+    static GameState g;
+    int seed, t, hit = 0, won = 0, behind = 0;
+    for (seed = 0; seed < 60; ++seed) {
+        int from_behind = seed >= 40, was = 0;
+        GamePlayer *k = &g.players[1][5], *d = &g.players[0][9];
+        GameInput in = { 0 };
+        lone_runner(&g, 700u + (unsigned)seed * 7919u);
+        k->x = 60.0f; k->z = 42.5f; k->facing_x = 1.0f; k->facing_z = 0.0f; k->last_x = k->x; k->last_z = k->z;
+        g.ball_team = g.ball_player = -1; g.has_ball = 0; g.ball.in_flight = 0; g.ball.x = 60.36f; g.ball.z = 42.5f; g.ball.height = GAME_BALL_REST;
+        g.pickup_team = 1; g.pickup_player = 5; g.pickup_time = 0.575f; g.pickup_running = 0; k->action = GAME_ACT_PICKUP; k->action_time = 0.0f;
+        if (from_behind) { d->x = 58.2f; d->z = 42.5f; d->vel_x = 6.0f; d->vel_z = 0.0f; }
+        else { d->x = 60.1f; d->z = 40.7f; d->vel_x = 0.0f; d->vel_z = 6.0f; }
+        d->facing_x = d->vel_x / 6.0f; d->facing_z = d->vel_z / 6.0f; d->last_x = d->x - d->vel_x / 60.0f; d->last_z = d->z - d->vel_z / 60.0f; d->tackle_cooldown = 0.0f;
+        for (t = 0; t < 90 && g.ball_team < 0 && !g.restart_pending; ++t) {
+            in.move_x = d->vel_x > 1.0f ? 1.0f : 0.0f; in.move_z = in.move_x > 0.0f ? 0.0f : 1.0f;
+            in.tackle = t == 8; in.pickup = t > 14;
+            game_update_two(&g, &in, NULL, 1.0f / 60.0f);
+            if (k->bowled_time > 0.0f && !was) { was = 1; if (from_behind) behind++; else hit++; assert(k->action != GAME_ACT_PICKUP && g.pickup_team != 1); }
+            assert(!(was && g.restart_pending));
+        }
+        won += was && !from_behind && g.ball_team == 0;
+    }
+    printf("hit as he picks it up: %d of 40 from the side, %d won the ball; %d of 20 from behind\n", hit, won, behind);
+    fflush(stdout);
+    assert(hit >= 34 && won >= 20 && behind == 0);
+}
+
 static void test_tackle_and_barge_body_separation(void)
 {
     GameState game;
@@ -3541,6 +3572,7 @@ int main(void)
     test_tackle_and_barge_body_separation();
     test_shoulder_to_shoulder_for_a_loose_ball();
     test_push_off_stop_and_punch();
+    test_hit_as_he_picks_it_up();
     test_two_v_two_throw_in_and_keeper_sweeper();
     test_county_profile_differences();
     test_advantage_play_on_and_callback();

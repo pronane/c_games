@@ -450,6 +450,7 @@ typedef struct {
     int apartOn, apartSeen;
     float apartWant;                /* how far he had to be last frame, to see it coming */
     float apartX, apartZ;           /* drawn this far from where the game has him, so that two bodies touch and do not share the same space */
+    float bowled;                   /* hit as he bent for the ball */
     float shoulderOn, shoulderSide; /* shoulder to shoulder: how far into it, and +1 when the other man is on his left */
     float contactWeight;           /* smoothed shoulder-barge / stumble brace blend */
     float leanX, leanZ;            /* GAA-1102: lean into or away from a contest, radians in the body's frame */
@@ -1752,6 +1753,10 @@ static int shieldingIt(int team, int idx)
 }
 static void liftGoes(AnimState *s, int team, int idx, float dt)
 {
+    if (game.players[team][idx].bowled_time > 0.0f) {      /* hit before he had it up: no more of that */
+        s->liftKind = LIFT_NONE; s->liftT = s->liftHands = 0.0f;
+        return;
+    }
     const GamePlayer *p = &game.players[team][idx];
     int shield = shieldingIt(team, idx) && p->action == GAME_ACT_NONE;
     int picking = p->action == GAME_ACT_PICKUP && !(idx == 0 && game_hand_on_ground_ball_allowed(&game, team, 0));
@@ -3323,7 +3328,7 @@ static void smallSteps(AnimState *s, float dt)
     const GamePlayer *p = own ? &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE] : NULL;
     const int foot[2] = { boneFootL, boneFootR };
     float w = 1.0f - am_smoothstep((s->gaitWeight - 0.10f) / 0.45f), x[2], z[2];
-    int busy = s->leapOn || s->liftKind != LIFT_NONE || legBusy(s) || s->clip == C_STUMBLE || (p && (p->jump_time > 0.0f || p->stumble_time > 0.0f));
+    int busy = s->leapOn || s->bowled > 0.0f || s->liftKind != LIFT_NONE || legBusy(s) || s->clip == C_STUMBLE || (p && (p->jump_time > 0.0f || p->stumble_time > 0.0f));
     if (busy) plantFeet(s, dt);         /* the move has his legs: hold only what it puts down */
     else s->plantOn[0] = s->plantOn[1] = 0, s->plantWeight[0] = s->plantWeight[1] = 0.0f;
     if (boneThighL < 0 || boneThighR < 0 || boneCalfL < 0 || boneCalfR < 0 || foot[0] < 0 || foot[1] < 0) return;
@@ -5402,6 +5407,32 @@ static void stopBody(AnimState *s)
     uprightBody(s, 0.05f - 0.16f * back + 0.42f * sink, (turned > 0.0f ? -1.0f : 1.0f) * 0.12f * sink, 0.25f * turned * sink * (1.0f - am_smoothstep((t - 0.50f) / 0.24f)), 0.10f, w);
     s->gaitWeight *= 1.0f - w;
 }
+/* Hit as he bent for the ball: still doubled over, one foot out to save himself, both hands out low after it. */
+static void bowledOver(AnimState *s, float dt)
+{
+    int idx = (int)(s - as), side;
+    const GamePlayer *p;
+    float t, w, low;
+    if (idx < 0 || idx >= 2 * GAME_TEAM_SIZE || !useMeshy || bonePelvis < 0 || boneThighL < 0 || boneFootL < 0 || boneFootR < 0) return;
+    p = &game.players[idx / GAME_TEAM_SIZE][idx % GAME_TEAM_SIZE];
+    if (p->bowled_time <= 0.0f) { s->bowled += Clamp(-s->bowled, -5.0f * dt, 0.0f); if (s->bowled <= 0.0f) return; }
+    else s->bowled = fminf(s->bowled + 12.0f * dt, 1.0f);
+    t = 0.95f - p->bowled_time;
+    w = am_smoothstep(s->bowled) * (1.0f - am_smoothstep((t - 0.62f) / 0.33f));
+    if (w <= 0.0f) return;
+    low = 1.0f - am_smoothstep((t - 0.40f) / 0.45f);
+    squareUp(s, 0.88f - 0.20f * low, w);
+    for (side = 0; side < 2; side++) {
+        float sx = side ? -1.0f : 1.0f, lead = sx * s->shoulderSide < 0.0f ? 1.0f : 0.0f;      /* away from the man who hit him */
+        moveFoot(s, side == 0, (Vector3){ sx * (0.20f + 0.16f * lead * low), 0.095f, lead ? 0.14f : -0.14f }, lead ? 0.0f : 0.25f, sx * 0.25f, sx * 0.20f, 0.0f, NULL, w);
+    }
+    uprightBody(s, 0.15f + 0.85f * low, (s->shoulderSide > 0.0f ? 1.0f : -1.0f) * 0.20f * low, 0.0f, 0.25f, w);
+    for (side = 0; side < 2; side++) {
+        float sx = side ? -1.0f : 1.0f;
+        Vector3 hips = s->pose[bonePelvis].translation;
+        putHand(s, side, Vector3Add(hips, (Vector3){ sx * 0.26f, 0.10f - 0.42f * low, 0.50f }), (Vector3){ -sx * 0.10f, -0.55f * low, 0.85f }, (Vector3){ sx * 0.55f, 0.75f, 0.25f }, (Vector3){ sx * 0.75f, -0.10f, -0.45f }, w);
+    }
+}
 static void poseCharacter(AnimState *s, int clip, float t, float dt)
 {
 #if RAYLIB_VERSION_MAJOR >= 6
@@ -5479,6 +5510,7 @@ static void poseCharacter(AnimState *s, int clip, float t, float dt)
     armsUp(s, dt);
     nearHand(s, dt);
     shoulderArm(s);
+    bowledOver(s, dt);
     reactBody(s, dt);
     if (s->saveOn) keeperSave(s);
     else {
