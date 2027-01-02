@@ -927,6 +927,36 @@ def _refine_arms(pose, Wd):
     return pose
 
 
+def _refine_legs(pose, Wd, was=None):
+    """the same for a leg folded up tight or thrown over the head, where the knee's own rotation reads as the wrong
+    hinge: the knee and the ankle land where the take has them, and the toes point the way they did. `was` is the pose
+    a frame earlier, so that a leg keeps to one answer"""
+    from scipy.optimize import least_squares
+    from .rig import evaluate
+    h = Wd["hips"][:3, 3]
+    for side in ("L", "R"):
+        kl, kk, ka = "leg_" + side, "knee_" + side, "ankle_" + side
+        if any(k not in pose for k in (kl, kk, ka)) or "foot_" + side not in Wd:
+            continue
+        foot = Wd["foot_" + side]
+        tgt = np.concatenate([Wd["shin_" + side][:3, 3] - h, foot[:3, 3] - h, 0.15 * foot[:3, 2]])
+
+        def res(x):
+            p = dict(pose); p[kl] = (x[0], x[1], x[2]); p[kk] = x[3]; p[ka] = x[4]
+            w = evaluate(p).world
+            hh = w["hips"][:3, 3]
+            return np.concatenate([w["shin_" + side][:3, 3] - hh, w["foot_" + side][:3, 3] - hh, 0.15 * w["foot_" + side][:3, 2]]) - tgt
+        x0 = np.array(list(pose[kl]) + [pose[kk], pose[ka]], float)
+        if np.abs(res(x0)).max() < 0.01:
+            continue
+        starts = [x0] + ([np.array(list(was[kl]) + [was[kk], was[ka]], float)] if was else [])
+        lo, hi = [-400.0] * 3 + [-5.0, -75.0], [400.0] * 3 + [165.0, 75.0]      # a knee bends one way
+        best = min((least_squares(res, np.clip(s, np.array(lo) + 0.1, np.array(hi) - 0.1), bounds=(lo, hi), x_scale=30.0, max_nfev=80) for s in reversed(starts)),
+                   key=lambda s: round(float(np.linalg.norm(s.fun)), 2))
+        pose[kl] = tuple(float(v) for v in best.x[:3]); pose[kk] = float(best.x[3]); pose[ka] = float(best.x[4])
+    return pose
+
+
 def _leading_tpose(rig, W):
     """frames at the start where both arms are held straight out at shoulder height (+ a short settle after)"""
     try:
@@ -947,7 +977,7 @@ def _leading_tpose(rig, W):
     return n
 
 
-def canonical_keys(rig, Wf, fps, start=None, end=None, cycle=False, out_fps=30.0, face=True, peak=None):
+def canonical_keys(rig, Wf, fps, start=None, end=None, cycle=False, out_fps=30.0, face=True, peak=None, legs=False):
     """retargeted mannequin worlds (F, nb, 4, 4) -> semantic keys, ready for any game.
 
     The take is cut to [start, end] seconds, resampled to out_fps, turned so the figure faces the mannequin's
@@ -957,6 +987,7 @@ def canonical_keys(rig, Wf, fps, start=None, end=None, cycle=False, out_fps=30.0
     peak=(bone, before_s, after_s) narrows the cut to one strike: the frame where that bone reaches furthest
     from the hips (a punch's hand, a kick's foot), `before_s` ahead of it and `after_s` after it; the clip is
     then turned so that strike points forward (+z), at the opponent.
+    legs=True solves the legs as well as the arms (a man on his back, or with a knee folded up tight).
     -> (keys, worlds used, info)"""
     from .rig import _CONTACT, _pt
     F = len(Wf)
@@ -1052,6 +1083,8 @@ def canonical_keys(rig, Wf, fps, start=None, end=None, cycle=False, out_fps=30.0
     for f in range(n):
         Wd = {names[k]: W[f, k] for k in range(rig.nb)}
         pose = _refine_arms(pose_from_world(Wd), Wd)
+        if legs:
+            pose = _refine_legs(pose, Wd, keys[-1][1] if keys else None)
         pose["pos"] = (float(W[f, hi, 0, 3]), float(W[f, hi, 2, 3]))
         pose["lift"] = max(0.0, float(low[f] - floor[f]))
         pose["ground"] = True
@@ -1075,7 +1108,7 @@ def pose_error(rig, W, keys):
 
 
 def import_file(path, name=None, clip=None, library=None, licence=None, loop=None, category=None,
-                start=None, end=None, cycle=None, raw=False, peak=None):
+                start=None, end=None, cycle=None, raw=False, peak=None, legs=False):
     """BVH / FBX / GLB / glTF / mocap-json -> one library move on the shared skeleton.
 
     FBX and GLB go through the existing importer and retargeter. The clip is then
@@ -1119,7 +1152,7 @@ def import_file(path, name=None, clip=None, library=None, licence=None, loop=Non
         dur = float(cl.duration)
     else:
         keys, Wc, canon = canonical_keys(man, man.clip_worlds(cl), cl.fps, start=start, end=end,
-                                         cycle=(loop_ and not peak) if cycle is None else bool(cycle), peak=peak)
+                                         cycle=(loop_ and not peak) if cycle is None else bool(cycle), peak=peak, legs=legs)
         mean_e, max_e = pose_error(man, Wc, keys)
         dur = canon["duration"]
     nm = _slug(name or clip_name)

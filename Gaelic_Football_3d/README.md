@@ -409,7 +409,7 @@ alongside the pad.
 | L2 hold | - | jockey: shadow the carrier, goal side |
 | L2 tap | **push off** a man running beside you, with your free hand | tackle / shoulder (a quick press and release) |
 | L2 + B | **stop and turn**: stop dead, let your man run past, and turn back | - |
-| B | solo or bounce (picks the legal one) | tackle / shoulder. **Under a high ball: punch it** the way the left stick points (stick idle: the best way is picked) |
+| B | solo or bounce (picks the legal one) | tackle / shoulder; on a man bent over the ball it puts him off it, but **it is nearly always a free against you**. **Under a high ball: punch it** the way the left stick points (stick idle: the best way is picked) |
 | L2 + Y | - | **hook / head-hit special move: always a RED card** |
 | Start | pause; skip the intro; menu select | |
 | Back | controller test screen (F1 on the keyboard) | |
