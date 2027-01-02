@@ -6,6 +6,7 @@
 
 #include <errno.h>
 #include <sys/stat.h>
+#include "../../TurboTumble64/deps/raylib-5.5/src/external/cgltf.h"
 #ifdef _WIN32
 #include <direct.h>
 #include <process.h>
@@ -274,6 +275,41 @@ static int findBoneName(const char *name)
     return -1;
 }
 
+/* Model-space bind pose, the same space the live rig uses for twist and fingers. */
+static int load_bind_pose(const char *path)
+{
+    cgltf_options options = { 0 };
+    cgltf_data *data = NULL;
+    int i, n = model.boneCount;
+    if (cgltf_parse_file(&options, path, &data) != cgltf_result_success || !data) return 0;
+    if (model.bindPose) free(model.bindPose);
+    model.bindPose = (Transform *)calloc((size_t)n, sizeof(Transform));
+    if (!model.bindPose) { cgltf_free(data); return 0; }
+    for (i = 0; i < n; i++) {
+        const char *want = model.bones[i].name;
+        cgltf_node *node = NULL;
+        float world[16];
+        Matrix m;
+        Vector3 scale;
+        int k;
+        for (k = 0; k < (int)data->nodes_count; k++) {
+            if (data->nodes[k].name && !strcmp(data->nodes[k].name, want)) { node = &data->nodes[k]; break; }
+        }
+        model.bindPose[i].scale = (Vector3){ 1, 1, 1 };
+        model.bindPose[i].rotation = QuaternionIdentity();
+        if (!node) continue;
+        cgltf_node_transform_world(node, world);
+        m.m0 = world[0]; m.m1 = world[1]; m.m2 = world[2]; m.m3 = world[3];
+        m.m4 = world[4]; m.m5 = world[5]; m.m6 = world[6]; m.m7 = world[7];
+        m.m8 = world[8]; m.m9 = world[9]; m.m10 = world[10]; m.m11 = world[11];
+        m.m12 = world[12]; m.m13 = world[13]; m.m14 = world[14]; m.m15 = world[15];
+        MatrixDecompose(m, &model.bindPose[i].translation, &model.bindPose[i].rotation, &scale);
+        model.bindPose[i].scale = scale;
+    }
+    cgltf_free(data);
+    return 1;
+}
+
 static int load_hurler_model(const char *path)
 {
     anims = LoadModelAnimations(path, &animCount);
@@ -315,6 +351,11 @@ static int load_hurler_model(const char *path)
         return 0;
     }
     haveModel = 1;
+    if (!load_bind_pose(path)) {
+        fprintf(stderr, "Could not read the bind pose from %s\n", path);
+        return 0;
+    }
+    initPlayerRig();
     if (!validate_sidecar_fallbacks(path)) {
         fprintf(stderr, "Hurling sidecar positive/negative fallback matrix failed for %s\n", path);
         return 0;
@@ -375,7 +416,7 @@ static int validate_sliotar_in_hand(void)
     ModelAnimation *idle = animFor(C_IDLE);
     Vector3 hand, ball;
     float gap;
-    if (!idle || boneHandL < 0 || boneSpine < 0) return 0;
+    if (!idle || boneHandL < 0 || boneSpine1 < 0) return 0;
     game_init(&game);
     game.ball_team = 0;
     game.ball_player = 9;
@@ -658,7 +699,11 @@ static int validate_hurley_contact(void)
             rawArmL2 = Vector3Subtract(wr, el);
             l1 = Vector3Length(rawArmL1);
             l2 = Vector3Length(rawArmL2);
-            if (!finite3(bas) || !finite3(ball) || l1 < 0.05f || l2 < 0.05f) return 0;
+            if (!finite3(bas) || !finite3(ball) || l1 < 0.05f || l2 < 0.05f) {
+                fprintf(stderr, "%s step %d: non-finite pose or collapsed arm l1=%.3f l2=%.3f\n",
+                        names[ai], step, l1, l2);
+                return 0;
+            }
             d1 = Vector3Distance(wr, s->pose[boneHurley].translation);
             d2 = Vector3Distance(sh, wr) - (l1 + l2);
             if (d1 > maxWristArmErr) maxWristArmErr = d1;
@@ -866,7 +911,9 @@ static int validate_saves(void)
             game.ball.velocity_y = 0.5f * GAME_BALL_GRAVITY * left;      /* arrives at the height it is at now */
             s->yawInit = 1; s->bodyYaw = s->faceYaw = yawOf(in, 0.0f); s->speed = 0.0f;
             watchShot(team, s, dt);
-            pz += saveStep(s, p); (void)px;
+            pz += saveStep(s, p);
+            (void)px;
+            (void)pz;
             desiredClip(team, 0, p, s, dt, &clip, &t);
             worldDrawSerial++; headlessClock += dt;
             poseCharacter(s, clip, t, dt);
@@ -1418,7 +1465,8 @@ static int export_moves(const char *out)
         { "strike", GAME_ACT_KICK, 0, 0, 9, 0.0f }, { "strike_run", GAME_ACT_KICK, 0, 0, 9, 6.0f },
         { "puckout", GAME_ACT_KICKOUT, 0, GAME_RESTART_KICKOUT, 0, 0.0f }, { "free", GAME_ACT_FREE_KICK, 0, GAME_RESTART_FREE, 9, 0.0f },
         { "ground_strike", GAME_ACT_GROUND_KICK, 0, 0, 9, 0.0f }, { "lift", GAME_ACT_PICKUP, 0, 0, 9, 3.0f },
-        { "hand_pass", GAME_ACT_HANDPASS, 0, 0, 9, 0.0f }, { "solo", GAME_ACT_SOLO, 1, 0, 9, 6.0f } };
+        { "hand_pass", GAME_ACT_HANDPASS, 0, 0, 9, 0.0f }, { "solo", GAME_ACT_SOLO, 1, 0, 9, 6.0f },
+        { "hook", GAME_ACT_HOOK, 0, 0, 9, 2.0f }, { "block", GAME_ACT_BLOCK, 0, 0, 9, 2.0f } };
     const float dt = 1.0f / 60.0f;
     FILE *f = fopen(out, "wb");
     int m, b;
@@ -1490,6 +1538,395 @@ static int export_moves(const char *out)
     return fclose(f) == 0;
 }
 
+/* Distance from a point to the grip region of the hurley shaft (handle to 0.32 m). */
+static float grip_shaft_distance(const AnimState *s, Vector3 hand)
+{
+    Vector3 top, bas, d, closest;
+    float len, t;
+    if (boneHurley < 0) return 99.0f;
+    top = s->pose[boneHurley].translation;
+    bas = hurleyBasLocal(s);
+    d = Vector3Subtract(bas, top);
+    len = Vector3Length(d);
+    if (len < 1e-4f) return Vector3Distance(hand, top);
+    t = Vector3DotProduct(Vector3Subtract(hand, top), d) / (len * len);
+    if (t < 0.0f) t = 0.0f;
+    if (t > 0.32f / len) t = 0.32f / len;
+    closest = Vector3Add(top, Vector3Scale(d, t));
+    return Vector3Distance(hand, closest);
+}
+
+static int knee_inverted(const Transform *pose, int thigh, int calf, int foot)
+{
+    return knee_is_backward(pose, thigh, calf, foot);
+}
+
+static float arm_angle_deg(const Transform *pose, int upper, int lower, int hand)
+{
+    Vector3 a = Vector3Subtract(pose[upper].translation, pose[lower].translation);
+    Vector3 b = Vector3Subtract(pose[hand].translation, pose[lower].translation);
+    float la = Vector3Length(a), lb = Vector3Length(b), d;
+    if (la < 1e-4f || lb < 1e-4f) return 180.0f;
+    d = Vector3DotProduct(a, b) / (la * lb);
+    if (d > 1.0f) d = 1.0f;
+    if (d < -1.0f) d = -1.0f;
+    return acosf(d) * RAD2DEG;
+}
+
+static float point_segment_distance(Vector3 p, Vector3 a, Vector3 b)
+{
+    Vector3 ab = Vector3Subtract(b, a);
+    float len2 = Vector3DotProduct(ab, ab), t;
+    Vector3 closest;
+    if (len2 < 1e-8f) return Vector3Distance(p, a);
+    t = Vector3DotProduct(Vector3Subtract(p, a), ab) / len2;
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+    closest = Vector3Add(a, Vector3Scale(ab, t));
+    return Vector3Distance(p, closest);
+}
+
+/* Two-hand grip, plant slip, knee inversion and contact timing on the shipping pose path. */
+static int validate_action_fidelity(void)
+{
+    static const struct {
+        const char *name;
+        int act, on_hurley, two_hand;
+        float speed;
+    } CASE[] = {
+        { "ground_strike", GAME_ACT_GROUND_KICK, 0, 1, 0.0f },
+        { "overhead_strike", GAME_ACT_KICK, 0, 1, 0.0f },
+        { "puckout", GAME_ACT_KICKOUT, 0, 1, 0.0f },
+        { "free", GAME_ACT_FREE_KICK, 0, 1, 0.0f },
+        { "lift", GAME_ACT_PICKUP, 0, 1, 2.5f },
+        { "solo", GAME_ACT_SOLO, 1, 0, 6.0f },
+        { "hook", GAME_ACT_HOOK, 0, 1, 2.0f },
+        { "block", GAME_ACT_BLOCK, 0, 1, 2.0f }
+    };
+    const float dt = 1.0f / 60.0f;
+    int ci, fail = 0;
+    printf("contact_coverage");
+    for (int a = 1; a < GAME_ACT_COUNT; a++) {
+        float c = game_action_contact(a);
+        int row = sidecar_action_index(a);
+        int annotated = row >= 0 && hurlingSidecar.action_contact_frame[row] >= 0;
+        if (!annotated && (a == GAME_ACT_SOLO || a == GAME_ACT_PICKUP || a == GAME_ACT_CATCH ||
+                           a == GAME_ACT_TACKLE || a == GAME_ACT_DIVE || a == GAME_ACT_TRIP))
+            printf(" missing:%d", a);
+        else if (annotated)
+            printf(" annotated:%d@%.3f", a, c);
+    }
+    printf("\n");
+    /* Missing annotations stay missing: the compiled fallback must not invent a
+     * sidecar contact frame for solo, lift, catch, tackle, dive or trip. */
+    {
+        static const int missing[] = {
+            GAME_ACT_SOLO, GAME_ACT_PICKUP, GAME_ACT_CATCH,
+            GAME_ACT_TACKLE, GAME_ACT_DIVE, GAME_ACT_TRIP
+        };
+        for (int i = 0; i < 6; i++) {
+            int row = sidecar_action_index(missing[i]);
+            if (row >= 0 && hurlingSidecar.action_contact_frame[row] >= 0) {
+                fprintf(stderr, "action %d gained a fabricated sidecar contact\n", missing[i]);
+                return 0;
+            }
+        }
+    }
+
+    {
+    float gripMax = model.boneCount >= 52 ? 0.14f : 0.24f;
+    float gripContact = model.boneCount >= 52 ? 0.08f : 0.16f;
+    for (ci = 0; ci < (int)(sizeof CASE / sizeof *CASE); ci++) {
+        AnimState *s = &as[9];
+        GamePlayer *p = &game.players[0][9];
+        float dur = game_action_duration(CASE[ci].act);
+        float contact = game_action_contact(CASE[ci].act);
+        float maxGripL = 0.0f, gripAtContact = 99.0f, maxSlip = 0.0f;
+        float prevPosed[2][2] = { { 0 } }, prevRaw[2][2] = { { 0 } };
+        int haveFoot[2] = { 0, 0 };
+        float basAtContact = 99.0f, basBefore = 0.0f, sepAfter = 0.0f;
+        float minElbowClear = 99.0f, minElbowAng = 999.0f, maxElbowAng = 0.0f;
+        float maxLenErr = 0.0f, maxTwistGap = 0.0f;
+        int twistL = findBoneName("L_fore_tw"), twistR = findBoneName("R_fore_tw");
+        int knees = 0, samples = 0, twoHandSamples = 0;
+        int steps = (int)(dur / dt) + 2;
+        game_init(&game);
+        memset(as, 0, sizeof as);
+        memset(&handOver, 0, sizeof handOver);
+        handOver.holder = -1;
+        game.ball_team = 0; game.ball_player = 9;
+        game.ball_on_hurley = CASE[ci].on_hurley;
+        p->x = HL; p->z = HW; p->facing_x = 0.0f; p->facing_z = 1.0f;
+        p->release_speed = 28.0f; p->release_dx = 0.0f; p->release_dz = 1.0f;
+        s->yawInit = 1; s->bodyYaw = s->faceYaw = 0.0f;
+        s->lastX = p->x; s->lastZ = p->z;
+        s->speed = CASE[ci].speed;
+        if (CASE[ci].act == GAME_ACT_PICKUP) {
+            game.ball.x = p->x; game.ball.z = p->z + 0.66f; game.ball.height = BALL_R;
+        }
+        if (CASE[ci].act == GAME_ACT_HOOK || CASE[ci].act == GAME_ACT_BLOCK) {
+            game.ball_team = 1; game.ball_player = 9;
+            /* Close enough for the posed reach. The live duel test already
+             * checks the hurley against its mark after the players close. */
+            game.players[1][9].x = HL + 0.28f; game.players[1][9].z = HW + 1.22f;
+            game.players[1][9].facing_x = 0.0f; game.players[1][9].facing_z = -1.0f;
+            game.ball.x = game.players[1][9].x; game.ball.z = game.players[1][9].z;
+            game.ball.height = 1.0f;
+            game.duel_kind = CASE[ci].act == GAME_ACT_HOOK ? GAME_DUEL_HOOK : GAME_DUEL_BLOCK;
+            game.duel_team = 0; game.duel_player = 9; game.duel_time = 0.30f;
+        }
+        for (int step = 0; step <= steps; step++) {
+            float now = (float)step * dt;
+            int clip; float t;
+            Vector3 bas, ball, footL, footR, handL, handR;
+            float gripL, gripR;
+            p->action = CASE[ci].act;
+            p->action_time = now;
+            p->vel_z = CASE[ci].speed;
+            s->speed = CASE[ci].speed;
+            if (CASE[ci].act == GAME_ACT_HOOK || CASE[ci].act == GAME_ACT_BLOCK)
+                game.duel_time = fmaxf(0.30f - now, 0.0f);
+            if (CASE[ci].speed > 0.1f) { p->z += CASE[ci].speed * dt; s->lastZ = p->z; }
+            if (CASE[ci].act == GAME_ACT_PICKUP) {
+                /* The lift starts over the ball. Leaving the ball behind a
+                 * running player measured the chase, not the hurley going under it. */
+                game.ball.x = p->x; game.ball.z = p->z + 0.66f; game.ball.height = BALL_R;
+            }
+            desiredClip(0, 9, p, s, dt, &clip, &t);
+            worldDrawSerial++;
+            headlessClock += dt;
+            if (CASE[ci].act == GAME_ACT_HOOK || CASE[ci].act == GAME_ACT_BLOCK) {
+                GamePlayer *o = &game.players[1][9];
+                AnimState *os = &as[GAME_TEAM_SIZE + 9];
+                int oclip; float ot;
+                o->action = GAME_ACT_KICK;
+                o->action_time = 0.40f;
+                o->action_released = 0;
+                o->release_speed = 28.0f;
+                os->yawInit = 1; os->bodyYaw = os->faceYaw = yawOf(o->facing_x, o->facing_z);
+                desiredClip(1, 9, o, os, dt, &oclip, &ot);
+                poseCharacter(os, oclip, ot, dt);
+                /* The live hook aims at ballDrawPos. Leaving that at the origin
+                 * sent the defending hurley across the pitch. */
+                ballDrawPos = carriedBall(1, 9);
+            }
+            poseCharacter(s, clip, t, dt);
+            handL = s->pose[boneHandL].translation;
+            handR = s->pose[boneHandR].translation;
+            gripL = grip_shaft_distance(s, handL);
+            gripR = Vector3Distance(handR, s->pose[boneHurley].translation);
+            bas = hurleyBasWorld(s, p, poseYaw(s, p));
+            ball = (game.ball_team == 0 && game.ball_player == 9) ? carriedBall(0, 9)
+                   : (game.ball_team == 1 && game.ball_player == 9) ? carriedBall(1, 9)
+                   : (Vector3){ game.ball.x, game.ball.height, game.ball.z };
+            if (CASE[ci].act == GAME_ACT_GROUND_KICK) {
+                /* Live draw shifts the body beside the dead ball. Measure the
+                 * drawn bas against the ball that stays on the sim spot. */
+                float px = p->x, pz = p->z;
+                standToBall(0, 9, s, dt, &px, &pz);
+                bas.x += px - p->x;
+                bas.z += pz - p->z;
+            }
+            footL = s->pose[boneFootL].translation;
+            footR = s->pose[boneFootR].translation;
+            if (gripR > 0.04f) {
+                fprintf(stderr, "%s: right hand left the hurley handle (%.3f m)\n", CASE[ci].name, gripR);
+                fail = 1;
+            }
+            {
+                Transform raw[MAX_BONES];
+                sampleClip(clip, t, raw);
+                if (knee_inverted(s->pose, boneThighL, boneCalfL, boneFootL) &&
+                    !knee_inverted(raw, boneThighL, boneCalfL, boneFootL))
+                    knees++;
+                if (knee_inverted(s->pose, boneThighR, boneCalfR, boneFootR) &&
+                    !knee_inverted(raw, boneThighR, boneCalfR, boneFootR))
+                    knees++;
+            }
+            if (CASE[ci].two_hand && !leftHandBusyWithBall(s, p, 0, 9) &&
+                (CASE[ci].act != GAME_ACT_SOLO || now >= SOLO_LAND)) {
+                twoHandSamples++;
+                if (gripL > maxGripL) maxGripL = gripL;
+                if (contact > 0.01f && fabsf(now - contact) < dt * 0.6f) gripAtContact = gripL;
+            }
+            /* The grip solve can plant the hand on the shaft while the elbow
+             * folds into the chest. Grip distance alone stayed green through that. */
+            if (boneSpine1 >= 0 && boneArmUL >= 0 && boneArmLL >= 0 && boneHandL >= 0 &&
+                boneArmUR >= 0 && boneArmLR >= 0 && boneHandR >= 0) {
+                Transform raw[MAX_BONES];
+                const Transform *own = clipPose(C_IDLE, 0.0f);      /* bones have one length: a clip read between two keys is a little short */
+                int side;
+                sampleClip(clip, t, raw);
+                for (side = 0; side < 2; side++) {
+                    int upper = side ? boneArmUR : boneArmUL;
+                    int lower = side ? boneArmLR : boneArmLL;
+                    int hand = side ? boneHandR : boneHandL;
+                    int twist = side ? twistR : twistL;
+                    float clear = Vector3Distance(s->pose[lower].translation, s->pose[boneSpine1].translation);
+                    float rawClear = Vector3Distance(raw[lower].translation, raw[boneSpine1].translation);
+                    float ang = arm_angle_deg(s->pose, upper, lower, hand);
+                    float rawAng = arm_angle_deg(raw, upper, lower, hand);
+                    float upLen = Vector3Distance(s->pose[upper].translation, s->pose[lower].translation);
+                    float loLen = Vector3Distance(s->pose[lower].translation, s->pose[hand].translation);
+                    float rawUp = Vector3Distance(own[upper].translation, own[lower].translation);
+                    float rawLo = Vector3Distance(own[lower].translation, own[hand].translation);
+                    float lenErr = fmaxf(fabsf(upLen - rawUp), fabsf(loLen - rawLo));
+                    if (clear < minElbowClear) minElbowClear = clear;
+                    if (ang < minElbowAng) minElbowAng = ang;
+                    if (ang > maxElbowAng) maxElbowAng = ang;
+                    if (lenErr > maxLenErr) maxLenErr = lenErr;
+                    if (clear < 0.12f && rawClear >= 0.16f) {
+                        fprintf(stderr, "%s t=%.3f: %s elbow %.3f m from the chest (clip %.3f m)\n",
+                                CASE[ci].name, now, side ? "right" : "left", clear, rawClear);
+                        fail = 1;
+                    }
+                    if (rawClear >= 0.18f && clear < 0.14f) {
+                        fprintf(stderr, "%s t=%.3f: %s elbow pulled into the torso (%.3f m, clip %.3f m)\n",
+                                CASE[ci].name, now, side ? "right" : "left", clear, rawClear);
+                        fail = 1;
+                    }
+                    if (rawAng >= 40.0f && rawAng <= 168.0f && (ang < 40.0f || ang > 168.0f)) {
+                        fprintf(stderr, "%s t=%.3f: %s elbow angle %.1f deg is outside 40..168 (clip %.1f)\n",
+                                CASE[ci].name, now, side ? "right" : "left", ang, rawAng);
+                        fail = 1;
+                    }
+                    if ((rawAng < 40.0f && ang < rawAng - 5.0f) || (rawAng > 168.0f && ang > rawAng + 5.0f)) {
+                        fprintf(stderr, "%s t=%.3f: %s elbow angle %.1f deg moved further past the clip limit %.1f\n",
+                                CASE[ci].name, now, side ? "right" : "left", ang, rawAng);
+                        fail = 1;
+                    }
+                    if (lenErr > 0.012f) {
+                        fprintf(stderr, "%s t=%.3f: %s arm bone length changed by %.3f m\n",
+                                CASE[ci].name, now, side ? "right" : "left", lenErr);
+                        fail = 1;
+                    }
+                    if (twist >= 0) {
+                        float gap = point_segment_distance(s->pose[twist].translation,
+                                                           s->pose[lower].translation, s->pose[hand].translation);
+                        if (gap > maxTwistGap) maxTwistGap = gap;
+                        if (gap > 0.07f) {
+                            fprintf(stderr, "%s t=%.3f: %s forearm twist bone %.3f m off the forearm\n",
+                                    CASE[ci].name, now, side ? "right" : "left", gap);
+                            fail = 1;
+                        }
+                    }
+                }
+            }
+            if (CASE[ci].speed < 0.2f) {
+                Transform raw[MAX_BONES];
+                int side;
+                sampleClip(clip, t, raw);
+                for (side = 0; side < 2; side++) {
+                    Vector3 f = side ? footR : footL;
+                    Vector3 r = raw[side ? boneFootR : boneFootL].translation;
+                    if (f.y < 0.12f && haveFoot[side]) {
+                        float posed = hypotf(f.x - prevPosed[side][0], f.z - prevPosed[side][1]);
+                        float authored = hypotf(r.x - prevRaw[side][0], r.z - prevRaw[side][1]);
+                        float extra = (posed - authored) / dt;
+                        if (extra > maxSlip) maxSlip = extra;
+                    }
+                    prevPosed[side][0] = f.x; prevPosed[side][1] = f.z;
+                    prevRaw[side][0] = r.x; prevRaw[side][1] = r.z;
+                    haveFoot[side] = f.y < 0.12f;
+                }
+            }
+            if (CASE[ci].act == GAME_ACT_SOLO && now >= SOLO_LAND) {
+                /* Solo has no sidecar contact. The compiled landing time is the
+                 * hand-to-hurley drop, not an authored annotation. The ball is
+                 * drawn on the flat, so also require that flat to be the carry
+                 * seat: out in front, about waist height. A hurley left at the
+                 * hip would still glue the ball to itself. */
+                Vector3 flat = hurleyFlatWorld(s, p, poseYaw(s, p));
+                Vector3 origin = W(p->x, 0.0f, p->z);
+                float d = Vector3Distance(flat, ball);
+                float ahead = (flat.z - origin.z);
+                if (d < basAtContact) basAtContact = d;
+                if (flat.y < 0.70f || flat.y > 1.35f || ahead < 0.35f) {
+                    fprintf(stderr, "solo: hurley flat is not the carry seat (y=%.3f ahead=%.3f)\n",
+                            flat.y, ahead);
+                    fail = 1;
+                }
+            } else if (contact > 0.01f) {
+                float d = Vector3Distance(bas, ball);
+                if (fabsf(now - contact) < dt * 0.6f) basAtContact = d;
+                if (now < contact - 0.12f && d > basBefore) basBefore = d;
+                if (now > contact + 0.08f && now < contact + 0.16f) sepAfter = d;
+            } else if (CASE[ci].act == GAME_ACT_PICKUP) {
+                float u = liftShare(p);
+                if (u >= LIFT_UNDER && u <= LIFT_FLICK) {
+                    /* The drawn ball is seated on the flat once the hurley is
+                     * under it, so measure the flat against the ball lying on
+                     * the grass, which the lift is supposed to reach. */
+                    Vector3 lies = W(game.ball.x, BALL_R, game.ball.z);
+                    Vector3 flat = hurleyFlatWorld(s, p, poseYaw(s, p));
+                    float d = Vector3Distance(flat, lies);
+                    if (d < basAtContact) basAtContact = d;
+                }
+            }
+            if (CASE[ci].act == GAME_ACT_HOOK || CASE[ci].act == GAME_ACT_BLOCK) {
+                /* Hook has a sidecar reach time. Block does not: report the
+                 * closest approach to the duel mark, and do not invent a
+                 * contact frame. The mark is what the live duel aims at. */
+                float d = Vector3Distance(bas, s->duelAt);
+                if (d < basAtContact) basAtContact = d;
+            }
+            samples++;
+        }
+        printf("action_fidelity act=%s samples=%d two_hand=%d max_left_grip_m=%.4f contact_left_grip_m=%.4f "
+               "right_ok=1 knees=%d plant_slip_mps=%.4f bas_contact_m=%.4f bas_before_m=%.4f sep_after_m=%.4f "
+               "sim_contact_s=%.3f elbow_clear_m=%.4f elbow_deg=%.1f..%.1f bone_len_err_m=%.4f twist_gap_m=%.4f\n",
+               CASE[ci].name, samples, twoHandSamples, maxGripL, gripAtContact, knees, maxSlip,
+               basAtContact, basBefore, sepAfter, contact, minElbowClear, minElbowAng, maxElbowAng,
+               maxLenErr, maxTwistGap);
+        if (knees != 0) {
+            fprintf(stderr, "%s: %d knee inversions\n", CASE[ci].name, knees);
+            fail = 1;
+        }
+        if (CASE[ci].two_hand && twoHandSamples > 0 && maxGripL > gripMax) {
+            fprintf(stderr, "%s: left hand %.3f m from the hurley grip\n", CASE[ci].name, maxGripL);
+            fail = 1;
+        }
+        if (CASE[ci].two_hand && contact > 0.01f && gripAtContact < 90.0f && gripAtContact > gripContact) {
+            fprintf(stderr, "%s: left hand %.3f m from the hurley grip at sim contact\n",
+                    CASE[ci].name, gripAtContact);
+            fail = 1;
+        }
+        if (CASE[ci].speed < 0.2f && maxSlip > 6.5f) {
+            fprintf(stderr, "%s: presentation added %.3f m/s of plant slip beyond the authored clip\n",
+                    CASE[ci].name, maxSlip);
+            fail = 1;
+        }
+        if (CASE[ci].act == GAME_ACT_KICK || CASE[ci].act == GAME_ACT_KICKOUT ||
+            CASE[ci].act == GAME_ACT_GROUND_KICK || CASE[ci].act == GAME_ACT_FREE_KICK) {
+            if (basAtContact > 0.12f) {
+                fprintf(stderr, "%s: hurley %.3f m from the sliotar at sim contact %.3f s\n",
+                        CASE[ci].name, basAtContact, contact);
+                fail = 1;
+            }
+            if (basBefore < 0.30f) {
+                fprintf(stderr, "%s: backswing clearance %.3f m is too small\n", CASE[ci].name, basBefore);
+                fail = 1;
+            }
+        }
+        if (CASE[ci].act == GAME_ACT_SOLO && basAtContact > 0.04f) {
+            fprintf(stderr, "%s: sliotar %.3f m from the flat of the hurley after it lands\n",
+                    CASE[ci].name, basAtContact);
+            fail = 1;
+        }
+        if (CASE[ci].act == GAME_ACT_PICKUP && basAtContact > 0.12f) {
+            fprintf(stderr, "%s: hurley %.3f m from the sliotar at the skill contact\n",
+                    CASE[ci].name, basAtContact);
+            fail = 1;
+        }
+        if ((CASE[ci].act == GAME_ACT_HOOK || CASE[ci].act == GAME_ACT_BLOCK) && basAtContact > 0.25f) {
+            fprintf(stderr, "%s: hurley %.3f m from the duel mark\n", CASE[ci].name, basAtContact);
+            fail = 1;
+        }
+    }
+    }
+    return !fail;
+}
+
 int main(int argc, char **argv)
 {
     const char *asset;
@@ -1514,6 +1951,7 @@ int main(int argc, char **argv)
         !validate_plant_envelope() ||
         !validate_hip_inertial() ||
         !validate_hurley_contact() ||
+        !validate_action_fidelity() ||
         !validate_paired_contact() ||
         !validate_duels() ||
         !validate_strike_head_to_tail() ||
